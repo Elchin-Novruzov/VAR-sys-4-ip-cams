@@ -5,6 +5,65 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-11-27 — DRAWN REPLAY: the detector cameras drawn by the detector PC, on request, 5 s at a time
+
+The owner: "in replay we should see the drawn version -- where the ball is,
+the lines, in / out, like in labeling; not in live. When we click Replay it
+should send the last few minutes to draw (if we don't click Replay, don't
+draw it), and show it while you draw: the first 5 seconds, then the next 5."
+
+**How:** the replay page asks (`POST /api/drawn` {courtSlug, seconds, to?},
+session) when it opens, for the last 2 minutes of the court's detector
+cameras; the detector PC -- behind the club's router, it connects out --
+polls `GET /api/drawn/agent/next?court=` every 2 s, draws the span from its
+own lossless recording (padel_analytics `inout/drawn_replay.py`: the
+labeling clips' overlay -- wall, box, ball trail, IN / OUT and reason -- each
+mark on its own frame) and sends 5-second MP4 pieces
+(`POST /api/drawn/agent/<id>/chunk?cam=&start=&end=`) the moment each is
+drawn, then `.../status` done / error. The agent routes are public in
+`proxy.ts` and check a Bearer token: the camera publish password the server
+and the PC already share (`PUBLISH_PASS`, or `DRAWN_AGENT_TOKEN`).
+`lib/drawn.ts`: requests in memory on `globalThis` (a restart forgets them;
+a second viewer within 20 s gets the same drawing; a request taken but
+silent for 2 min is offered again), pieces under `CLIPS_DIR/drawn/<id>/`,
+deleted with their request after 3 h; `GET /api/drawn/<id>` (its state, the
+pieces, whether the PC asked in the last 15 s) and `/api/drawn/<id>/file`
+(Range, through `serveFile`).
+
+**The page:** a **Drawn** button at the end of the console's top strip when
+a detector camera is in the buffer (`components/drawn-panel.tsx`, mounted
+with the console so it asks on opening; shown in place of the pictures):
+the pieces of one camera in order, the next as soon as it is there
+("Drawing the next 5 seconds…"), prev / next piece, Play / Pause, 1× / 0.5×
+/ 0.25×, a button per camera, **Last 2 min**, **Around the replay's moment**
+(the 60 s before and 30 after the console's clock), the status in words
+("The court computer is not connected…" when it has not asked for 15 s).
+The live page is unchanged.
+
+`pnpm typecheck` / eslint clean. The detector PC's side is tested in
+padel_analytics (`tests/test_drawn_replay.py`).
+
+---
+
+## 2026-11-27 — the club cameras off again: checked on the server, the break is at the club
+
+The owner: "the live stream site doesn't stream anything -- investigate and
+fix it" (North end / South end: "nothing recorded yet").
+
+Checked on the server (over SSH, read-only): both
+containers up 3 weeks, disk 26 %, `infra-mediamtx-1` receiving and recording
+the detector camera `court1-det-local` (the owner's game at home that
+evening); paths `court1-north` / `court1-south` with no source. In the kept
+MediaMTX log the club relay (the club's internet address) connected only on 2026-11-23
+(16:45-22:07 Baku) and 2026-11-26 (14:05-21:16); on the 26th both cameras
+ended at the same second with a read timeout -- the club PC or its internet
+went away -- and nothing has connected from the club since; its address does
+not answer ping. Nothing to fix on the server. HANDOVER §1 has the row and
+the fix at the club (the PC never sleeping / powering on by itself, or the
+relay moved to the club's always-on Pi 5). No code change.
+
+---
+
 ## 2026-11-04 — `infra/club-relay/check.ps1`: what is wrong at the club, in one run
 
 The owner, after the 2026-11-04 deploy: the PC's high-fps camera streams on
@@ -28,7 +87,8 @@ PowerShell 5.1 reads BOM-less scripts in the local code page.
 Tested in Windows PowerShell 5.1 on the dev PC with a fake relay.env and
 logs planted with fake passwords and a 401 loop: every planted fault named,
 no password in the output. README: "Is it working?" (the download and run
-lines); HANDOVER §8 points to it.
+lines); HANDOVER §8 points to it. Exported as public `049e394` (the club PC
+downloads the script from there; nothing to deploy on the server).
 
 ---
 

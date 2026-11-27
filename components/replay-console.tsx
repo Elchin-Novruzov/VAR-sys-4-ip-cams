@@ -12,6 +12,7 @@ import {
   Flag,
   Link2,
   Pause,
+  Pencil,
   Play,
   Repeat,
   RotateCcw,
@@ -26,6 +27,7 @@ import { CameraPlayer, pickEngine, type Engine, type WallRange } from "@/lib/rep
 import { ZoomPan } from "./zoom-pan";
 import { Scrubber } from "./scrubber";
 import { SaveSheet, type ClipLength } from "./save-sheet";
+import { DrawnPanel } from "./drawn-panel";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1] as const;
 /** Opening the page plays from this many seconds before the newest moment
@@ -146,6 +148,8 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   const [ui, setUi] = useState<Ui>(EMPTY_UI);
   const [rate, setRateState] = useState(1);
   const [focus, setFocusState] = useState<string>("all");
+  // the drawn replay of the detector cameras (components/drawn-panel.tsx) in place of the pictures
+  const [drawnOpen, setDrawnOpen] = useState(false);
   const [scrubVisible, setScrubVisible] = useState(true);
   const [save, setSave] = useState<{ status: "idle" | "saving" | "done" | "error"; msg?: string; clip?: SerializedClip }>({
     status: "idle",
@@ -923,6 +927,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
 
   const here = cams.filter((c) => isHere(c, info));
   const groups = [...new Set(here.map((c) => c.group ?? "var"))];
+  const detectorHere = here.filter((c) => (c.group ?? "var") === "detector");
   // a focused camera that is no longer in the buffer: show everything instead
   const focusNow = here.some((c) => shownIn(focus, c)) ? focus : "all";
   const shownCams = here.filter((c) => shownIn(focusNow, c));
@@ -1033,6 +1038,17 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             </button>
           </div>
         )}
+        {detectorHere.length > 0 && (
+          <button
+            className="seg !text-xs !min-h-8 px-2 whitespace-nowrap inline-flex items-center gap-1"
+            aria-pressed={drawnOpen}
+            onClick={() => setDrawnOpen((o) => !o)}
+            title="The detector cameras drawn by the court computer: the wall, the ball, every IN / OUT"
+          >
+            <Pencil className="icon" aria-hidden />
+            Drawn
+          </button>
+        )}
       </div>
 
       {(infoError || engine === null) && (
@@ -1097,7 +1113,19 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
 
       {/* cameras: grow to fill, but never collapse below a usable height;
           if the controls need more room than the screen has, the page scrolls */}
-      <div className={`tiles relative flex-1 grid gap-1 p-1 ${gridClass}`} style={{ minHeight: "var(--tiles-min)" }}>
+      {detectorHere.length > 0 && (
+        <DrawnPanel
+          court={court.slug}
+          cams={detectorHere}
+          open={drawnOpen}
+          getWall={currentWall}
+          onClose={() => setDrawnOpen(false)}
+        />
+      )}
+      <div
+        className={`tiles relative flex-1 grid gap-1 p-1 ${gridClass} ${drawnOpen && detectorHere.length > 0 ? "hidden" : ""}`}
+        style={{ minHeight: "var(--tiles-min)" }}
+      >
         {/* broadcast overlays: out of the grid flow (absolute), never in the way of a finger */}
         {stinger && (
           <div key={stinger.key} className="stinger" aria-live="polite">

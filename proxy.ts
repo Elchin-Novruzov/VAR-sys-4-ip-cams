@@ -4,7 +4,15 @@ import { auth } from "@/auth";
 // Public: the login page, the share page of a saved clip, and the shared-clip
 // file endpoint (which checks the share token itself). Everything else,
 // including every video proxy route, needs a session.
-const PUBLIC_PREFIXES = ["/login", "/share/", "/api/clips/shared/", "/api/version", "/manifest.webmanifest"];
+// The detector PC's drawn-replay calls (/api/drawn/agent/) check their own Bearer token (lib/drawn.ts).
+const PUBLIC_PREFIXES = [
+  "/login",
+  "/share/",
+  "/api/clips/shared/",
+  "/api/version",
+  "/manifest.webmanifest",
+  "/api/drawn/agent/",
+];
 
 export default auth((req) => {
   const { pathname } = req.nextUrl;
