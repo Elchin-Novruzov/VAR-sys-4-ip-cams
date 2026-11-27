@@ -5,6 +5,32 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-11-27 — one picture full screen; a camera's frame rate measured from its recordings
+
+The owner, on an iPad: "add making one video full screen, and why is it not
+120 fps?"
+
+**Full screen:** every picture of the replay console has a button at its
+bottom right. It asks the browser for real full screen of that picture
+(desktops, iPads; `webkitRequestFullscreen` where that is the name), and the
+picture also covers the page (`fixed inset-0`), which is all an iPhone gets.
+In full screen the picture keeps its pinch / scroll zoom and gets its own
+frame back / Play-Pause / frame forward (the bottom bar is not visible
+there); Esc or the system gesture leaves it (a `fullscreenchange` listener),
+or the same button.
+
+**120 fps:** the detector PC sends its cameras at 60 fps (Court Control,
+Admin -> Game options -> VAR picture rate; the camera itself records 120 fps
+on the PC), and `config/courts.json` labelled them 60. The index now measures
+each camera's real rate from its newest file's own timestamps
+(`CameraIndex.fps()`, in `/api/replay/state`), and the console uses it for
+the label and the frame step, so a camera sent at 120 fps shows "120 fps" and
+steps 1/120 s without a config edit (the configured rate stays the fallback).
+
+`pnpm typecheck` / eslint clean.
+
+---
+
 ## 2026-11-27 — DRAWN REPLAY: the detector cameras drawn by the detector PC, on request, 5 s at a time
 
 The owner: "in replay we should see the drawn version -- where the ball is,

@@ -10,6 +10,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Flag,
+  Maximize2,
+  Minimize2,
   Link2,
   Pause,
   Pencil,
@@ -60,6 +62,8 @@ type CamInfo = {
   ended: boolean;
   /** Clock correction for this camera (lib/offsets.ts); spans above include it. */
   offsetMs?: number;
+  /** Its real frame rate, measured from its recordings (lib/recordings.ts); null = not known yet. */
+  fps?: number | null;
 };
 
 type Tile = { kind: "none" | "loading" | "ok" | "gap" | "error"; msg?: string; waiting?: boolean };
@@ -139,10 +143,17 @@ function mergeRanges(lists: WallRange[][]): WallRange[] {
  *  downloading). Every control lives in the bottom bar within thumb reach. */
 export function ReplayConsole({ court }: { court: CourtConfig }) {
   const cams = court.cameras;
-  const fpsOf = useCallback((path: string) => cams.find((c) => c.path === path)?.fps ?? 25, [cams]);
-
   const [engine, setEngine] = useState<Engine | null | undefined>(undefined);
   const [info, setInfo] = useState<Record<string, CamInfo>>({});
+  // the rate the camera really records at (a detector camera sent at 120 fps steps 1/120 s), else its setting
+  const fpsOf = useCallback(
+    (path: string) => info[path]?.fps || cams.find((c) => c.path === path)?.fps || 25,
+    [cams, info],
+  );
+  // one picture full screen: the browser's own full screen where it has it (desktops, iPads), else the
+  // picture over the whole page (iPhones)
+  const tileRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const [fullCam, setFullCam] = useState<string | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [gen, setGen] = useState(0);
   const [ui, setUi] = useState<Ui>(EMPTY_UI);
@@ -913,6 +924,41 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
     act.current = { seekWall, showStinger };
   });
 
+  type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
+  type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+  const toggleFull = (path: string) => {
+    const doc = document as FsDoc;
+    const inFs = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+    if (fullCam !== null || inFs) {
+      if (inFs) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
+      setFullCam(null);
+      return;
+    }
+    const el = tileRefs.current[path] as FsEl | null;
+    setFullCam(path);
+    const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
+    if (el && req) {
+      try {
+        void Promise.resolve(req.call(el)).catch(() => {});
+      } catch {
+        // no element full screen here (an iPhone): the picture covers the page instead
+      }
+    }
+  };
+  // leaving the browser's full screen (Esc, the system gesture) leaves ours too
+  useEffect(() => {
+    const h = () => {
+      const doc = document as FsDoc;
+      if (!(doc.fullscreenElement ?? doc.webkitFullscreenElement)) setFullCam(null);
+    };
+    document.addEventListener("fullscreenchange", h);
+    document.addEventListener("webkitfullscreenchange", h);
+    return () => {
+      document.removeEventListener("fullscreenchange", h);
+      document.removeEventListener("webkitfullscreenchange", h);
+    };
+  }, []);
+
   const wall = ui.wall;
   const atLive = ui.playing && wall !== null && ui.until !== null && ui.until - wall < (LIVE_LAG_SEC + 4) * 1000;
   const ready = wall !== null;
@@ -1161,11 +1207,17 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
         )}
         {cams.map((cam) => {
           const t = ui.tiles[cam.path] ?? { kind: "loading" };
+          const isFull = fullCam === cam.path;
           return (
             <div
               key={cam.path}
-              className={`relative min-h-0 rounded-lg overflow-hidden ${shownIn(focusNow, cam) && isHere(cam, info) ? "" : "hidden"}`}
-              style={{ background: "#000", border: "1px solid var(--line)" }}
+              ref={(el) => {
+                tileRefs.current[cam.path] = el;
+              }}
+              className={`relative min-h-0 rounded-lg overflow-hidden ${shownIn(focusNow, cam) && isHere(cam, info) ? "" : "hidden"} ${
+                isFull ? "!fixed inset-0 z-[60] !rounded-none" : ""
+              }`}
+              style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)" }}
             >
               <ZoomPan className="w-full h-full">
                 {/* the player attaches the stream itself (hls.js or the
@@ -1183,9 +1235,30 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               </ZoomPan>
               <div className="absolute left-2 top-2 tile-label pointer-events-none">
                 {cam.label}
-                {cam.fps > 30 ? ` · ${cam.fps} fps` : ""}
+                {fpsOf(cam.path) > 30 ? ` · ${fpsOf(cam.path)} fps` : ""}
                 {align.open && align.camera === cam.path ? " · aligning" : ""}
               </div>
+              <button
+                className="tile-full !min-h-9 !min-w-9 !px-2 absolute right-2 bottom-2 z-10 rounded-full glass inline-flex items-center justify-center"
+                aria-label={isFull ? "leave full screen" : `${cam.label} full screen`}
+                title={isFull ? "Leave full screen (Esc)" : "Full screen"}
+                onClick={() => toggleFull(cam.path)}
+              >
+                {isFull ? <Minimize2 className="icon" aria-hidden /> : <Maximize2 className="icon" aria-hidden />}
+              </button>
+              {isFull && (
+                <div className="absolute left-1/2 -translate-x-1/2 bottom-2 z-10 flex items-center gap-1.5 glass rounded-full px-2 py-1">
+                  <button className="!min-h-9 !px-2" onClick={() => step(-1)} disabled={!ready} aria-label="back one frame">
+                    <StepBack className="icon" aria-hidden />
+                  </button>
+                  <button className="!min-h-9 !px-3" onClick={() => togglePlay()} disabled={!ready} aria-label={ui.playing ? "Pause" : "Play"}>
+                    {ui.playing ? <Pause className="icon" aria-hidden /> : <Play className="icon" aria-hidden />}
+                  </button>
+                  <button className="!min-h-9 !px-2" onClick={() => step(1)} disabled={!ready} aria-label="forward one frame">
+                    <StepForward className="icon" aria-hidden />
+                  </button>
+                </div>
+              )}
               {t.kind === "ok" && (
                 <div className={`tile-badge ${reviewMode ? "is-review" : atLive ? "is-live" : ""}`} aria-hidden>
                   {atLive && !reviewMode && <span className="dot live" />}

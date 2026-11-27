@@ -781,7 +781,21 @@ export class CameraIndex {
       segments: this.chunks.length,
       targetDuration: this.targetDuration,
       ended: this.ended(),
+      fps: this.fps(),
     };
+  }
+
+  /** The camera's real frame rate, from the newest file's own timestamps (the detector cameras are sent at
+   *  60 or 120 fps, set on the detector PC): whole frames per second, or null before a file has enough. */
+  fps(): number | null {
+    for (let i = this.files.length - 1; i >= 0; i--) {
+      const s = this.files[i].s;
+      const ts = this.files[i].info.timescale;
+      if (s.n < 30 || !ts) continue;
+      const span = (s.dts[s.n - 1] - s.dts[0]) / ts;
+      if (span > 0) return Math.round((s.n - 1) / span);
+    }
+    return null;
   }
 
   /** One media segment: samples [from, to) of a file as a single moof+mdat
