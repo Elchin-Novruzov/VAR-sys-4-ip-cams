@@ -5,6 +5,90 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-11-28 — HANDOVER: two more things on the server (remote control, alerts)
+
+HANDOVER §3, the "also on the server" row, now lists two more folders.
+- `/root/padel-remote` holds RustDesk's server (containers `padel-hbbs` /
+  `padel-hbbr`, ports 21115–21119/tcp and 21116/udp), for remote control of
+  the court PC.
+- `/root/padel-ops` holds the alert watcher (`padel-watch`), which sends the
+  owner Telegram messages about the court PC, the club cameras, this site
+  and the disk.
+
+It reads the recordings volume read-only, and both live in the private
+workspace (`padel_analytics/inout/ops/`). Nothing of this repo changed; a
+deploy here leaves them alone.
+
+Correction to the entry below: the `overridePublisher: no` export was NOT
+pushed or deployed yet (pushing to this repo waits for the owner's word).
+
+---
+
+## 2026-11-28 — the club cameras come from the court PC now; standby deployed
+
+The owner: no club Pi -- the court PC (the in/out system's PC) lives at the
+court and relays the NVR itself (private workspace,
+`padel_analytics/inout/court_web/var_relay.py`; tested end to end against a
+scratch MediaMTX: both paths published in 4 s, back 9 s after the source
+returned, passwords masked in its log). HANDOVER §3 has the new row. The
+`overridePublisher: no` on `court1-north` / `court1-south` (committed earlier
+today) is deployed with this export: if the old club PC is switched on, its
+relay waits instead of knocking the court PC's off.
+
+---
+
+## 2026-11-28 — HANDOVER: the server also carries the court PC's website
+
+The owner chose a permanent address for the court PC's website (Court
+Control) without buying a domain: **court.72-62-236-90.sslip.io**, a site
+in the host Caddy (`reverse_proxy 127.0.0.1:18080`, a 503 page while the
+court PC is not linked) fed by an ssh link the court PC keeps open to the
+server (private workspace, `padel_analytics/inout/court_web/link.py`).
+HANDOVER §3 now says so, so a deploy here leaves that Caddy block alone.
+No code of this repo changed.
+
+---
+
+## 2026-11-28 — the club relay on a Raspberry Pi; a second relay waits instead of fighting
+
+The owner: the club cameras are still off, fix them. They were: the club
+PC's relay last pushed on 26 Nov 21:16 (Baku), and on 28 Nov 01:09 UTC the
+server's MediaMTX log had nothing from the club since. The club's dynamic
+internet address answers no port, and nothing at the club connects out
+while that PC is off, so nothing can be repaired from outside: someone has
+to switch the club PC on (its task starts the relay by itself), or the relay
+has to live on something that stays on.
+
+**`infra/club-relay/pi/`** is that something: `padel-var-cam <path>` (bash)
+pushes one camera exactly like `relay.ps1` (the same `relay.env` keys, the
+same Dahua main-stream URL, `-c copy` to `rtmp://SERVER:1935/<path>?user=cam`)
+and adds what the PC version lacked: a stall watchdog (ffmpeg reports
+progress every 5 s on a pipe; 60 s of silence → stop it, systemd starts a
+fresh one; a push into a dead link used to sit for ~15 min of TCP retries),
+the RTSP socket timeout, and exit 2 for a wrong `relay.env` so the unit stops
+instead of retrying every 3 s. `padel-var@.service` runs one instance per
+camera, at boot, restarted 3 s after any exit and never given up on, with
+`relay.env` handed in as a systemd credential (the file stays root-only) and
+a dynamic user; logs are the journal (bounded, unlike the PC's log files).
+README section "On a Raspberry Pi instead" has the by-hand install; the
+private workspace's `pi_relay/setup_club.py` does it from the court PC.
+
+**`infra/mediamtx.yml`:** `overridePublisher: no` on `court1-north` and
+`court1-south`. With takeover on (the default for every path), the PC relay
+and a Pi relay running together would knock each other off every few
+seconds; now the first keeps the camera and the other is refused and retries
+as a standby. Cost: a relay whose link died silently waits up to MediaMTX's
+readTimeout (10 s) before it can push again. The detector paths keep
+takeover (a restarted run must take its path at once). **Not deployed**: it
+needs `docker compose ... up -d --force-recreate mediamtx` on the server.
+
+Verified: the script under Git Bash with a stand-in ffmpeg (normal end →
+exit 1 at once; a stall → stopped after the set silence; unknown camera and
+missing key → exit 2), and the real ffmpeg 8.1 accepts its options and
+writes progress every 5 s. Not yet run on a Pi: none was reachable today.
+
+---
+
 ## 2026-11-27 — one picture full screen; a camera's frame rate measured from its recordings
 
 The owner, on an iPad: "add making one video full screen, and why is it not
@@ -28,6 +112,14 @@ the label and the frame step, so a camera sent at 120 fps shows "120 fps" and
 steps 1/120 s without a config edit (the configured rate stays the fallback).
 
 `pnpm typecheck` / eslint clean.
+
+**Deployed 2026-11-27 23:33** (Baku) with the drawn replay below: public `7bb4967`, web rebuilt
+(MediaMTX unchanged), build id `uJV-2I1pQ4FS3htr-trkv` -> `9QFjg8Yc9p-unfL8dSFPF`; `/api/health` ok; the
+agent routes refuse a wrong token (401), the drawn API refuses a request without a session (401). The
+first real request came a minute later (Replay opened at 23:34): the court PC drew both of its
+detector cameras and the pieces were stored on the server. The web log shows "Controller is already
+closed" when a viewer abandons a video download mid-way (a stream closed under `serveFile`): logged,
+no restart.
 
 ---
 

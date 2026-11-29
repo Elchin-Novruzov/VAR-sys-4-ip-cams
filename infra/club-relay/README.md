@@ -104,6 +104,32 @@ ffmpeg, the 192.168.66.x Wi-Fi, the NVR (ports 554 / 37777), the server
 VERDICT listing what is wrong. Every password is masked, so the output can
 be pasted to whoever helps.
 
+## On a Raspberry Pi instead (recommended since 2026-11-28)
+
+The club PC is off most days, and the cameras with it. A Pi on the same
+192.168.66.x network does the same job, always on, and comes back by itself
+after a power cut: `pi/padel-var-cam` (one camera: the same NVR stream and
+the same push as `relay.ps1`, plus a watchdog that restarts a push stalled
+for 60 s) and `pi/padel-var@.service` (one systemd unit per camera,
+restarted 3 s after any exit, logs in the journal). By hand on the Pi
+(Raspberry Pi OS, `sudo apt install ffmpeg`):
+
+```
+sudo install -m 755 padel-var-cam /usr/local/bin/padel-var-cam
+sudo install -m 644 padel-var@.service /etc/systemd/system/
+sudo install -d -m 700 /etc/padel-var
+sudo install -m 600 relay.env /etc/padel-var/relay.env      # same keys as relay.env.example
+sudo systemctl daemon-reload
+sudo systemctl enable --now padel-var@court1-north padel-var@court1-south
+journalctl -u 'padel-var@*' -f
+```
+
+Then switch the PC's relay off (`Disable-ScheduledTask -TaskName padel-relay`,
+`Stop-ScheduledTask -TaskName padel-relay`, `Get-Process ffmpeg | Stop-Process`).
+The server keeps the first relay that pushes a club camera
+(`overridePublisher: no` on those paths in `infra/mediamtx.yml`), so a second
+one left running only waits as a standby.
+
 ## Passwords
 
 Default-style NVR passwords (admin/12345 and the like) get found by scanners in hours if the NVR is

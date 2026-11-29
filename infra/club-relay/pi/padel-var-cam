@@ -1,0 +1,66 @@
+#!/bin/bash
+# padel-var-cam <server path> -- ONE club security camera, on a Raspberry Pi
+# (or any Linux box) on the club LAN: the NVR's main stream (RTSP) pushed to the
+# VAR server (RTMP), no re-encoding. The Linux twin of ../relay.ps1, same
+# relay.env keys (../relay.env.example).
+#
+# Run by padel-var@<path>.service, e.g. padel-var@court1-north: systemd hands
+# relay.env in as a credential (the file itself stays root-only), restarts this
+# 3 s after any exit, for ever, and keeps the log in the journal (bounded):
+#   journalctl -u padel-var@court1-north -f
+#
+# Exit 2 = relay.env is wrong: the unit stops instead of retrying every 3 s.
+set -u
+path="${1:?usage: padel-var-cam <server path, e.g. court1-north>}"
+envf="${CREDENTIALS_DIRECTORY:-/etc/padel-var}/relay.env"
+[ -r "$envf" ] || { echo "cannot read $envf"; exit 2; }
+
+# --- relay.env: KEY=VALUE lines, # comments (the value is everything after the first =)
+declare -A cfg
+while IFS= read -r line || [ -n "$line" ]; do
+  line="${line%$'\r'}"
+  case "$line" in ''|'#'*) continue ;; esac
+  [ "${line#*=}" = "$line" ] && continue
+  k="${line%%=*}"; k="${k//[[:space:]]/}"
+  v="${line#*=}"; v="${v#"${v%%[![:space:]]*}"}"; v="${v%"${v##*[![:space:]]}"}"
+  cfg[$k]="$v"
+done < "$envf"
+for k in NVR_IP NVR_USER NVR_PASS SERVER PUBLISH_PASS CAMERAS; do
+  [ -n "${cfg[$k]:-}" ] || { echo "relay.env: $k is missing"; exit 2; }
+done
+
+# --- CAMERAS = court1-north:2,court1-south:8   (server path : NVR channel)
+ch=""
+IFS=',' read -ra pairs <<< "${cfg[CAMERAS]}"
+for p in "${pairs[@]}"; do
+  p="${p//[[:space:]]/}"
+  [ "${p%%:*}" = "$path" ] && ch="${p#*:}"
+done
+[ -n "$ch" ] || { echo "relay.env: $path is not in CAMERAS (${cfg[CAMERAS]})"; exit 2; }
+
+# Dahua main stream (subtype=0; the sub stream is too small for a replay)
+src="rtsp://${cfg[NVR_USER]}:${cfg[NVR_PASS]}@${cfg[NVR_IP]}:554/cam/realmonitor?channel=${ch}&subtype=0"
+dst="rtmp://${cfg[SERVER]}:1935/${path}?user=cam&pass=${cfg[PUBLISH_PASS]}"
+echo "NVR ${cfg[NVR_IP]} channel $ch -> rtmp://${cfg[SERVER]}:1935/$path"
+
+# ffmpeg reports its progress every 5 s on fd 3. A push that stalls (the club's
+# internet gone without a reset: TCP would sit for ~15 min) stops reporting;
+# after 60 s of silence ffmpeg is stopped and systemd starts a fresh one.
+# -timeout = the RTSP socket's own I/O timeout (microseconds).
+exec 3< <(exec ffmpeg -hide_banner -loglevel warning -nostdin -nostats \
+  -rtsp_transport tcp -timeout 15000000 -i "$src" \
+  -c copy -f flv -progress pipe:1 -stats_period 5 "$dst")
+ff=$!
+stall="${PADEL_VAR_STALL_S:-60}"
+trap 'kill "$ff" 2>/dev/null; exit 0' TERM INT
+while :; do
+  IFS= read -r -t "$stall" -u 3 _; rc=$?
+  [ "$rc" -eq 0 ] || break          # 1 = end of output (ffmpeg ended), >128 = silent for $stall s
+done
+if [ "$rc" -gt 128 ] && kill -0 "$ff" 2>/dev/null; then
+  echo "no progress from ffmpeg for $stall s (network stalled?) -- restarting it"
+  kill "$ff" 2>/dev/null; sleep 5; kill -9 "$ff" 2>/dev/null
+fi
+wait "$ff" 2>/dev/null
+echo "ffmpeg ended (code $?); systemd restarts it in 3 s"
+exit 1

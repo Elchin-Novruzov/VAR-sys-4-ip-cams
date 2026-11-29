@@ -96,10 +96,18 @@ pathDefaults:
   recordDeleteAfter: 4h
 
 paths:
+  # The club's security cameras can come from TWO relays (the club PC's
+  # relay.ps1 and the club Pi's padel-var@ units, infra/club-relay/pi/). With
+  # takeover on, two running relays knock each other off every few seconds;
+  # with it off the first one keeps the camera and the other waits as a
+  # standby (refused, retrying every 3 s) until it goes. Cost: a relay that
+  # lost its connection silently waits up to readTimeout (10 s) to come back.
   court1-north:
     record: yes
+    overridePublisher: no
   court1-south:
     record: yes
+    overridePublisher: no
   # The in/out system's high-speed cameras, pushed by the detector PC while it
   # runs (padel_analytics: live_multi.py run --var, the Court Control app):
   # H.264 from its graphics card, 60 fps by default, ~4 Mbps each, as

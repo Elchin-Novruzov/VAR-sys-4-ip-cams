@@ -1,0 +1,33 @@
+# One club camera relayed to the VAR server: padel-var@<server path>.service,
+# e.g. padel-var@court1-north and padel-var@court1-south (paths and NVR
+# channels in /etc/padel-var/relay.env, CAMERAS=).
+#
+#   sudo install -m 755 padel-var-cam /usr/local/bin/padel-var-cam
+#   sudo install -m 644 padel-var@.service /etc/systemd/system/
+#   sudo install -d -m 700 /etc/padel-var && sudo install -m 600 relay.env /etc/padel-var/relay.env
+#   sudo systemctl daemon-reload && sudo systemctl enable --now padel-var@court1-north padel-var@court1-south
+#   journalctl -u 'padel-var@*' -f
+[Unit]
+Description=Padel VAR relay: club camera %i (NVR main stream -> VAR server)
+After=network-online.target
+Wants=network-online.target
+# never give up: the club's internet can be away for hours
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/local/bin/padel-var-cam %i
+Restart=always
+RestartSec=3
+# exit 2 = relay.env is wrong: stop, do not retry every 3 s
+RestartPreventExitStatus=2
+# relay.env (passwords) stays root-only; the relay reads a copy systemd hands it
+LoadCredential=relay.env:/etc/padel-var/relay.env
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
