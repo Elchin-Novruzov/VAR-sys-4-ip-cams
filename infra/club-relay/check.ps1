@@ -123,6 +123,17 @@ if (-not $web) { [void]$problems.Add("no internet from this PC") }
 elseif (-not $dns) { [void]$problems.Add("the server's name $($cfg['SERVER']) does not resolve (DNS)") }
 elseif (-not $srv) { [void]$problems.Add("the server's camera port 1935 is not reachable from here (club firewall, or the server is down)") }
 
+# --- is each ffmpeg actually sending? ----------------------------------------
+# A running ffmpeg is not a working one: on 2026-12-01 both hung after a
+# network drop and sent nothing for 28 h while this check said "nothing
+# wrong". A sending ffmpeg holds a connection to the server's port 1935.
+$pushing = @(Get-NetTCPConnection -State Established -RemotePort 1935 -ErrorAction SilentlyContinue |
+  Where-Object { $ff.Id -contains $_.OwningProcess }).Count
+Write-Host "sending to the server: $pushing of $($ff.Count) ffmpeg"
+if ($ff.Count -gt 0 -and $pushing -lt $ff.Count) {
+  [void]$problems.Add("$($ff.Count - $pushing) ffmpeg run but send nothing to the server (frozen): Stop-Process -Name ffmpeg -Force -- the relay starts them again in 3 s")
+}
+
 # --- each camera's log --------------------------------------------------------
 foreach ($c in $cams) {
   $log = Join-Path $here "logs\$c.log"
@@ -146,7 +157,7 @@ foreach ($c in $cams) {
 # --- verdict -----------------------------------------------------------------
 Write-Host ""
 if ($problems.Count -eq 0) {
-  Write-Host "VERDICT: nothing wrong on this PC. If the site still shows no stream, the server refuses it: its 'docker compose logs mediamtx' says why."
+  Write-Host "VERDICT: nothing wrong on this PC. If the site still shows no stream, the server refuses it: its MediaMTX log ('docker logs infra-mediamtx-1' on the server) says why."
 } else {
   Write-Host "VERDICT: $($problems.Count) problem(s):"
   foreach ($p in $problems) { Write-Host "  - $p" }

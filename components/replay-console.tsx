@@ -6,6 +6,7 @@ import {
   ArrowLeftRight,
   BookmarkPlus,
   ChartGantt,
+  ChartNoAxesColumnIncreasing,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -21,15 +22,17 @@ import {
   Square,
   StepBack,
   StepForward,
+  VectorSquare,
   X,
 } from "lucide-react";
-import type { CameraConfig, CourtConfig, SerializedClip } from "@/lib/types";
+import type { CameraConfig, CourtConfig, OverlayAvailability, SerializedClip } from "@/lib/types";
 import { fmtClock } from "@/lib/time";
 import { CameraPlayer, pickEngine, type Engine, type WallRange } from "@/lib/replay-player";
 import { ZoomPan } from "./zoom-pan";
 import { Scrubber } from "./scrubber";
 import { SaveSheet, type ClipLength } from "./save-sheet";
 import { DrawnPanel } from "./drawn-panel";
+import { OverlayCanvas } from "./overlay-canvas";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1] as const;
 /** Opening the page plays from this many seconds before the newest moment
@@ -51,6 +54,10 @@ const SPINNER_AFTER_MS = 300;
  *  its download takes, and at most this often (no seek-chase on a slow line). */
 const CATCH_UP_EVERY_MS = 1500;
 const CATCH_UP_LEAD_SEC = 0.8;
+/** Which cameras have the court PC's drawings (lib/overlay.ts): asked this often. */
+const OVERLAY_EVERY_MS = 10_000;
+/** The viewer's Drawings / Analytics choice, kept in this browser. */
+const OVERLAY_PREF_KEY = "var.overlays";
 
 type CamInfo = {
   epoch: string;
@@ -161,6 +168,10 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   const [focus, setFocusState] = useState<string>("all");
   // the drawn replay of the detector cameras (components/drawn-panel.tsx) in place of the pictures
   const [drawnOpen, setDrawnOpen] = useState(false);
+  // the court PC's drawings and analytics over the pictures (components/overlay-canvas.tsx): which
+  // cameras have some, and the viewer's two switches (off until they turn them on; remembered here)
+  const [overlayAvail, setOverlayAvail] = useState<Record<string, OverlayAvailability>>({});
+  const [overlays, setOverlays] = useState<{ drawings: boolean; analytics: boolean }>({ drawings: false, analytics: false });
   const [scrubVisible, setScrubVisible] = useState(true);
   const [save, setSave] = useState<{ status: "idle" | "saving" | "done" | "error"; msg?: string; clip?: SerializedClip }>({
     status: "idle",
@@ -282,6 +293,51 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
       clearInterval(every);
     };
   }, [refreshInfo]);
+
+  // ---- the court PC's drawings: which cameras have them, and the viewer's switches ----
+  useEffect(() => {
+    let live = true;
+    const ask = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(`/api/overlay/available?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { cameras: Record<string, OverlayAvailability> };
+        if (live) setOverlayAvail(data.cameras ?? {});
+      } catch {
+        // offline for a moment: keep what we had
+      }
+    };
+    const first = setTimeout(() => void ask(), 0);
+    const every = setInterval(() => void ask(), OVERLAY_EVERY_MS);
+    return () => {
+      live = false;
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [court.slug]);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(OVERLAY_PREF_KEY) ?? "null") as { drawings?: unknown; analytics?: unknown } | null;
+        if (saved) setOverlays({ drawings: saved.drawings === true, analytics: saved.analytics === true });
+      } catch {
+        // private mode, blocked storage: both stay off
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const toggleOverlay = (which: "drawings" | "analytics") => {
+    setOverlays((o) => {
+      const next = { ...o, [which]: !o[which] };
+      try {
+        localStorage.setItem(OVERLAY_PREF_KEY, JSON.stringify(next));
+      } catch {
+        // not remembered, still switched
+      }
+      return next;
+    });
+  };
 
   // ---- one player per camera that has recordings ----
   useEffect(() => {
@@ -974,6 +1030,12 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   const here = cams.filter((c) => isHere(c, info));
   const groups = [...new Set(here.map((c) => c.group ?? "var"))];
   const detectorHere = here.filter((c) => (c.group ?? "var") === "detector");
+  // a camera with the court PC's drawings: a fixed layer, or minutes of moving ones
+  const overlayOf = (path: string) => {
+    const a = overlayAvail[path];
+    return a && (a.static || a.first !== null) ? a : undefined;
+  };
+  const overlayHere = here.some((c) => overlayOf(c.path));
   // a focused camera that is no longer in the buffer: show everything instead
   const focusNow = here.some((c) => shownIn(focus, c)) ? focus : "all";
   const shownCams = here.filter((c) => shownIn(focusNow, c));
@@ -1023,6 +1085,32 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             "no recording"
           )}
         </span>
+        {/* the court PC's drawings over the pictures: on a phone right after the clock, from 640 px at the
+            end of the strip; names from 1024 px (narrower, the names wrapped the strip onto a second row) */}
+        {overlayHere && (
+          <div className="flex gap-1 items-center sm:order-last">
+            <button
+              className="seg !text-xs px-2 whitespace-nowrap inline-flex items-center gap-1"
+              aria-pressed={overlays.drawings}
+              aria-label="Drawings"
+              onClick={() => toggleOverlay("drawings")}
+              title="Drawings: the court lines, the wall and the box, the players and the ball, drawn over the pictures"
+            >
+              <VectorSquare className="icon" aria-hidden />
+              <span className="hidden lg:inline">Drawings</span>
+            </button>
+            <button
+              className="seg !text-xs px-2 whitespace-nowrap inline-flex items-center gap-1"
+              aria-pressed={overlays.analytics}
+              aria-label="Analytics"
+              onClick={() => toggleOverlay("analytics")}
+              title="Analytics: the court from above with the players and the ball, the rally, the last shot, the distances"
+            >
+              <ChartNoAxesColumnIncreasing className="icon" aria-hidden />
+              <span className="hidden lg:inline">Analytics</span>
+            </button>
+          </div>
+        )}
         {here.length > 1 && (
           <div className="flex gap-1 basis-full sm:basis-auto sm:ml-auto items-center">
             <button
@@ -1208,13 +1296,16 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
         {cams.map((cam) => {
           const t = ui.tiles[cam.path] ?? { kind: "loading" };
           const isFull = fullCam === cam.path;
+          const shown = shownIn(focusNow, cam) && isHere(cam, info);
+          const ov = shown ? overlayOf(cam.path) : undefined;
+          const getPlayer = () => players.current[cam.path];
           return (
             <div
               key={cam.path}
               ref={(el) => {
                 tileRefs.current[cam.path] = el;
               }}
-              className={`relative min-h-0 rounded-lg overflow-hidden ${shownIn(focusNow, cam) && isHere(cam, info) ? "" : "hidden"} ${
+              className={`relative min-h-0 rounded-lg overflow-hidden ${shown ? "" : "hidden"} ${
                 isFull ? "!fixed inset-0 z-[60] !rounded-none" : ""
               }`}
               style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)" }}
@@ -1232,7 +1323,11 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
                   disableRemotePlayback
                   className="w-full h-full object-contain"
                 />
+                {/* Drawings: inside the zoomed element, so they move with the picture */}
+                {ov && overlays.drawings && <OverlayCanvas camera={cam.path} layer="scene" getPlayer={getPlayer} avail={ov} />}
               </ZoomPan>
+              {/* Analytics: the tile's corner, not zoomed */}
+              {ov && overlays.analytics && <OverlayCanvas camera={cam.path} layer="hud" getPlayer={getPlayer} avail={ov} />}
               <div className="absolute left-2 top-2 tile-label pointer-events-none">
                 {cam.label}
                 {fpsOf(cam.path) > 30 ? ` · ${fpsOf(cam.path)} fps` : ""}

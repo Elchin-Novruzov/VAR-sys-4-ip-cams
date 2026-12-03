@@ -161,8 +161,10 @@ export function ZoomPan({ children, className = "" }: { children: ReactNode; cla
       onPointerCancel={onPointerUp}
       onDoubleClick={onDoubleClick}
     >
+      {/* (relative: a drawing laid over the picture -- components/overlay-canvas.tsx -- moves with it) */}
       <div
         style={{
+          position: "relative",
           transform: `translate(${t.x}px, ${t.y}px) scale(${t.s})`,
           transformOrigin: "0 0",
           width: "100%",

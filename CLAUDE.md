@@ -85,6 +85,13 @@ Invariants that span files:
   its offset (`lib/offsets.ts`): `/api/replay/state` shifts the spans,
   `CameraPlayer.offsetMs` shifts the playlist times, `lib/clips.ts` cuts at
   `start − offset`. Anything new that reads recording times must apply it too.
+- The court PC's drawings and analytics over the replay (overlays, since
+  2026-12-03, HANDOVER §4): their times are on the **camera's own recording
+  clock** (before Align); the page adds the camera's offset (it subtracts
+  `offsetMs` from the frame on screen before looking a shape up). Uploads go
+  to `/api/overlay/agent/…` (Bearer token, `agentAuthorized` of
+  `lib/drawn.ts`), which must stay public in `proxy.ts` like
+  `/api/drawn/agent/`; the readers need a session.
 - The site reads MediaMTX's recordings: `RECORDINGS_DIR` is the root of
   `recordPath` (local `./recordings`; Docker: the `recordings` volume
   mounted read-only into `web` at `/recordings`). `/api/health` shows the

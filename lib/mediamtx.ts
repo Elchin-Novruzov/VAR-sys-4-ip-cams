@@ -52,6 +52,29 @@ export async function fetchHls(cameraPath: string, file: string, search: string)
   return fetch(u, { headers: authHeaders(), cache: "no-store" });
 }
 
+/** When a path's current publisher became ready (ms), from the control API;
+ *  null when nobody publishes it (or the media server is unreachable). The
+ *  court PC compares it with the moment it started its stream to estimate
+ *  its stream delay (overlay times are on the recording clock). */
+export async function pathReadyTime(cameraPath: string): Promise<number | null> {
+  try {
+    const res = await fetch(`${API_URL}/v3/paths/get/${encodeURIComponent(cameraPath)}`, {
+      headers: authHeaders(),
+      cache: "no-store",
+      signal: AbortSignal.timeout(2000),
+    });
+    if (!res.ok) return null;
+    // (v1.20 also names them available / availableTime; later versions may keep only those)
+    const data = (await res.json()) as { ready?: boolean; readyTime?: string | null; available?: boolean; availableTime?: string | null };
+    const on = data.ready ?? data.available;
+    const at = data.readyTime ?? data.availableTime;
+    const ms = on && at ? Date.parse(at) : NaN;
+    return Number.isFinite(ms) ? ms : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Which paths currently have a publisher, from the control API. */
 export async function mediamtxStatus(): Promise<{ ok: boolean; publishing: string[] }> {
   try {

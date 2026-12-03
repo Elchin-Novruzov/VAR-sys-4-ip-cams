@@ -31,6 +31,20 @@
   --danger-text: #ffb3b5;
   --ok-bg: #16301d;
   --ok-text: #c9f47a;
+  /* the court PC's drawings over the replay pictures (lib/overlay-draw.ts
+     reads these): court lines, the glass wall, the box, the two teams'
+     boxes, IN / OUT calls, the dark cards under the analytics */
+  --ov-line: rgba(255, 255, 255, 0.7);
+  --ov-wall: #ff9f43;
+  --ov-box: #2ee6d6;
+  --ov-team-n: #ceff65;
+  --ov-team-s: #ff7ad9;
+  --ov-team-none: #f3f5ec;
+  --ov-in: #3ddc84;
+  --ov-out: #ff3b3b;
+  --ov-ink: #080908;
+  --ov-card: rgba(8, 9, 8, 0.74);
+  --ov-card-line: rgba(255, 255, 255, 0.12);
   --display: var(--font-bebas), Impact, "Arial Narrow", sans-serif;
   /* height of the app header; the replay and live pages fill the rest */
   --app-header: 3.5rem;

@@ -18,7 +18,8 @@ anything at the club.
 | | |
 |---|---|
 | site | **https://72-62-236-90.sslip.io** — live since 2026-09-03 |
-| version on the server | the 2026-10-21 replay rework (public repo `c23b905` = private workspace `f430e7f`), deployed by the owner. Confirmed from outside: `/api/health` has the new `recordings` field. |
+| footage keeper (2026-11-30 → 2026-12-02 06:00 Baku) | systemd `padel-footage-keep.timer` on the server hard-links the club cameras' recording files into `/root/padel-footage` (outside the VAR site; nothing copied) so the court PC can download up to 12 h per camera for development. Stops by itself; `padel_analytics/inout/ops/footage/install.py stop`; delete `/root/padel-footage` once downloaded (README there). |
+| version on the server | **public `4f69ee2` = padel-full `c29118f`, deployed 2026-11-29 ~23:24 Baku** (from the court PC over ssh with the root password from `pi_relay/.env`, the owner's "push deploy"): web rebuilt, MediaMTX recreated, so `overridePublisher: no` on `court1-north` / `court1-south` is live (a second relay waits instead of taking over). `/api/health` ok. (Before: the 2026-10-21 replay rework, `c23b905` = `f430e7f`, and the exports after it.) |
 | cameras | two court cameras, relayed from the club since 2026-09-04 by a PC at the club (scheduled task, survives reboots) |
 | replay | one continuous timeline per camera over the last 4 h (§4) |
 | **detector cameras** (2026-10-26; deployed `baa7111` + MediaMTX recreated; first camera `court1-det-local` recorded the same day) | the in/out system's high-speed cameras as extra angles: the detector PC pushes them while it runs (`live_multi.py run --var`), they record and replay like the club's cameras, a per-camera clock offset lines both systems up (Align, §4 "Several camera systems"). Tested end to end on the dev PC; ship with §7. |
@@ -26,6 +27,7 @@ anything at the club.
 | **detector cameras of any name** (2026-11-03; public `a6e989d`, deployed 2026-11-04 **with** the MediaMTX recreate; build id `uJV-2I1pQ4FS3htr-trkv`) | the kit's cameras at any court join their court as `court1-det-<name>` without a config edit, and an open live page adds and drops their tiles by itself (§4 "Several camera systems"). The in/out project's one-click app sends them with one tick. |
 | **club cameras off (2026-11-04)** | North / South not on the site: `/api/health` `"cameras": {}`, and the server's MediaMTX log since its recreate (04:5x UTC) has NO connection from the club relay at all -- not even a refused one, so it is not the publish password. The break is at the club (PC off / asleep / offline, or the `padel-relay` task stopped). Next: AnyDesk to the club PC, run `infra/club-relay/check.ps1`. Also seen with nothing recorded on 2026-10-25 and 2026-10-28 at night. |
 | **club relay only on some days (checked on the server 2026-11-27)** | The server is healthy (both containers up 3 weeks, disk 26 %, the detector camera `court1-det-local` publishing and recording that evening). The club relay (from the club's internet address) connected in the kept MediaMTX log only on **2026-11-23 16:45-22:07** and **2026-11-26 14:05-21:16** (Baku time); on 26 Nov both cameras stopped at the same second with a read timeout (the PC or its internet went away, not the relay) and nothing from the club has connected since; the club's address does not answer ping. So the relay works when the club PC is on, and that PC is off or asleep most days. The fix is at the club: on the club PC never sleep + "restore on AC power loss" in its BIOS, or (better) run the relay on a Pi on the club's 192.168.66.x network. **2026-11-28: still nothing from the club** (last push 26 Nov 21:16 Baku; the club's dynamic address answers no port; nothing at the club can be reached from outside). The Pi relay is built: `infra/club-relay/pi/` (README "On a Raspberry Pi instead"), with `overridePublisher: no` on the two club paths so a second relay waits as a standby -- committed, **not deployed** (needs `--force-recreate mediamtx`). Not yet on a Pi: no Pi was reachable. |
+| **club relay froze, fixed (2026-12-02, the owner at the club)** | The PC was on (up since 1 Dec 15:24 Baku, sleep never) and the relay streamed from 15:25, but at 16:16 a network drop left both ffmpeg hung for 28 h ("running", sending nothing; `check.ps1` said all fine). `Stop-Process -Name ffmpeg -Force` brought both back at 20:29. Now `relay.ps1` has ffmpeg timeouts (10 s in, 15 s out), so a drop makes ffmpeg exit and restart (patched on the club PC too, `relay.ps1.bak` kept; **restart test passed**: down at 20:34:57, both cameras publishing again at 20:36:27 with nobody logged in), and `check.ps1` reports a frozen ffmpeg (no connection to 1935). The club PC also has an Ethernet address **192.168.77.199/24** now, on the NVR's network. Asked of the owner: BIOS "Restore AC Power Loss = Power On". The club streams arrive as **H.265** again (the NVR was set to H.264 on 2026-09-04). COMMIT_LOG 2026-12-02. |
 | **open check** | `/api/health` on 2026-10-25 15:00 showed `"recordings": {"dir": "/recordings", "cameras": {}}` — the site sees the recordings folder, but it was empty. MediaMTX deletes camera folders once the last file is older than 4 h, so this most likely means **the cameras had not streamed for 4 h** (a Sunday; club PC or relay off). It can also mean the volume is mounted wrong. §8 "Replay shows nothing" has the two-minute check. Not verified yet: the new replay page with the real cameras. |
 
 ## 2. What it does (for the people using it)
@@ -229,6 +231,104 @@ Chrome that left the second camera on a black tile with MediaMTX's
 low-latency playlists. The browser's own HLS is only for phones without
 Media Source.
 
+### Drawings and analytics over the video (overlays, since 2026-12-03)
+
+The owner: on the replay, two buttons, **Drawings** and **Analytics**: on,
+the boxes and lines drawn over the picture; off, the plain video; the same
+for the high-speed cameras (the wall, the box, the ball).
+
+Nothing is burned into the video. The court PC works out the shapes and
+uploads them, time-stamped, per camera; the replay page draws them on a
+`<canvas>` over each camera's picture, in step with the frame on screen, so
+switching is instant and they follow play, scrub, frame steps and zoom.
+
+```
+COURT PC (padel_analytics)                        THIS SITE                           BROWSER (replay page)
+per camera: lines, wall, box  ──PUT static──►   CLIPS_DIR/overlay/<camera>/static.json
+people, ball, events, panel   ──PUT chunk/<minute>─► …/<minuteStartMs>.json (24 h)   ◄── GET /api/overlay/<camera>?from&to
+(re-sent as the minute grows)                                                         ◄── GET /api/overlay/available (10 s)
+estimates its stream delay    ──GET stream?path──► MediaMTX readyTime + serverNow
+```
+
+- **Clock.** Every uploaded time is epoch ms on **that camera's own
+  recording clock** (the clock of its MediaMTX recording files, before its
+  Align offset). The page takes the frame on screen (`CameraPlayer.frameTime`
+  → `wallAt`, court clock), subtracts the camera's `offsetMs` and looks the
+  shapes up at that moment. The PC can line its times up with the recording
+  clock through `GET /api/overlay/agent/stream?path=` (`serverNow`, and
+  `readyTime` = when MediaMTX saw its stream become ready).
+- **Coordinates** are pixels of the camera's native picture (`size` [w, h]:
+  club CCTV 2560×1440, detector cameras 1280×800), scaled to the picture's
+  rectangle inside the tile (object-fit: contain; nothing is drawn over the
+  letterbox bars). One size per camera.
+- **Static layer** — `PUT /api/overlay/agent/<camera>/static`, replaced on
+  each upload:
+  `{camera, kind: "cctv"|"detector", size: [w, h], farEnd?, mapFlip,
+  lines: [[[x, y], …], …], polygons: [{role: "wall"|"box"|"court", label, points}]}`.
+  `mapFlip` true draws the analytics map with y = 20 m at the top (the
+  camera at the y = 0 end), false y = 0 at the top; the map is turned round,
+  not mirrored (x = 0 on the left only with y = 20 at the top; court metres
+  right-handed, x growing to the right looking from y = 0 towards y = 20).
+- **Minute chunks** — `PUT /api/overlay/agent/<camera>/chunk/<minuteStartMs>`
+  (`floor(t / 60000) * 60000`; the PC re-sends the whole minute as it grows,
+  each PUT replaces it):
+  `{camera, start, end, size, boxes: [[t, [[x0, y0, x1, y1, label, team], …]], …],
+  ball: [[t, x, y], …], events: [{t, type: "bounce"|"shot"|"call", x, y, label,
+  detail, color: "in"|"out"|"info"}], panel: [[t, {rally_s, shots, players:
+  [{label, team, x, y, dist_m, kmh}], ball: {x, y, z}|null, last_shot: {kmh, by,
+  type, t}|null, score}], …]}` — people ~12.5 Hz, panel ~2 Hz, court metres
+  x 0–10 across, y 0–20 along, the net at 10. Any array may be empty or
+  missing.
+- **Checks** (`lib/overlay.ts`): Bearer token = `DRAWN_AGENT_TOKEN` or
+  `PUBLISH_PASS` (the drawn replay's `agentAuthorized`), the routes public in
+  `proxy.ts`; camera `^court[0-9]+-[a-z0-9][a-z0-9_-]{0,40}$`; at most 4 MB
+  as sent and 4 MB of JSON after gunzip (`Content-Encoding: gzip` accepted);
+  a minute within the last 24 h; every field type-checked (400 names the
+  first bad one, e.g. `boxes[3][1][0]: not a number`), unknown fields
+  dropped, arrays sorted by time, coordinates rounded to 0.1 px. Files are
+  written through a temporary file; chunks older than 24 h are deleted when a
+  new one is written.
+- **Readers** (session; the camera must be one of a court's, `getCamera`):
+  `GET /api/overlay/<camera>?from=&to=` (span ≤ 10 min) → `{static, chunks}`,
+  the stored files passed on as they are, gzipped, with an ETag
+  (`If-None-Match` → 304: the page re-asks a growing minute every 5 s and an
+  unchanged one costs nothing). `GET /api/overlay/available?court=` →
+  `{cameras: {<camera>: {static, first, last}}}` (camera clock).
+- **The page** (`components/replay-console.tsx`): the two buttons show when
+  any camera of the court has a static layer or minutes (asked every 10 s);
+  both off by default; the viewer's choice is kept in `localStorage`
+  (`var.overlays`). Icons on phones and tablets, names from 1024 px (with
+  names the strip wrapped onto a second row and pushed a phone on its side
+  past the screen). Off = no canvas at all.
+- **Drawing** (`components/overlay-canvas.tsx`, `lib/overlay-draw.ts`): two
+  canvases per tile. *Drawings* sits inside the element ZoomPan transforms
+  (pinch zoom and pan move it with the picture; lines and labels keep their
+  size on screen, the canvas is redrawn sharper when zoomed, up to 4 Mpixel):
+  court lines thin white, the wall orange, the box cyan dashed with its label,
+  people boxes in their team's colour with a label chip (the sample nearest
+  the frame, within 0.2 s), bounces (rings) / shots (a chip) / calls (a large
+  IN green / OUT red and the detail) of the last 2 s fading, and the ball last,
+  over everything: its trail of the last 0.6 s and a dot at the frame's sample
+  (the nearest one when it is at most 20 ms after the frame, else the latest
+  within 0.15 s before it: strictly "at or before" showed the previous
+  frame's ball whenever the PC's times sat a few ms after the frame's).
+  *Analytics* sits in the tile, not zoomed: a top-down court
+  (≈ 25 % of the tile wide; skipped when the tile is too short) with the
+  players and the ball, and a card with the rally time and shots, the last
+  shot, each player's distance and the score (a small tile: a shorter card);
+  "No analytics at this moment" when there is no panel sample within 1.5 s;
+  on a detector camera the last IN / OUT call instead (word, time, detail).
+  One cache per camera fetches the minute shown and the ones either side;
+  requestAnimationFrame redraws only when the frame, size, zoom or data
+  changed, and stops in a background tab. Colours are the `--ov-*` tokens in
+  `globals.css`. The canvases carry `data-t` (the camera-clock moment drawn)
+  for browser checks.
+- **Try it locally:** `pnpm overlay-demo` (`scripts/overlay-demo.ts`) uploads
+  a made-up court, four players, a ball and calls for the last 10 minutes of
+  `court1-north` / `court1-south` with the agent token from `.env.local`;
+  `WATCH=1` keeps sending the growing minute, `CAMERAS=court1-det-<x>` gives
+  a detector camera's drawing. Measured 2026-12-03: see COMMIT_LOG.
+
 ### Other flows
 
 - **Live**: `components/live-grid.tsx` plays MediaMTX's own low-latency HLS
@@ -262,6 +362,9 @@ Media Source.
 | `lib/mediamtx.ts` | MediaMTX client: clip cutting (`/get`), live HLS, "who is streaming" (API) |
 | `lib/clips.ts`, `lib/courts.ts`, `lib/mongodb.ts`, `lib/http.ts`, `lib/time.ts` | clips, `config/courts.json`, Mongo, file/gzip responses, clock formatting |
 | `lib/offsets.ts`, `app/api/replay/offset` | per-camera clock offsets (Align) |
+| `lib/overlay.ts`, `app/api/overlay/…` | drawings and analytics uploaded by the court PC: checks, storage (`CLIPS_DIR/overlay/`), readers (§4 "Drawings and analytics") |
+| `components/overlay-canvas.tsx`, `lib/overlay-draw.ts` | the Drawings / Analytics canvases over each replay picture: per-camera cache, drawing in step with the frame on screen |
+| `lib/drawn.ts`, `app/api/drawn/…`, `components/drawn-panel.tsx` | the drawn replay (the detector PC's drawn MP4 pieces); `agentAuthorized` is also the overlay routes' token check |
 | `instrumentation.ts` | builds the replay index at server start |
 | `proxy.ts`, `auth.ts` | auth middleware, Auth.js |
 | `config/courts.json` | courts and camera paths, `retentionHours` |
@@ -285,6 +388,11 @@ Media Source.
 | `/api/video/hls/<camera>/<file>` | session | live HLS from MediaMTX |
 | `/api/live/cameras?court=<slug>` | session | the cameras the live page shows now (the club's + the publishing detector cameras); the page polls it every 6 s |
 | `/api/clips` (GET, POST), `/api/clips/<id>/file?camera=` | session | clips |
+| `PUT /api/overlay/agent/<camera>/static` | agent token (public in `proxy.ts`) | the court PC's fixed drawing of a camera (lines, wall, box), replaced |
+| `PUT /api/overlay/agent/<camera>/chunk/<minuteStartMs>` | agent token | one minute of moving drawings (people, ball, events, analytics panel), replaced as it grows |
+| `GET /api/overlay/agent/stream?path=<camera>` | agent token | `{serverNow, readyTime}`: MediaMTX's readyTime of the path, for the PC's stream-delay estimate |
+| `/api/overlay/<camera>?from=<ms>&to=<ms>` | session | `{static, chunks}` for the minutes overlapping the span (≤ 10 min, camera clock); ETag / 304 |
+| `/api/overlay/available?court=<slug>` | session | per camera with drawings: `{static, first, last}`; the replay page shows its two buttons from it |
 
 ## 7. Operating it
 
@@ -293,7 +401,8 @@ Media Source.
 `MEDIAMTX_HLS_URL`, `MEDIAMTX_API_URL`, optional `MEDIAMTX_READ_USER/PASS`,
 `COURTS_FILE`, `CLIPS_DIR`, **`RECORDINGS_DIR`** (root of MediaMTX's
 `recordPath`; Docker sets `/recordings`). Server-only: `DOMAIN`,
-`PUBLISH_PASS`. Invariants: camera paths in `config/courts.json` = `paths:`
+`PUBLISH_PASS`, optional `DRAWN_AGENT_TOKEN` (the token of the court PC's
+uploads -- drawn replay, overlays; empty = `PUBLISH_PASS`). Invariants: camera paths in `config/courts.json` = `paths:`
 in `infra/mediamtx.yml`; `retentionHours` = `recordDeleteAfter`;
 `recordFormat: fmp4`.
 

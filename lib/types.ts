@@ -63,3 +63,67 @@ export type SerializedClip = {
   shareToken: string;
 };
 
+
+// ---- drawings and analytics over the video (lib/overlay.ts) ----
+// Uploaded by the court PC per camera; times are epoch ms on that camera's
+// OWN recording clock (before its Align offset); coordinates are pixels in
+// the camera's native picture (`size`).
+
+export type OverlayPoint = [number, number];
+
+/** A camera's fixed drawing: court lines, the wall, the box. Replaced on each upload. */
+export type OverlayStatic = {
+  camera: string;
+  kind: "cctv" | "detector";
+  size: [number, number];
+  farEnd?: "top" | "bottom" | "left" | "right";
+  /** The analytics mini-map, drawn as seen from this camera's end: true = y 20 m at the top (the camera
+   *  at the y 0 end), false = y 0 at the top. Turned round, not mirrored: x 0 is on the left only when
+   *  y 20 is at the top (court metres right-handed, x growing to the right looking from y 0 to y 20). */
+  mapFlip: boolean;
+  /** Open polylines (court lines). */
+  lines: OverlayPoint[][];
+  /** Closed shapes. */
+  polygons: { role: "wall" | "box" | "court"; label: string; points: OverlayPoint[] }[];
+};
+
+/** One person: [x0, y0, x1, y1, label, team]. */
+export type OverlayPerson = [number, number, number, number, string, "N" | "S" | ""];
+
+export type OverlayEvent = {
+  t: number;
+  type: "bounce" | "shot" | "call";
+  x: number | null;
+  y: number | null;
+  label: string;
+  detail: string;
+  color: "in" | "out" | "info";
+};
+
+export type OverlayPanel = {
+  rally_s: number | null;
+  shots: number | null;
+  /** Court metres: x 0..10 across, y 0..20 along, the net at y = 10. */
+  players: { label: string; team: "N" | "S" | ""; x: number; y: number; dist_m: number | null; kmh: number | null }[];
+  ball: { x: number; y: number; z: number | null } | null;
+  last_shot: { kmh: number | null; by: string; type: string; t: number | null } | null;
+  score: string | null;
+};
+
+/** One minute of a camera's moving drawings, [start, start + 60 s). */
+export type OverlayChunk = {
+  camera: string;
+  start: number;
+  end: number;
+  size: [number, number] | null;
+  /** People, ~12.5 samples a second: [t, people]. */
+  boxes: [number, OverlayPerson[]][];
+  /** The ball in this picture: [t, x, y]. */
+  ball: [number, number, number][];
+  events: OverlayEvent[];
+  /** The analytics card, ~2 a second: [t, panel]. */
+  panel: [number, OverlayPanel][];
+};
+
+/** GET /api/overlay/available: per camera, on that camera's own clock. */
+export type OverlayAvailability = { static: boolean; first: number | null; last: number | null };

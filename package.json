@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit",
     "seed-user": "tsx --env-file=.env.local scripts/seed-user.ts",
     "mediamtx": "tsx scripts/mediamtx.ts",
-    "sim": "tsx scripts/sim.ts"
+    "sim": "tsx scripts/sim.ts",
+    "overlay-demo": "tsx --env-file=.env.local scripts/overlay-demo.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

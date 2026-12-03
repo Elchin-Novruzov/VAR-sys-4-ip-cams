@@ -5,6 +5,254 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-03 — Drawings and Analytics over the replay: the court PC's shapes drawn in step with the picture
+
+The owner: "When I am looking at the VAR replay of these two cameras, there
+should be two buttons, show the drawings and show the analytics. When I
+click, I should see the boxes drawn etc. If I click to disable, I should see
+the plain video. Do the same for the high-speed cameras too: the wall, the
+box, the ball drawings; click to disable, only the raw video."
+
+**How.** Nothing is burned into the video. The court PC (padel_analytics,
+the uploader is built there) sends time-stamped shapes per camera; the
+replay page draws them on a canvas over each picture, for the frame on
+screen. Switching is instant and the drawing follows play, scrub, frame
+steps, zoom and full screen. HANDOVER §4 "Drawings and analytics over the
+video" has the formats.
+
+- **Upload** (Bearer token, the drawn replay's `agentAuthorized`; public in
+  `proxy.ts`):
+  - `PUT /api/overlay/agent/<camera>/static`: lines, wall / box / court
+    polygons, size, `mapFlip`.
+  - `PUT …/chunk/<minuteStartMs>`: one minute of people boxes, the ball,
+    bounce / shot / call events and the analytics panel. The PC re-sends
+    the minute as it grows; each PUT replaces it.
+  - `GET /api/overlay/agent/stream?path=`: `serverNow` and MediaMTX's
+    `readyTime` of the path, for the PC's estimate of its stream delay.
+- **Checks on upload** (`lib/overlay.ts`):
+  - the camera path must match the regex;
+  - the body may be at most 4 MB as sent and 4 MB of JSON after gunzip;
+  - the minute must fall within the last 24 h;
+  - every field is type-checked, and a 400 names the first bad one;
+  - unknown fields are dropped and arrays sorted by time.
+- **Storage:** files under `CLIPS_DIR/overlay/<camera>/`, written through a
+  temporary file. Chunks older than 24 h are deleted when a new one is
+  written.
+- **Reading:**
+  - `GET /api/overlay/<camera>?from=&to=` (span ≤ 10 min) passes the
+    stored files on gzipped, with an ETag (304 when unchanged);
+  - `GET /api/overlay/available?court=` says which cameras have drawings.
+- **Clock:** overlay times are on the camera's own recording clock. The
+  page subtracts the camera's Align offset from the frame on screen
+  (`frameTime` → `wallAt`) before it looks anything up. This is in
+  CLAUDE.md as an invariant.
+- **The page:**
+  - The **Drawings** and **Analytics** buttons (`.seg`, `aria-pressed`)
+    appear when any camera of the court has drawings. The page asks every
+    10 s.
+  - Both are off by default. The viewer's choice is kept in
+    `localStorage` (`var.overlays`).
+  - `components/overlay-canvas.tsx` puts two canvases on each tile:
+    - The *Drawings* canvas sits inside the element ZoomPan transforms, so
+      it zooms and pans with the picture, with constant line and label
+      sizes. It shows the lines, the orange wall, the cyan BOX, people boxes
+      by team with label chips, events of the last 2 s, and the ball last,
+      over everything (trail 0.6 s; the dot is the frame's sample: the
+      nearest when at most 20 ms after the frame, else the latest within
+      0.15 s before it).
+    - The *Analytics* canvas sits in the tile corner and does not zoom. It
+      shows a court map with the players and the ball, and a card with the
+      rally, shots, the last shot, distances and the score. Small tiles get
+      a shorter card. On a detector camera it shows the last IN / OUT call
+      instead.
+  - requestAnimationFrame redraws only when the frame, size, zoom or data
+    changed, and stops in a background tab.
+  - Colours are new `--ov-*` tokens in `globals.css`.
+- **`pnpm overlay-demo`** (`scripts/overlay-demo.ts`) uploads a made-up
+  game for local testing. `WATCH=1` keeps sending the growing minute;
+  `CAMERAS=court1-det-…` gives a detector camera's drawing.
+- `.env.local` got a dev-only `DRAWN_AGENT_TOKEN`; `.env.example`
+  documents it (empty = `PUBLISH_PASS`).
+
+**Decisions that differ from the brief.**
+- **Two canvases per tile, not one.** The analytics map and card stay in the
+  tile corner instead of zooming off screen with the picture.
+- **`mapFlip` turns the map round instead of only flipping y.** With a y
+  flip alone, one of the two facing cameras would always get a mirrored map.
+  Court metres are taken as right-handed (x grows to the right looking from
+  y 0 towards y 20).
+- **The button names show from 1024 px; below that the buttons are icons**
+  (the accessible names "Drawings" / "Analytics" stay). With names, the
+  strip wrapped onto a second row and pushed the iPhone 13 on its side 25 px
+  past the screen (responsive audit).
+- **The 4 MB limit also applies after gunzip.**
+
+**Verified on the dev PC.** The stack was a scratch MediaMTX recording into
+a temp folder (the test footage was never touched), `pnpm sim`, `pnpm dev`
+with `RECORDINGS_DIR` / `CLIPS_DIR` in the temp folder, and the demo
+uploading. CPU stayed under 45 %.
+- **Agent routes:**
+  - a wrong token gets 401, and a bad camera, a missing size, a mismatched
+    camera, a bad or old minute, a bad box or non-JSON get 400 with the
+    field named;
+  - a 5 MB body gets 413, and so does a gzip of 5 MB in 5 KB;
+  - the readers without a session get 401.
+- **Readers with a session:**
+  - one minute returns the static layer and one chunk (750 box samples,
+    1 200 ball, 66 events, 120 panels);
+  - If-None-Match returns 304;
+  - a span over 10 min gets 400, and an unknown camera 404.
+- **Uploaded sizes:** about 200 KB of JSON per camera-minute, 50 KB
+  gzipped.
+- **Headless Chrome at 390×844, 844×390, 820×1180 and 1180×820, 48 checks
+  OK:**
+  - both buttons are off by default and nothing is drawn;
+  - no sideways scroll, and the console never taller than the screen, with
+    either layer on;
+  - paused, each canvas draws exactly the camera-clock moment of its own
+    frame (`data-t` = `wallAt(frameTime) − offsetMs`), and the canvas pixel
+    at that moment's ball sample is the ball's yellow;
+  - after three frame steps back, the drawings moved −120 ms with the frame
+    on both cameras, and the ball dot is at the new sample;
+  - after J (−10 s), the drawings jumped back with the picture;
+  - zoomed 2.3×, the drawing scales with the picture;
+  - after a reload, the switches are remembered;
+  - no page errors.
+- **Detector camera** (`court1-det-demo` by stream copy): wall, box, ball
+  trail, shot chip and the last-call card, also in full screen.
+- **`responsive-audit.mjs`, replay page, 18 devices:** 54 checks, 0
+  problems after the icon change (the first run found the wrapping row
+  above).
+- **`replay-audit.mjs`** (`BACK_HOURS=0.08` on the short scratch buffer):
+  - The first run failed the follower check once (an 80 ms gap after a
+    jump). A rerun passed every check.
+  - A copy with both layers switched on also passed every check: open
+    2.5 s, jumps about 1 s, frame steps 93–165 ms, heap 59 MB against
+    56 MB with both off.
+- `pnpm typecheck` and `pnpm lint` are clean.
+
+**With real footage and the real match analytics (same day).**
+
+*First try, on re-made clips (misleading):* two 180 s clips were streamed
+into a scratch MediaMTX with a shifted overlay. The ball samples looked
+4.8 / 11.7 frames early. The cause was the clips: they were joined with
+ffmpeg's concat demuxer, and each 16 s piece's container is longer than
+the gap to the next, so the clips drifted 0.19 / 0.47 s by 30 s in.
+
+*The real test:* the club recording files themselves (MediaMTX fMP4 from
+the VAR server, 2 Dec 16:53–16:57 UTC, H.265 2560×1440) were copied into a
+scratch `RECORDINGS_DIR`. The real overlay was pushed with no shift (204
+files accepted). The page showed 2 Dec 20:53–20:57 Baku at the original
+times.
+- **File names vs mtxi:** each file's name equals its mtxi wall time
+  (within 0.001 ms).
+- **First frames:** the first video sample's DTS is 23–45 ms (north) and
+  61–116 ms (south), with no composition offsets. The index dates a file's
+  first frame at mtxi wall time + that DTS, which is name + PTS, the
+  analytics' own convention.
+- **How it was measured:** frames were captured from the page itself
+  (rally 71, five flights, about 400 frames), and the moving yellow ball
+  was matched to the samples.
+  - **north:** the sample times equal the page's frame times (0 ms on 64
+    frames, 1 ms on 11). The ball is at each sample in that very frame:
+    lead 0 ms, IQR 0..0, 75 samples, within 1.9 px at 2560 wide.
+  - **south:** the samples sit 15–17 ms after the frames (data lead
+    −17 ms, −0.4 frame, 57 samples, within 4.2 px). This is the analytics'
+    `camera_offset_s` (+10 ms) plus the south frame grid's phase.
+  - **On screen:** the dot is on the ball in the same frame in 71 of 90
+    north frames and 54 of 78 south frames. The rest are within ±3 frames
+    at hits and bounces, where the ball hardly moves.
+  - **Without the nearest-sample rule below**, the dot would lag south by
+    one frame.
+- **Lines, boxes and map:** court lines lie on the court lines, and the
+  people boxes are on their players. The map shows the far team at the
+  top, not mirrored. Shot chips show km/h.
+- **Change to the page:** the ball dot takes the nearest sample when it is
+  at most 20 ms after the frame (`BALL_AHEAD`), else the latest within
+  0.15 s before it.
+
+**Not verified:**
+- the real court PC uploader (being built in padel_analytics);
+- Safari, iPhone and iPad hardware;
+- a production build;
+- the server: not exported to the public repo, not deployed.
+
+---
+
+## 2026-12-02 — the club relay can no longer freeze: ffmpeg timeouts, and the check sees a frozen relay
+
+**What happened.** The owner was at the club and the site had no North /
+South.
+- The club PC had been on since 2026-12-01 15:24 Baku. The relay streamed
+  from 15:25, and the server's MediaMTX log shows both paths closing at
+  **16:16:51 Baku** (a network drop at the club).
+- Both ffmpeg processes never exited: no timeout on either side, so they
+  sat on a dead connection for 28 h.
+- `check.ps1` said "nothing wrong on this PC" because it saw two ffmpeg
+  running, the NVR and port 1935 reachable, and no restarts.
+- Fixed at 20:29 Baku with `Stop-Process -Name ffmpeg -Force`: the relay
+  loop restarted both, and the server logged "is publishing" for north and
+  south within seconds.
+
+**Changes.**
+- `relay.ps1`: `-timeout 10000000` on the RTSP input (10 s socket timeout)
+  and `-rw_timeout 15000000` on the RTMP output (15 s). A dead network now
+  makes ffmpeg exit, and the loop starts it again 3 s later. Both options
+  were checked on ffmpeg 8.1: they are accepted, and against a closed port
+  the run ends with "connection refused" (-138), not "unrecognized option".
+  The same patch went on the club PC by a one-line in-place replace (a
+  backup is kept as `relay.ps1.bak`), followed by a restart to test the
+  start at boot. **Passed**: the paths closed at 20:34:57 Baku and both were
+  publishing again at 20:36:27, with nobody logged in.
+- `check.ps1`: a new line, "sending to the server: n of m ffmpeg", counts
+  the ffmpeg processes that hold an established connection to port 1935.
+  A running ffmpeg without one is reported as frozen, with the fix.
+- The verdict's hint now names the right log command,
+  `docker logs infra-mediamtx-1`. The server's compose project is `infra`,
+  so `docker compose logs` in `/root/padel-var` prints nothing.
+- Both scripts parse with PowerShell's parser (0 errors).
+- Not exported to the public repo yet: the club PC already has the relay
+  change. `check.ps1`'s download line fetches the public copy, so the next
+  export carries the new check.
+
+**Seen on the way.** The club streams arrive as **H.265** (MediaMTX: "2
+tracks (H265, G711)" on 30 Nov, 1 Dec and today). The NVR was set to
+H.264 on 2026-09-04, so something has switched it back, for example the
+NVR's "H.265 Auto Switch". Browsers without H.265 decoding show no
+picture. The owner's device played it.
+
+---
+
+## 2026-11-29 — deployed: the club paths' standby (overridePublisher: no)
+
+The owner said "push deploy". Here is what was done.
+
+**Exported** as public `4f69ee2`, a normal commit on top of `7bb4967`
+(no commits from the Mac in between).
+- A fresh archive of padel-full `c29118f`'s `var-replay/`.
+- The secret scan found only the `replace-me` placeholders, which were
+  already public.
+- New text names the server's other services (court.*, RustDesk, the
+  watcher), with no login.
+
+**Deployed** on the server from the court PC: ssh as root with the password
+in `pi_relay/.env` (never printed), using §7's commands.
+- `git fetch` + `reset --hard origin/main` brought it to `4f69ee2`.
+- `up -d --build mediamtx web`: the web image was rebuilt in 51 s.
+- `up -d --force-recreate mediamtx`, because `infra/mediamtx.yml`
+  changed.
+
+**Checked on the server:**
+- both containers are up;
+- the mounted config has `overridePublisher: no` on `court1-north` and
+  `court1-south`;
+- MediaMTX v1.20.1 loaded it;
+- `https://72-62-236-90.sslip.io/api/health` answers `ok`.
+
+The club cameras were not streaming, so no club stream was cut: the club PC
+has been off since 2026-11-26, and the court PC's relay is still off until
+`VAR_NVR_PASS` is set. No game was running.
+
 ## 2026-11-28 — HANDOVER: two more things on the server (remote control, alerts)
 
 HANDOVER §3, the "also on the server" row, now lists two more folders.

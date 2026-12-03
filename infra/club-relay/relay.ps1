@@ -70,13 +70,17 @@ foreach ($pair in $cfg["CAMERAS"].Split(",")) {
       $t = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
       Add-Content -Path $log -Value "[$t] starting ffmpeg for $path"
       $err = "$log.run"
-      # -c copy: no re-encoding, the camera's own H.264 goes through untouched.
+      # -c copy: no re-encoding, the camera's own video goes through untouched.
       # -rtsp_transport tcp: no UDP packet loss on the LAN.
+      # -timeout (input, 10 s) and -rw_timeout (output, 15 s): a dead network
+      # makes ffmpeg EXIT, so this loop starts it again. Without them it hung
+      # for ever: on 2026-12-01 16:16 Baku the club's connection dropped, both
+      # ffmpegs kept "running" and sent nothing for 28 h (found 2026-12-02).
       $p = Start-Process -FilePath "ffmpeg" -NoNewWindow -Wait -PassThru `
         -RedirectStandardError $err `
         -ArgumentList @("-hide_banner", "-loglevel", "warning", "-nostdin",
-                        "-rtsp_transport", "tcp", "-i", $src,
-                        "-c", "copy", "-f", "flv", $dst)
+                        "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", $src,
+                        "-c", "copy", "-f", "flv", "-rw_timeout", "15000000", $dst)
       if (Test-Path $err) { Get-Content $err | Add-Content -Path $log; Remove-Item $err -Force }
       $t = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
       Add-Content -Path $log -Value "[$t] ffmpeg exited with code $($p.ExitCode); restarting in 3 s"
