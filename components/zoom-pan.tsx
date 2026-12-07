@@ -175,24 +175,25 @@ export function ZoomPan({ children, className = "" }: { children: ReactNode; cla
       </div>
       {/* visible zoom controls; stop pointer events so a tap here never starts a drag */}
       <div
-        className="absolute top-2 right-2 flex gap-1"
+        className="zoom-ctl absolute top-2 right-2 flex gap-1"
+        data-zoomed={t.s > 1 ? "1" : "0"}
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >
-        <button type="button" onClick={() => zoomCenter(1 / 1.5)} disabled={t.s <= 1} className="zoom-btn" aria-label="zoom out">
+        <button type="button" onClick={() => zoomCenter(1 / 1.5)} disabled={t.s <= 1} className="zoom-btn zoom-step" aria-label="zoom out">
           −
         </button>
         <button
           type="button"
           onClick={() => setT({ s: 1, x: 0, y: 0 })}
-          className="zoom-btn tabular-nums"
+          className="zoom-btn zoom-reset tabular-nums"
           style={{ minWidth: "3.25rem" }}
           aria-label="reset zoom"
           title="reset zoom"
         >
           {t.s > 1 ? `${t.s.toFixed(1)}×` : "1×"}
         </button>
-        <button type="button" onClick={() => zoomCenter(1.5)} disabled={t.s >= MAX} className="zoom-btn" aria-label="zoom in">
+        <button type="button" onClick={() => zoomCenter(1.5)} disabled={t.s >= MAX} className="zoom-btn zoom-step" aria-label="zoom in">
           +
         </button>
       </div>

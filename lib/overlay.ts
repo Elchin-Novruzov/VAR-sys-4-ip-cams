@@ -39,7 +39,9 @@ export const OVERLAY_CAM_RE = /^court[0-9]+-[a-z0-9][a-z0-9_-]{0,40}$/;
 /** An upload as sent, and as JSON after gunzip. */
 export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;
 const MINUTE = 60_000;
-const KEEP_MS = 24 * 3600_000;
+/** How long the drawings are kept. OVERLAY_KEEP_HOURS only for browser checks on older footage
+ *  (scripts/checks/README.md); the default is the product's 24 h. */
+const KEEP_MS = (Number(process.env.OVERLAY_KEEP_HOURS) > 0 ? Number(process.env.OVERLAY_KEEP_HOURS) : 24) * 3600_000;
 /** A reader may ask for at most this span. */
 export const MAX_READ_SPAN_MS = 10 * MINUTE;
 const CLEANUP_EVERY_MS = 60_000;
@@ -344,13 +346,75 @@ async function minutesOf(camera: string): Promise<{ minutes: number[]; hasStatic
   return { minutes, hasStatic };
 }
 
+/** The fixed drawing's kind, read once per change of static.json. */
+const kindCache = new Map<string, { mtimeMs: number; kind: OverlayStatic["kind"] | null }>();
+async function staticKind(camera: string): Promise<OverlayStatic["kind"] | null> {
+  const p = path.join(overlayDir(camera), "static.json");
+  try {
+    const st = await stat(p);
+    const hit = kindCache.get(camera);
+    if (hit && hit.mtimeMs === st.mtimeMs) return hit.kind;
+    const k = (JSON.parse(await readFile(p, "utf8")) as { kind?: unknown }).kind;
+    const kind = k === "cctv" || k === "detector" ? k : null;
+    kindCache.set(camera, { mtimeMs: st.mtimeMs, kind });
+    return kind;
+  } catch {
+    return null;
+  }
+}
+
+/** The first and last moment with something drawn in one stored minute (the ball, a box, an event, the
+ *  card), read once per change of the file: the PC re-sends a growing minute, so its mtime changes. */
+const spanCache = new Map<string, { mtimeMs: number; span: [number, number] | null }>();
+async function minuteSpan(camera: string, minute: number): Promise<[number, number] | null> {
+  const p = path.join(overlayDir(camera), `${minute}.json`);
+  try {
+    const st = await stat(p);
+    const hit = spanCache.get(p);
+    if (hit && hit.mtimeMs === st.mtimeMs) return hit.span;
+    const c = JSON.parse(await readFile(p, "utf8")) as Partial<OverlayChunk>;
+    let a = Infinity;
+    let b = -Infinity;
+    const see = (t: unknown) => {
+      if (typeof t === "number" && Number.isFinite(t)) {
+        a = Math.min(a, t);
+        b = Math.max(b, t);
+      }
+    };
+    for (const x of c.ball ?? []) see(x[0]);
+    for (const x of c.boxes ?? []) if (x[1]?.length) see(x[0]);
+    for (const x of c.events ?? []) see(x.t);
+    for (const x of c.panel ?? []) see(x[0]);
+    const span: [number, number] | null = a <= b ? [a, b] : null;
+    spanCache.set(p, { mtimeMs: st.mtimeMs, span });
+    if (spanCache.size > 5000) spanCache.delete(spanCache.keys().next().value as string);
+    return span;
+  } catch {
+    return null; // deleted between readdir and read, or half written
+  }
+}
+
+/** Stretches closer than this are one (a quiet spell inside a rally or between points). */
+const SPAN_JOIN_MS = 90_000;
+
 export async function availability(camera: string): Promise<OverlayAvailability> {
   const { minutes, hasStatic } = await minutesOf(camera);
   const live = minutes.filter((m) => m + MINUTE >= Date.now() - KEEP_MS);
+  // the moments with something drawn, as stretches (a minute file can hold nothing but an empty card)
+  const spans: [number, number][] = [];
+  for (const m of live) {
+    const sp = await minuteSpan(camera, m);
+    if (!sp) continue;
+    const last = spans[spans.length - 1];
+    if (last && sp[0] - last[1] <= SPAN_JOIN_MS) last[1] = Math.max(last[1], sp[1]);
+    else spans.push([sp[0], sp[1]]);
+  }
   return {
     static: hasStatic,
     first: live.length ? live[0] : null,
     last: live.length ? live[live.length - 1] + MINUTE : null,
+    kind: hasStatic ? await staticKind(camera) : null,
+    spans,
   };
 }
 

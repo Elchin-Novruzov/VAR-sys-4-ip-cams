@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, History, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, History, Maximize2, Minimize2, RotateCcw } from "lucide-react";
 import type Hls from "hls.js";
-import type { CourtConfig } from "@/lib/types";
+import type { CameraConfig, CourtConfig } from "@/lib/types";
 import { ZoomPan } from "./zoom-pan";
 import { BallLoader } from "./brand";
 
@@ -43,19 +43,28 @@ export function HlsPlayer({
   src,
   className,
   onClock,
+  onLive,
 }: {
   src: string;
   className?: string;
   /** Hands the live grid this tile's clock (null when the player goes). */
   onClock?: (clock: LiveClock | null) => void;
+  /** Whether the tile shows a moving picture (the page's "Live" reads it). */
+  onLive?: (live: boolean) => void;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const [err, setErr] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const clockTo = useRef(onClock);
+  const liveTo = useRef(onLive);
   useEffect(() => {
     clockTo.current = onClock;
+    liveTo.current = onLive;
   });
+  useEffect(() => {
+    liveTo.current?.(playing && !err);
+  }, [playing, err]);
+  useEffect(() => () => liveTo.current?.(false), []);
 
   useEffect(() => {
     const video = ref.current;
@@ -164,8 +173,24 @@ function liveGridFor(n: number): string {
   return "portrait:grid-cols-2 landscape:grid-cols-3 auto-rows-fr";
 }
 
+/** Focus, as on the replay page: "all", "group:<var|detector>", or one camera's path. */
+function liveShown(focus: string, cam: CameraConfig): boolean {
+  if (focus === "all" || focus === cam.path) return true;
+  return focus.startsWith("group:") && (cam.group ?? "var") === focus.slice(6);
+}
+
+type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
+type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+
 export function LiveGrid({ court }: { court: CourtConfig }) {
   const clocks = useRef<Record<string, LiveClock>>({});
+  // which cameras are on screen (hidden ones are not loaded at all), and one of them full screen
+  const [focus, setFocus] = useState("all");
+  const [fullCam, setFullCam] = useState<string | null>(null);
+  const focusBeforeFull = useRef<string | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  // the tiles showing a moving picture now
+  const [liveSet, setLiveSet] = useState<Record<string, boolean>>({});
   /** Spread between the tiles' pictures (ms), null while fewer than two play
    *  or the streams carry no dates. */
   const [spread, setSpread] = useState<number | null>(null);
@@ -248,16 +273,97 @@ export function LiveGrid({ court }: { court: CourtConfig }) {
     };
   }, [court.slug]);
 
+  const groups = [...new Set(court.cameras.map((c) => c.group ?? "var"))];
+  const focusNow = court.cameras.some((c) => liveShown(focus, c)) ? focus : "all";
+  const shownCams = court.cameras.filter((c) => liveShown(focusNow, c));
+  const fullShown = fullCam !== null && court.cameras.some((c) => c.path === fullCam);
+  const tiles = fullShown ? court.cameras.filter((c) => c.path === fullCam) : shownCams;
+  // of the cameras on screen (a hidden one is not loaded, so not counted against the page)
+  const liveCount = tiles.filter((c) => liveSet[c.path]).length;
+
+  const leaveFull = () => {
+    const doc = document as FsDoc;
+    if (doc.fullscreenElement ?? doc.webkitFullscreenElement) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
+    setFullCam(null);
+    if (focusBeforeFull.current !== null) setFocus(focusBeforeFull.current);
+    focusBeforeFull.current = null;
+  };
+  const leaveRef = useRef(leaveFull);
+  useEffect(() => {
+    leaveRef.current = leaveFull;
+  });
+  const toggleFull = (path: string) => {
+    if (fullCam !== null) return leaveFull();
+    focusBeforeFull.current = focusNow;
+    setFullCam(path);
+    const el = pageRef.current as FsEl | null;
+    const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
+    if (el && req) {
+      try {
+        void Promise.resolve(req.call(el)).catch(() => {});
+      } catch {
+        // no element full screen (an iPhone): the page covers the screen instead
+      }
+    }
+  };
+  const switchFull = (dir: -1 | 1) => {
+    const list = court.cameras.map((c) => c.path);
+    if (fullCam === null || list.length < 2) return;
+    setFullCam(list[(list.indexOf(fullCam) + dir + list.length) % list.length]);
+  };
+  useEffect(() => {
+    const h = () => {
+      const doc = document as FsDoc;
+      if (!(doc.fullscreenElement ?? doc.webkitFullscreenElement)) leaveRef.current();
+    };
+    document.addEventListener("fullscreenchange", h);
+    document.addEventListener("webkitfullscreenchange", h);
+    return () => {
+      document.removeEventListener("fullscreenchange", h);
+      document.removeEventListener("webkitfullscreenchange", h);
+    };
+  }, []);
+  // keyboard: F full screen (the first camera on screen), , . other cameras, Esc leaves
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === "f") {
+        const target = fullCam ?? shownCams[0]?.path;
+        if (target) toggleFull(target);
+      } else if (fullCam !== null && (k === "," || k === ".")) switchFull(k === "," ? -1 : 1);
+      else if (e.key === "Escape" && fullCam !== null) leaveFull();
+    };
+    window.addEventListener("keydown", h);
+    return () => window.removeEventListener("keydown", h);
+  });
+
   return (
-    <div className="live-page flex flex-col overflow-y-auto fade" style={{ height: "calc(100dvh - var(--chrome-top))" }}>
-      <div className="shrink-0 flex items-center gap-2 px-2 sm:px-3 py-1.5" style={{ borderBottom: "1px solid var(--line)" }}>
+    <div
+      ref={pageRef}
+      className={`live-page flex flex-col overflow-y-auto fade ${fullShown ? "fixed inset-0 z-[60]" : ""}`}
+      style={{
+        height: fullShown ? "100dvh" : "calc(100dvh - var(--chrome-top))",
+        background: fullShown ? "var(--bg)" : undefined,
+        paddingTop: fullShown ? "env(safe-area-inset-top)" : undefined,
+      }}
+    >
+      <div
+        className={`shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
+        style={{ borderBottom: "1px solid var(--line)" }}
+      >
         <Link href="/courts" className="grid place-items-center h-9 w-9 rounded-full muted hover:!text-[var(--accent)]" aria-label="back to courts">
           <ChevronLeft className="icon" aria-hidden />
         </Link>
         <h1 className="display text-2xl sm:text-[1.7rem] pt-0.5 truncate min-w-0">{court.name}</h1>
-        <span className="pill pill-live">
-          <span className="dot live" />
-          Live
+        {/* what is really coming in: "Live" with a moving picture, else said plainly */}
+        <span
+          className={`pill tabular-nums ${liveCount > 0 ? "pill-live" : "pill-bad"}`}
+          title={`${liveCount} of the ${tiles.length} cameras on screen streaming`}
+        >
+          {liveCount > 0 && <span className="dot live" />}
+          {liveCount > 0 ? (liveCount < tiles.length ? `Live · ${liveCount}/${tiles.length}` : "Live") : "No signal"}
         </span>
         {highSpeed > 0 && (
           <span className="pill pill-quiet hidden sm:inline-flex" title="The in/out system's high-speed cameras, sent by the detector PC while it runs">
@@ -272,17 +378,58 @@ export function LiveGrid({ court }: { court: CourtConfig }) {
             {spread <= SYNC_OK_MS ? "In sync" : `Syncing ${(spread / 1000).toFixed(1)} s`}
           </span>
         )}
-        <Link href={`/courts/${court.slug}`} className="btn btn-accent ml-auto !min-h-10 text-sm">
+        <Link href={`/courts/${court.slug}`} className="btn btn-accent ml-auto !min-h-10 text-sm sm:order-last">
           <History className="icon" aria-hidden />
           <span className="hidden sm:inline">Replay</span>
         </Link>
+        {court.cameras.length > 1 && !fullShown && (
+          // which cameras: as on the replay page; a row of its own on a phone
+          <div className="flex gap-1 basis-full sm:basis-auto sm:ml-auto items-center" role="group" aria-label="cameras shown">
+            <button
+              className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap"
+              aria-pressed={focusNow === "all"}
+              onClick={() => setFocus("all")}
+            >
+              {court.cameras.length === 2 ? "Both" : "All"}
+            </button>
+            {groups.length > 1 &&
+              groups.map((g) => (
+                <button
+                  key={g}
+                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap"
+                  aria-pressed={focusNow === `group:${g}`}
+                  onClick={() => setFocus(`group:${g}`)}
+                >
+                  {g === "var" ? "VAR" : "High-speed"}
+                </button>
+              ))}
+            <select
+              aria-label="show one camera"
+              className="!text-xs !min-h-8 px-1 flex-1 sm:flex-none min-w-0 rounded-lg"
+              style={
+                court.cameras.some((c) => c.path === focusNow)
+                  ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
+                  : { background: "transparent" }
+              }
+              value={court.cameras.some((c) => c.path === focusNow) ? focusNow : ""}
+              onChange={(e) => e.target.value && setFocus(e.target.value)}
+            >
+              <option value="">One camera…</option>
+              {court.cameras.map((cam) => (
+                <option key={cam.path} value={cam.path}>
+                  {cam.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
-      <div className={`tiles flex-1 grid gap-1 p-1 ${liveGridFor(court.cameras.length)}`} style={{ minHeight: "clamp(200px, 45dvh, 520px)" }}>
-        {court.cameras.map((cam) => (
+      <div className={`tiles flex-1 grid gap-1 p-1 ${liveGridFor(tiles.length)}`} style={{ minHeight: "clamp(200px, 45dvh, 520px)" }}>
+        {tiles.map((cam) => (
           <div
             key={cam.path}
-            className="relative min-h-0 rounded-lg overflow-hidden"
-            style={{ background: "#000", border: "1px solid var(--line)" }}
+            className="tile relative min-h-0 rounded-lg overflow-hidden"
+            style={{ background: "#000", border: fullShown ? "none" : "1px solid var(--line)" }}
           >
             <ZoomPan className="w-full h-full">
               <HlsPlayer
@@ -291,9 +438,30 @@ export function LiveGrid({ court }: { court: CourtConfig }) {
                   if (c) clocks.current[cam.path] = c;
                   else delete clocks.current[cam.path];
                 }}
+                onLive={(on) => setLiveSet((m) => (!!m[cam.path] === on ? m : { ...m, [cam.path]: on }))}
               />
             </ZoomPan>
-            <div className="absolute left-2 top-2 tile-label pointer-events-none">{cam.label}</div>
+            {fullShown && court.cameras.length > 1 ? (
+              <div className="absolute left-2 top-2 z-10 flex items-center gap-1">
+                <button className="zoom-btn !px-2" onClick={() => switchFull(-1)} aria-label="previous camera" title="Previous camera (,)">
+                  <ChevronLeft className="icon" aria-hidden />
+                </button>
+                <div className="tile-label pointer-events-none">{cam.label}</div>
+                <button className="zoom-btn !px-2" onClick={() => switchFull(1)} aria-label="next camera" title="Next camera (.)">
+                  <ChevronRight className="icon" aria-hidden />
+                </button>
+              </div>
+            ) : (
+              <div className="absolute left-2 top-2 tile-label pointer-events-none">{cam.label}</div>
+            )}
+            <button
+              className="tile-full !min-h-9 !min-w-9 !px-2 absolute right-2 bottom-2 z-10 rounded-full glass inline-flex items-center justify-center"
+              aria-label={fullShown ? "leave full screen" : `${cam.label} full screen`}
+              title={fullShown ? "Leave full screen (Esc or F)" : "Full screen (F)"}
+              onClick={() => toggleFull(cam.path)}
+            >
+              {fullShown ? <Minimize2 className="icon" aria-hidden /> : <Maximize2 className="icon" aria-hidden />}
+            </button>
           </div>
         ))}
       </div>

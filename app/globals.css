@@ -393,11 +393,34 @@ input[type="checkbox"] {
   }
 }
 
+/* A camera tile (replay and live) is a size container: what is drawn over the picture adapts to the
+   tile, not to the screen (six tiles on a laptop are as small as two on a phone). */
+.tile {
+  container-type: inline-size;
+}
+/* On a small tile the zoom buttons covered the camera's name: pinch, Ctrl + scroll and double-click still
+   zoom there, and the reset chip comes back while zoomed. */
+@container (max-width: 420px) {
+  .zoom-ctl .zoom-step {
+    display: none;
+  }
+  .zoom-ctl[data-zoomed="0"] .zoom-reset {
+    display: none;
+  }
+  .tile-label .tile-extra {
+    display: none;
+  }
+}
+
 /* the camera name over a picture */
 .tile-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
+  max-width: calc(100% - 1rem);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  /* a block, not a flex box: text-overflow cuts plain text only */
+  display: inline-block;
+  line-height: 1.35;
   padding: 0.2rem 0.55rem;
   border-radius: 999px;
   font-size: 0.75rem;

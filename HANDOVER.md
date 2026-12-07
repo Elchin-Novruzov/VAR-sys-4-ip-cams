@@ -212,6 +212,15 @@ picture on a phone on 4G, measured). Don't go back to it.
 
 ### Live sync (since 2026-10-28)
 
+Since 2026-12-07 the live page has the replay page's camera choice (All /
+VAR / High-speed / one camera; hidden cameras are not loaded) and full screen
+per camera (⤢ or F, ‹ › or , . for the other cameras, the instant-replay
+buttons kept), and its badge says what really comes in (Live, Live · 2/3,
+No signal). The replay page's full screen covers the whole console (one
+camera, every control) and focuses that camera, so the hidden ones stop
+downloading; incidents are kept in the browser per court (a reload keeps
+them).
+
 The live page (`components/live-grid.tsx`) plays MediaMTX's low-latency HLS
 per camera. Each player starts wherever its first playlist put it, so the
 tiles used to drift a second or more apart. MediaMTX cuts every camera's
@@ -236,6 +245,18 @@ Media Source.
 The owner: on the replay, two buttons, **Drawings** and **Analytics**: on,
 the boxes and lines drawn over the picture; off, the plain video; the same
 for the high-speed cameras (the wall, the box, the ball).
+
+Where to click (since 2026-12-07): the top strip's **Drawings**, **Analytics**
+and **Drawn video**, always named (a row of their own on a phone). When a
+switch is on and the moment on screen has nothing to draw, a line under the
+strip says why and offers the fix: the drawings are on the high-speed cameras
+and none is shown (**Show the high-speed cameras**); away from the game
+(**Go to hh:mm:ss**, the nearest stretch with the ball and the calls); on the
+high-speed cameras Analytics is only the last call (**Turn on Drawings**).
+`/api/overlay/available` gives each camera's `kind` and `spans` (the moments
+with something drawn, read once per file change) for this. *Drawn video* is
+the other thing: the court PC renders the high-speed cameras with the calls
+burned in, slow and only when that PC is on and free.
 
 Nothing is burned into the video. The court PC works out the shapes and
 uploads them, time-stamped, per camera; the replay page draws them on a
@@ -625,3 +646,4 @@ Open, roughly in order:
 | 2026-10-26 | the in/out detector cameras as extra angles: N-camera grid, VAR / Detector focus, per-camera clock offsets + Align, detector uplink from `live_multi.py --var`; deployed (MediaMTX recreated), first detector camera recorded on the server |
 | 2026-10-28 | rebranded as Padel Center Baku (colours, logo, fonts, brand login and courts pages, icons on every control); then the VAR review (incidents, rock / loop, save sheet, broadcast badges), live sync + instant replay, the control-room courts page; live page back on hls.js in Chrome |
 | 2026-11-03 | detector cameras of ANY name (other courts, more Pis): MediaMTX regex path, listed by `lib/courts.ts` when publishing or recorded; the live page adds and drops their tiles by itself; the in/out project's Court Control app sends them with one tick |
+| 2026-12-07 | a maximized camera keeps every control; Drawings / Analytics / Drawn video named, with a line saying why nothing is drawn and the one-tap fix; live page camera choice, full screen and a true Live badge; small tiles keep their names (zoom buttons step aside); incidents kept per court; an empty detector folder no longer lists a camera |

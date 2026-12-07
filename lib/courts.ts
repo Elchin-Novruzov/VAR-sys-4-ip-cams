@@ -42,7 +42,19 @@ async function detectorPaths(): Promise<string[]> {
     mediamtxStatus(),
     readdir(recordingsDir()).catch(() => [] as string[]),
   ]);
-  const paths = [...new Set([...publishing, ...folders])].filter((p) => DETECTOR_PATH_RE.test(p)).sort();
+  // a folder counts only with a recording in it: MediaMTX leaves a camera's empty folder behind when its
+  // last file is deleted, and a camera of a test court ("local1") stayed listed for days (2026-12-07)
+  const recorded = await Promise.all(
+    folders
+      .filter((f) => DETECTOR_PATH_RE.test(f))
+      .map(async (f) => {
+        const files = await readdir(path.join(recordingsDir(), f)).catch(() => [] as string[]);
+        return files.some((n) => n.endsWith(".mp4")) ? f : null;
+      }),
+  );
+  const paths = [...new Set([...publishing, ...recorded.filter((f): f is string => f !== null)])]
+    .filter((p) => DETECTOR_PATH_RE.test(p))
+    .sort();
   detectorsSeen = { at: Date.now(), paths };
   return paths;
 }

@@ -11,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Flag,
+  Info,
   Maximize2,
   Minimize2,
   Link2,
@@ -58,6 +59,9 @@ const CATCH_UP_LEAD_SEC = 0.8;
 const OVERLAY_EVERY_MS = 10_000;
 /** The viewer's Drawings / Analytics choice, kept in this browser. */
 const OVERLAY_PREF_KEY = "var.overlays";
+/** Incidents marked on this court, kept in this browser so a reload (or the page reopened from the live
+ *  page) does not lose a judge's marks; the ones older than the buffer drop out by themselves. */
+const MARKS_KEY = (court: string) => `var.marks.${court}`;
 
 type CamInfo = {
   epoch: string;
@@ -164,6 +168,11 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   // full screen covers the WHOLE console (one camera + every control), not the tile alone (2026-12-07: the
   // owner and the judges need -10 / +10, 10s / 30s / 60s, the slow speeds, Mark and the bar on a maximized camera)
   const consoleRef = useRef<HTMLDivElement | null>(null);
+  // maximizing focuses that camera (the others stop downloading); leaving puts the earlier view back
+  const focusBeforeFull = useRef<string | null>(null);
+  const leaveFullRef = useRef<() => void>(() => {});
+  /** The "why is nothing drawn" line under the top strip, closed by the viewer (until a switch changes). */
+  const [noteClosed, setNoteClosed] = useState<string | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [gen, setGen] = useState(0);
   const [ui, setUi] = useState<Ui>(EMPTY_UI);
@@ -296,6 +305,35 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
       clearInterval(every);
     };
   }, [refreshInfo]);
+
+  // ---- incidents kept in this browser ----
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(MARKS_KEY(court.slug)) ?? "[]") as unknown;
+        if (Array.isArray(saved)) {
+          const ms = saved.filter((x): x is number => typeof x === "number" && Number.isFinite(x)).sort((a, b) => a - b);
+          if (ms.length) setMarks((cur) => [...new Set([...ms, ...cur])].sort((a, b) => a - b).slice(-30));
+        }
+      } catch {
+        // private mode, blocked storage: marks live for this visit only
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [court.slug]);
+  const marksLoaded = useRef(false);
+  useEffect(() => {
+    // the first run is the empty start, before the saved marks are read
+    if (!marksLoaded.current) {
+      marksLoaded.current = true;
+      return;
+    }
+    try {
+      localStorage.setItem(MARKS_KEY(court.slug), JSON.stringify(marks));
+    } catch {
+      // not kept, still marked
+    }
+  }, [marks, court.slug]);
 
   // ---- the court PC's drawings: which cameras have them, and the viewer's switches ----
   useEffect(() => {
@@ -889,9 +927,16 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
       }
       else if (k === "[") shiftMark(-1);
       else if (k === "]") shiftMark(1);
+      else if (k === "f") {
+        // full screen: the focused camera, else the first one on screen
+        const target = fullCam ?? (cams.some((c) => c.path === focusRef.current) ? focusRef.current : visiblePaths()[0]);
+        if (target) toggleFull(target);
+      } else if (fullCam !== null && (k === "," || k === ".")) switchFull(k === "," ? -1 : 1);
       else if (e.key === "Escape" && review.current) {
         endReview();
         pause();
+      } else if (e.key === "Escape" && fullCam !== null) {
+        leaveFull();
       } else if (e.code === "Space" || k === "k") {
         e.preventDefault();
         togglePlay();
@@ -985,16 +1030,28 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
 
   type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
   type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+  const leaveFull = () => {
+    const doc = document as FsDoc;
+    if (doc.fullscreenElement ?? doc.webkitFullscreenElement) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
+    setFullCam(null);
+    const back = focusBeforeFull.current;
+    focusBeforeFull.current = null;
+    if (back !== null && focusRef.current !== back) setFocus(back);
+  };
+  leaveFullRef.current = leaveFull;
+  /** One camera over the whole console, every control kept. The camera is focused too, so the hidden ones
+   *  stop downloading while it is maximized (the bandwidth goes to the picture being judged). */
   const toggleFull = (path: string) => {
     const doc = document as FsDoc;
     const inFs = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
     if (fullCam !== null || inFs) {
-      if (inFs) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
-      setFullCam(null);
+      leaveFull();
       return;
     }
     const el = consoleRef.current as FsEl | null;
+    focusBeforeFull.current = focusRef.current;
     setFullCam(path);
+    if (focusRef.current !== path) setFocus(path);
     const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
     if (el && req) {
       try {
@@ -1004,11 +1061,20 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
       }
     }
   };
+  /** In full screen: the next / previous camera, on the same moment. */
+  const switchFull = (dir: -1 | 1) => {
+    const list = cams.filter((c) => isHere(c, infoRef.current)).map((c) => c.path);
+    if (fullCam === null || list.length < 2) return;
+    const i = list.indexOf(fullCam);
+    const next = list[(i + dir + list.length) % list.length];
+    setFullCam(next);
+    setFocus(next);
+  };
   // leaving the browser's full screen (Esc, the system gesture) leaves ours too
   useEffect(() => {
     const h = () => {
       const doc = document as FsDoc;
-      if (!(doc.fullscreenElement ?? doc.webkitFullscreenElement)) setFullCam(null);
+      if (!(doc.fullscreenElement ?? doc.webkitFullscreenElement)) leaveFullRef.current();
     };
     document.addEventListener("fullscreenchange", h);
     document.addEventListener("webkitfullscreenchange", h);
@@ -1044,6 +1110,67 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   const shownCams = here.filter((c) => shownIn(focusNow, c));
   const fullShown = fullCam !== null && shownCams.some((c) => c.path === fullCam);
   const gridClass = gridFor(fullShown ? 1 : shownCams.length);
+
+  // ---- why nothing is drawn: a line under the top strip while a switch is on and the moment on screen has
+  // nothing to draw (2026-12-07: "I clicked and nothing happened"), with the one tap that fixes it ----
+  type Note = { key: string; text: string; action?: { label: string; run: () => void } };
+  const overlayNote = ((): Note | null => {
+    if (!overlays.drawings && !overlays.analytics) return null;
+    const withOv = here.filter((c) => overlayOf(c.path));
+    if (!withOv.length) return null;
+    const shownOv = shownCams.filter((c) => overlayOf(c.path));
+    if (!shownOv.length) {
+      const det = withOv.some((c) => (c.group ?? "var") === "detector");
+      return {
+        key: "focus",
+        text: det
+          ? "The drawings are on the high-speed cameras, and none of them is on screen."
+          : "None of the cameras on screen has drawings.",
+        action: {
+          label: det ? "Show the high-speed cameras" : "Show all cameras",
+          run: () => setFocus(det && groups.length > 1 ? "group:detector" : "all"),
+        },
+      };
+    }
+    if (wall === null) return null;
+    // the stretches with the ball, the calls, the people or the card, on the court clock
+    const spans = shownOv
+      .flatMap((c) => {
+        const off = info[c.path]?.offsetMs ?? 0;
+        return (overlayOf(c.path)?.spans ?? []).map(([a, b]) => [a + off, b + off] as [number, number]);
+      })
+      .sort((a, b) => a[0] - b[0]);
+    const staticOnScreen = shownOv.some((c) => overlayOf(c.path)?.static);
+    const analyticsOnly = overlays.analytics && !overlays.drawings;
+    const inSpan = spans.some(([a, b]) => wall >= a - 2000 && wall <= b + 2000);
+    if (inSpan) {
+      // the high-speed cameras' analytics is the last call: before the first call of a stretch it is empty
+      if (analyticsOnly && shownOv.every((c) => overlayOf(c.path)?.kind === "detector")) {
+        return {
+          key: "detector-analytics",
+          text: "On the high-speed cameras, Analytics shows the last call. The ball and the calls themselves are under Drawings.",
+          action: { label: "Turn on Drawings", run: () => toggleOverlay("drawings") },
+        };
+      }
+      return null;
+    }
+    if (!spans.length) {
+      if (!analyticsOnly && staticOnScreen) return null; // the wall and the box are drawn: something to see
+      return { key: "none", text: "Nothing to draw yet: the court computer sends the ball and the calls while a game runs." };
+    }
+    const next = spans.find(([a]) => a > wall) ?? spans[spans.length - 1];
+    const where =
+      spans.length === 1
+        ? `from ${fmtClock(spans[0][0])} to ${fmtClock(spans[0][1])}`
+        : `in ${spans.length} stretches between ${fmtClock(spans[0][0])} and ${fmtClock(spans[spans.length - 1][1])}`;
+    return {
+      key: `away|${spans.length}`,
+      text:
+        (!analyticsOnly && staticOnScreen ? "Only the wall and the box at this moment. " : "Nothing drawn at this moment. ") +
+        `The ball and the calls are drawn ${where}.`,
+      action: { label: `Go to ${fmtClock(next[0])}`, run: () => seekWall(Math.max(next[0] - 1000, ui.from ?? next[0]), true) },
+    };
+  })();
   // (draftTick changes with every Align nudge, so these numbers re-render)
   const alignFps = fpsOf(align.camera);
   const alignOff = align.camera && draftTick >= 0 ? currentOffset(align.camera) : 0;
@@ -1097,36 +1224,12 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             "no recording"
           )}
         </span>
-        {/* the court PC's drawings over the pictures: on a phone right after the clock, from 640 px at the
-            end of the strip; names from 1024 px (narrower, the names wrapped the strip onto a second row) */}
-        {overlayHere && (
-          <div className="flex gap-1 items-center sm:order-last">
-            <button
-              className="seg !text-xs px-2 whitespace-nowrap inline-flex items-center gap-1"
-              aria-pressed={overlays.drawings}
-              aria-label="Drawings"
-              onClick={() => toggleOverlay("drawings")}
-              title="Drawings: the court lines, the wall and the box, the players and the ball, drawn over the pictures"
-            >
-              <VectorSquare className="icon" aria-hidden />
-              <span className="hidden lg:inline">Drawings</span>
-            </button>
-            <button
-              className="seg !text-xs px-2 whitespace-nowrap inline-flex items-center gap-1"
-              aria-pressed={overlays.analytics}
-              aria-label="Analytics"
-              onClick={() => toggleOverlay("analytics")}
-              title="Analytics: the court from above with the players and the ball, the rally, the last shot, the distances"
-            >
-              <ChartNoAxesColumnIncreasing className="icon" aria-hidden />
-              <span className="hidden lg:inline">Analytics</span>
-            </button>
-          </div>
-        )}
+        {/* a 320 px phone: the camera menu starts the second row, with the drawing icons beside it */}
+        {here.length > 1 && <div className="hidden max-[359px]:block basis-full h-0" aria-hidden />}
         {here.length > 1 && (
-          <div className="flex gap-1 basis-full sm:basis-auto sm:ml-auto items-center">
+          <div className="flex gap-1 basis-full max-[359px]:basis-0 max-[359px]:grow max-[359px]:min-w-0 sm:basis-auto sm:ml-auto items-center">
             <button
-              className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap"
+              className="seg !text-xs !min-h-8 px-2 flex-1 max-[359px]:flex-none sm:flex-none whitespace-nowrap"
               aria-pressed={focusNow === "all"}
               onClick={() => setFocus("all")}
             >
@@ -1136,7 +1239,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               groups.map((g) => (
                 <button
                   key={g}
-                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap"
+                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap max-[359px]:!hidden"
                   aria-pressed={focus === `group:${g}`}
                   onClick={() => setFocus(`group:${g}`)}
                 >
@@ -1157,7 +1260,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             ) : (
               <select
                 aria-label="show one camera"
-                className="!text-xs !min-h-8 px-1 flex-1 sm:flex-none min-w-0 rounded-lg"
+                className="!text-xs !min-h-8 px-1 flex-1 sm:flex-none min-w-0 max-[359px]:min-w-[6rem] short:max-w-[8.5rem] rounded-lg"
                 style={
                   here.some((c) => c.path === focus)
                     ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
@@ -1175,7 +1278,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               </select>
             )}
             <button
-              className="seg !text-xs !min-h-8 px-2 whitespace-nowrap"
+              className="seg !text-xs !min-h-8 px-2 whitespace-nowrap max-[399px]:!hidden short:!hidden"
               aria-pressed={align.open}
               onClick={() => (align.open ? setAlign((a) => ({ ...a, open: false })) : openAlign())}
               title="Line a camera up with the others"
@@ -1184,18 +1287,74 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             </button>
           </div>
         )}
-        {detectorHere.length > 0 && (
-          <button
-            className="seg !text-xs !min-h-8 px-2 whitespace-nowrap inline-flex items-center gap-1"
-            aria-pressed={drawnOpen}
-            onClick={() => setDrawnOpen((o) => !o)}
-            title="The detector cameras drawn by the court computer: the wall, the ball, every IN / OUT"
+        {/* what the court computer drew: always named (an icon alone read as nothing to the owner, 2026-12-07);
+            a row of its own on a phone, the end of the strip from 640 px; icons only on a phone on its side,
+            where a third row left the pictures 110 px tall, and on a 320 px phone beside the camera menu
+            (Drawn video, a desk task, not on those two) */}
+        {(overlayHere || detectorHere.length > 0) && (
+          <div
+            className="flex gap-1 items-center basis-full max-[359px]:basis-auto sm:basis-auto order-last"
+            role="group"
+            aria-label="What the court computer drew"
           >
-            <Pencil className="icon" aria-hidden />
-            Drawn
-          </button>
+            {overlayHere && (
+              <>
+                <button
+                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1"
+                  aria-pressed={overlays.drawings}
+                  aria-label="Drawings"
+                  onClick={() => toggleOverlay("drawings")}
+                  title="Drawings: the wall and the box, the ball and every IN / OUT call (and on the club cameras the court lines and the players), drawn over the pictures"
+                >
+                  <VectorSquare className="icon" aria-hidden />
+                  <span className="short:hidden max-[359px]:hidden">Drawings</span>
+                </button>
+                <button
+                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1"
+                  aria-pressed={overlays.analytics}
+                  aria-label="Analytics"
+                  onClick={() => toggleOverlay("analytics")}
+                  title="Analytics: the last call on the high-speed cameras; on the club cameras the court from above, the rally, the last shot and the distances"
+                >
+                  <ChartNoAxesColumnIncreasing className="icon" aria-hidden />
+                  <span className="short:hidden max-[359px]:hidden">Analytics</span>
+                </button>
+              </>
+            )}
+            {detectorHere.length > 0 && (
+              <button
+                className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1 short:!hidden max-[359px]:!hidden"
+                aria-pressed={drawnOpen}
+                aria-label="Drawn video"
+                onClick={() => setDrawnOpen((o) => !o)}
+                title="Drawn video: the court computer renders the high-speed cameras with the wall, the ball and every call burned in (slower: only when the court computer is on and free)"
+              >
+                <Pencil className="icon" aria-hidden />
+                <span className="short:hidden max-[359px]:hidden">Drawn video</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
+
+      {overlayNote && noteClosed !== overlayNote.key && !drawnOpen && (
+        <div
+          className="shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1 text-xs"
+          style={{ borderBottom: "1px solid var(--line)", background: "var(--panel)" }}
+          role="status"
+        >
+          <Info className="h-3.5 w-3.5 shrink-0" aria-hidden style={{ color: "var(--accent)" }} />
+          <span className="min-w-0 flex-1">{overlayNote.text}</span>
+          {overlayNote.action && (
+            <button className="btn-accent !text-xs !min-h-8 px-2 whitespace-nowrap" onClick={overlayNote.action.run}>
+              {overlayNote.action.label}
+            </button>
+          )}
+          <button className="!min-h-8 !min-w-8 !px-1.5" aria-label="close this note" onClick={() => setNoteClosed(overlayNote.key)}>
+            <X className="icon" aria-hidden />
+          </button>
+        </div>
+      )}
 
       {(infoError || engine === null) && (
         <div className="alert shrink-0 text-sm px-3 py-1.5">
@@ -1317,7 +1476,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               ref={(el) => {
                 tileRefs.current[cam.path] = el;
               }}
-              className={`relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
+              className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
               style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)" }}
             >
               <ZoomPan className="w-full h-full">
@@ -1338,15 +1497,31 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               </ZoomPan>
               {/* Analytics: the tile's corner, not zoomed */}
               {ov && overlays.analytics && <OverlayCanvas camera={cam.path} layer="hud" getPlayer={getPlayer} avail={ov} />}
-              <div className="absolute left-2 top-2 tile-label pointer-events-none">
-                {cam.label}
-                {fpsOf(cam.path) > 30 ? ` · ${fpsOf(cam.path)} fps` : ""}
-                {align.open && align.camera === cam.path ? " · aligning" : ""}
-              </div>
+              {isFull && here.length > 1 ? (
+                // full screen: the other angles one tap away, on the same moment (, and . on a keyboard)
+                <div className="absolute left-2 top-2 z-10 flex items-center gap-1">
+                  <button className="zoom-btn !px-2" onClick={() => switchFull(-1)} aria-label="previous camera" title="Previous camera (,)">
+                    <ChevronLeft className="icon" aria-hidden />
+                  </button>
+                  <div className="tile-label pointer-events-none">
+                    {cam.label}
+                    {fpsOf(cam.path) > 30 ? ` · ${fpsOf(cam.path)} fps` : ""}
+                  </div>
+                  <button className="zoom-btn !px-2" onClick={() => switchFull(1)} aria-label="next camera" title="Next camera (.)">
+                    <ChevronRight className="icon" aria-hidden />
+                  </button>
+                </div>
+              ) : (
+                <div className="absolute left-2 top-2 tile-label pointer-events-none">
+                  {cam.label}
+                  <span className="tile-extra">{fpsOf(cam.path) > 30 ? ` · ${fpsOf(cam.path)} fps` : ""}</span>
+                  {align.open && align.camera === cam.path ? " · aligning" : ""}
+                </div>
+              )}
               <button
                 className="tile-full !min-h-9 !min-w-9 !px-2 absolute right-2 bottom-2 z-10 rounded-full glass inline-flex items-center justify-center"
                 aria-label={isFull ? "leave full screen" : `${cam.label} full screen`}
-                title={isFull ? "Leave full screen (Esc)" : "Full screen"}
+                title={isFull ? "Leave full screen (Esc or F)" : "Full screen (F)"}
                 onClick={() => toggleFull(cam.path)}
               >
                 {isFull ? <Minimize2 className="icon" aria-hidden /> : <Maximize2 className="icon" aria-hidden />}
@@ -1586,8 +1761,8 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
         <p className="text-xs hidden md:desk:block short:!hidden" style={{ color: "var(--muted)" }}>
           Drag the bar to any moment (All / 30m / 5m / 1m zooms it) · Space or K: play or pause · J / L: ten
           seconds · ← →: one frame · Shift + ← →: one second · M: mark an incident · O: loop it · R: rock it back and
-          forth · [ ]: previous / next incident · S: save · Ctrl + scroll, pinch or the + − buttons to zoom · drag to
-          pan · double-click to zoom or reset.
+          forth · [ ]: previous / next incident · S: save · F: full screen (, . other cameras) · Ctrl + scroll, pinch
+          or the + − buttons to zoom · drag to pan · double-click to zoom or reset.
         </p>
       </div>
 

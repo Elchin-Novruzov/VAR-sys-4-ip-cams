@@ -125,5 +125,13 @@ export type OverlayChunk = {
   panel: [number, OverlayPanel][];
 };
 
-/** GET /api/overlay/available: per camera, on that camera's own clock. */
-export type OverlayAvailability = { static: boolean; first: number | null; last: number | null };
+/** GET /api/overlay/available: per camera, on that camera's own clock. `kind` is the fixed drawing's
+ *  (null: none); `spans` are the stretches with something moving drawn (the ball, people, calls, the
+ *  card; joined when under 90 s apart), so the page can say where they are and jump there. */
+export type OverlayAvailability = {
+  static: boolean;
+  first: number | null;
+  last: number | null;
+  kind?: OverlayStatic["kind"] | null;
+  spans?: [number, number][];
+};

@@ -5,6 +5,77 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-07 — Replay and live: where the drawings are, a live page like the replay, small fixes
+
+The owner: improve the replay and live pages so people find their way and use them more professionally; and
+"where should they click to see the drawn version ... there was a drone icon button in the right top, but when
+I clicked, nothing happened."
+
+**Why nothing happened.** The drawing buttons were icons alone under 1024 px (the "drone" is `VectorSquare`).
+Switching them on draws only what the court PC sent for the moment on screen. The high-speed cameras' drawings
+cover the game minutes only (the wall and box always), and their Analytics is just a "last call" card, empty
+before the first call. Away from the game, or on the club cameras, or with Analytics alone, the click changed
+nothing visible and nothing said why.
+
+**Replay page** (`components/replay-console.tsx`):
+- **Named buttons.** **Drawings**, **Analytics** and **Drawn video** (renamed from "Drawn"; tooltips say
+  the difference) are one named group: the end of the strip from 640 px, a row of their own on a phone.
+- **A line that says why nothing is drawn**, with the one tap that fixes it:
+  - none of the cameras with drawings on screen → **Show the high-speed cameras**;
+  - away from the drawn stretches → where they are and **Go to hh:mm:ss**;
+  - Analytics alone on the high-speed cameras → **Turn on Drawings**;
+  - nothing sent yet → it says so.
+  
+  It can be closed (×).
+- **Full screen focuses the camera.** The hidden cameras stop downloading (the bandwidth goes to the picture
+  being judged), and leaving puts the earlier view back. **‹ ›** next to the name, or **,** and **.**, switch
+  cameras without leaving. **F** opens and closes full screen, as does **Esc**.
+- **Incidents are kept in the browser per court.** A reload, or coming back from the live page, keeps a
+  judge's marks.
+
+**Live page** (`components/live-grid.tsx`):
+- **Camera choice like the replay page:** All / VAR / High-speed / one camera. Hidden cameras are not loaded
+  at all.
+- **Full screen per camera:** ⤢ or F, with ‹ › or , . for the other cameras, and the instant-replay buttons
+  kept.
+- **The badge says what really comes in:** **Live**, **Live · 2/3**, or **No signal**. It used to say Live
+  with every camera down.
+
+**Phones** (from `scripts/checks/responsive-audit.mjs`, which found 11 problems in 72 checks with the
+detector cameras in the buffer; most were not new):
+- **Align moves off phones** (a staff setup step): off under 400 px and on a phone on its side. On the
+  iPhone SE3 and Galaxy S8 the camera row ran off the screen and cut it.
+- **On a phone on its side** the drawing buttons are icons (names kept for screen readers and as tooltips),
+  Drawn video steps aside, and the camera menu is narrower: one strip row fewer (the pictures 159 px tall
+  instead of 110 on the iPhone SE3).
+- **On a 320 px phone** the VAR / Detector buttons step aside (the camera menu has every camera), and the
+  camera menu and the two drawing icons share the second row.
+
+**Both pages:**
+- A tile is a size container (`.tile` in `app/globals.css`). On a tile under 420 px the − / + zoom buttons
+  step aside; they covered the camera's name. Pinch, Ctrl + scroll and double-click still zoom, and the reset
+  chip shows while zoomed. The fps part of a name steps aside too, and long names end in "…".
+
+**Server:**
+- `lib/overlay.ts` `availability`: each camera's `kind` and `spans`, the moments with something drawn
+  (ball, people, events, card; joined under 90 s apart). Each stored minute is read once per file change.
+- `OVERLAY_KEEP_HOURS`, for browser checks on older footage only; the default stays 24 h.
+- `lib/courts.ts`: a detector folder counts only with a recording in it. An empty `court1-det-local1`, left
+  by a test court, had listed a "local1" camera on the courts page for days.
+
+**Checked:** `pnpm typecheck` and `pnpm lint` are clean. On the dev site over the 4 Dec footage copy
+(`D:\padel_data\var_2026-12-04`), with that evening's drawings copied from the server and moved 30 min
+earlier onto recorded footage (test only), plus a scratch MediaMTX publishing two looped cameras:
+- `scripts/checks/drawings-live-check.mjs` (new) passed: ALL OK at 1440 × 900, 390 × 844 and 844 × 390.
+- `responsive-audit.mjs` on replay and live, all 18 phone and iPad profiles: 72 checks, 0 with problems
+  (11 before the phone changes above). Its live pages wait for the network to go quiet, which never happens
+  with cameras streaming: run it with no stream publishing.
+- `fullscreen-check.mjs` passed: ALL OK at 1440 × 900, 390 × 844 and 844 × 390.
+- The screenshots were looked at: the named group, the line and its Go to, the drawings on all four
+  high-speed cameras, small tiles with their names clear, live full screen with ‹ ›.
+
+---
+
 ## 2026-12-07 — A maximized camera keeps every replay control
 
 The owner: on the replay page, a camera made big (the ⤢ button) had only frame back / play / frame forward;
@@ -28,6 +99,8 @@ to `D:\padel_data\var_2026-12-04` (north + four detector cameras). It maximizes 
 tile shown and every control inside the screen, −10 moves the clock exactly −10.00 s and 0.25× is pressed, then
 leaves and finds the 6 tiles again. The run passed (ALL OK) at 1440 × 900, 1180 × 820, 390 × 844 and 844 × 390,
 and the screenshots were looked at. `pnpm typecheck` and `pnpm lint` are clean.
+
+**Deployed** the same day on the owner's OK: exported as public d4f15d6 (on top of 9fcfcdc, no Mac commits; only these 3 files changed; secret scan clean), on the server `git fetch && reset --hard` + `up -d --build web` (111 s, MediaMTX untouched); `/api/version` answers with the new build, `/api/health` ok.
 
 ---
 
