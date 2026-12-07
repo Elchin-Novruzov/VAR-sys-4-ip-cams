@@ -161,6 +161,9 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   // picture over the whole page (iPhones)
   const tileRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [fullCam, setFullCam] = useState<string | null>(null);
+  // full screen covers the WHOLE console (one camera + every control), not the tile alone (2026-12-07: the
+  // owner and the judges need -10 / +10, 10s / 30s / 60s, the slow speeds, Mark and the bar on a maximized camera)
+  const consoleRef = useRef<HTMLDivElement | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [gen, setGen] = useState(0);
   const [ui, setUi] = useState<Ui>(EMPTY_UI);
@@ -990,14 +993,14 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
       setFullCam(null);
       return;
     }
-    const el = tileRefs.current[path] as FsEl | null;
+    const el = consoleRef.current as FsEl | null;
     setFullCam(path);
     const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
     if (el && req) {
       try {
         void Promise.resolve(req.call(el)).catch(() => {});
       } catch {
-        // no element full screen here (an iPhone): the picture covers the page instead
+        // no element full screen here (an iPhone): the console covers the page instead
       }
     }
   };
@@ -1039,18 +1042,27 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   // a focused camera that is no longer in the buffer: show everything instead
   const focusNow = here.some((c) => shownIn(focus, c)) ? focus : "all";
   const shownCams = here.filter((c) => shownIn(focusNow, c));
-  const gridClass = gridFor(shownCams.length);
+  const fullShown = fullCam !== null && shownCams.some((c) => c.path === fullCam);
+  const gridClass = gridFor(fullShown ? 1 : shownCams.length);
   // (draftTick changes with every Align nudge, so these numbers re-render)
   const alignFps = fpsOf(align.camera);
   const alignOff = align.camera && draftTick >= 0 ? currentOffset(align.camera) : 0;
   const alignUnsaved = align.camera ? drafts.current[align.camera] !== undefined : false;
 
   return (
-    <div className="console flex flex-col overflow-y-auto select-none" style={{ height: "calc(100dvh - var(--chrome-top))" }}>
+    <div
+      ref={consoleRef}
+      className={`console flex flex-col overflow-y-auto select-none ${fullShown ? "fixed inset-0 z-[60]" : ""}`}
+      style={{
+        height: fullShown ? "100dvh" : "calc(100dvh - var(--chrome-top))",
+        background: fullShown ? "var(--bg)" : undefined,
+        paddingTop: fullShown ? "env(safe-area-inset-top)" : undefined,
+      }}
+    >
       {/* top strip: name, clock and status on one row; on narrow screens the
           camera switch wraps to its own full-width row with equal buttons */}
       <div
-        className="shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5"
+        className={`shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
         style={{ borderBottom: "1px solid var(--line)" }}
       >
         <Link href="/courts" className="grid place-items-center h-8 w-8 -ml-1 rounded-full muted hover:!text-[var(--accent)]" aria-label="back to courts">
@@ -1305,9 +1317,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               ref={(el) => {
                 tileRefs.current[cam.path] = el;
               }}
-              className={`relative min-h-0 rounded-lg overflow-hidden ${shown ? "" : "hidden"} ${
-                isFull ? "!fixed inset-0 z-[60] !rounded-none" : ""
-              }`}
+              className={`relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
               style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)" }}
             >
               <ZoomPan className="w-full h-full">
@@ -1341,19 +1351,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               >
                 {isFull ? <Minimize2 className="icon" aria-hidden /> : <Maximize2 className="icon" aria-hidden />}
               </button>
-              {isFull && (
-                <div className="absolute left-1/2 -translate-x-1/2 bottom-2 z-10 flex items-center gap-1.5 glass rounded-full px-2 py-1">
-                  <button className="!min-h-9 !px-2" onClick={() => step(-1)} disabled={!ready} aria-label="back one frame">
-                    <StepBack className="icon" aria-hidden />
-                  </button>
-                  <button className="!min-h-9 !px-3" onClick={() => togglePlay()} disabled={!ready} aria-label={ui.playing ? "Pause" : "Play"}>
-                    {ui.playing ? <Pause className="icon" aria-hidden /> : <Play className="icon" aria-hidden />}
-                  </button>
-                  <button className="!min-h-9 !px-2" onClick={() => step(1)} disabled={!ready} aria-label="forward one frame">
-                    <StepForward className="icon" aria-hidden />
-                  </button>
-                </div>
-              )}
+              {/* a maximized camera keeps the whole control bar below it (the console is what is full screen) */}
               {t.kind === "ok" && (
                 <div className={`tile-badge ${reviewMode ? "is-review" : atLive ? "is-live" : ""}`} aria-hidden>
                   {atLive && !reviewMode && <span className="dot live" />}

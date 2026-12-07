@@ -5,6 +5,45 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-07 — A maximized camera keeps every replay control
+
+The owner: on the replay page, a camera made big (the ⤢ button) had only frame back / play / frame forward;
+"all of our functions ... we should have when I make one camera bigger ... so me and the judges easily can
+navigate when they are trying to look at the one exact ball".
+
+**Changed** (`components/replay-console.tsx`):
+- **What goes full screen:** the whole console (`consoleRef`), not the tile. It shows only the maximized
+  camera (`fullShown`: the other tiles `hidden`, the grid 1 × 1) with the incident strip, the timeline and the
+  full control bar below it: −10 / −1s / frame / Play / +1s / +10, 10s / 30s / 60s, Live, Mark, the speeds and
+  Save.
+- **Where the browser has no element full screen** (an iPhone): the console is `fixed inset-0` over the page
+  instead.
+- **Removed:** the three-button pill that sat on the full-screen tile.
+- **Short screens** (a phone on its side): the top strip is hidden while maximized, so the picture gets the
+  room (247 instead of 202 px tall on 844 × 390).
+- **Leaving:** Esc, the system gesture or ⤡ leave as before.
+
+**Checked:** `scripts/checks/fullscreen-check.mjs` (new), on the dev server over the 4 Dec VAR footage copied
+to `D:\padel_data\var_2026-12-04` (north + four detector cameras). It maximizes the first camera, checks one
+tile shown and every control inside the screen, −10 moves the clock exactly −10.00 s and 0.25× is pressed, then
+leaves and finds the 6 tiles again. The run passed (ALL OK) at 1440 × 900, 1180 × 820, 390 × 844 and 844 × 390,
+and the screenshots were looked at. `pnpm typecheck` and `pnpm lint` are clean.
+
+---
+
+## 2026-12-04 — Deployed: the Drawings / Analytics overlays (public 9fcfcdc = padel-full ca0c7b3)
+
+At the court on the first four-camera evening the owner found the **Drawn** replay showing nothing: it renders
+video on the court PC, which pauses above 60 % CPU, and a four-camera game keeps the PC near 85 %; while it waits,
+the PC does not poll, so the page said "the court computer is not connected". The overlays (shapes drawn by the
+browser, nothing rendered on the PC) were exported on 3 Dec but never deployed. With the owner's OK (asked and
+answered in the session): on the server `git fetch && git reset --hard origin/main` (4f69ee2 -> 9fcfcdc) and
+`up -d --build web` only (68 s; MediaMTX untouched: its config did not change, recording went on). Checked:
+`/api/health` ok, every camera's recordings listed; the court PC's overlay agent synced its offsets within a minute
+(cam1 2411 ms, cam2 2415 ms, pi3cam1 1971 ms, "ready").
+
+---
+
 ## 2026-12-03 — Drawings and Analytics over the replay: the court PC's shapes drawn in step with the picture
 
 The owner: "When I am looking at the VAR replay of these two cameras, there
