@@ -558,6 +558,33 @@ the ball on black.
 - Viewer-facing text keeps the framing: replay for disputes, never line
   calling.
 
+### Tablets: the referees' screen (2026-12-07)
+
+The referees use the site mostly on tablets. A tablet here is a touch screen
+at least 640 px wide and 600 px tall (iPads and Android tablets either way
+up; not a phone on its side, not a desk with a mouse); the rules are the
+"Tablets" block of `globals.css`:
+
+- **Every control is 44 px or more**, with 15 px text. The rule sits in
+  `@layer base` because an `!important` there outranks the compact strips'
+  `!min-h-8` / `!text-xs` utilities.
+- **The control deck** (`.control-deck`, groups `cg-transport`, `cg-speeds`,
+  `cg-replay` and `cg-tools`) is two full rows, the same upright and on its side:
+  - row 1, moving in time: −10 · −1s · frame back · **Play** · frame forward
+    · +1s · +10 · 1× 0.5× 0.25× 0.1×;
+  - row 2, deciding: ⟲10s ⟲30s ⟲60s · Live · Mark · timeline · **Save**.
+
+  The keys are 52 px tall (48 px on a short landscape tablet) and share
+  their row's width; Play is the widest.
+- **The clock** is 1.3 rem, readable at arm's length.
+- **A tablet on its side under 820 px tall:** the pictures' floor is 28dvh,
+  so both rows stay on screen with the drawings note and an incident strip
+  open.
+
+`scripts/checks/tablet-check.mjs` measures all of it on eight tablet
+profiles; `fullscreen-check.mjs` and `drawings-live-check.mjs` take
+`DEVICE="iPad Mini"` etc. to run as a tablet.
+
 ### Phones and iPads (2026-10-28)
 
 Checked with `scripts/checks/responsive-audit.mjs` on 18 device profiles,
@@ -647,3 +674,4 @@ Open, roughly in order:
 | 2026-10-28 | rebranded as Padel Center Baku (colours, logo, fonts, brand login and courts pages, icons on every control); then the VAR review (incidents, rock / loop, save sheet, broadcast badges), live sync + instant replay, the control-room courts page; live page back on hls.js in Chrome |
 | 2026-11-03 | detector cameras of ANY name (other courts, more Pis): MediaMTX regex path, listed by `lib/courts.ts` when publishing or recorded; the live page adds and drops their tiles by itself; the in/out project's Court Control app sends them with one tick |
 | 2026-12-07 | a maximized camera keeps every control; Drawings / Analytics / Drawn video named, with a line saying why nothing is drawn and the one-tap fix; live page camera choice, full screen and a true Live badge; small tiles keep their names (zoom buttons step aside); incidents kept per court; an empty detector folder no longer lists a camera |
+| 2026-12-07 | tablets as the referees' screen: 44 px controls everywhere, a two-row control deck the same either way up, a bigger clock; `tablet-check.mjs` |

@@ -5,6 +5,48 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-07 — Tablets, the referees' screen: 44 px everywhere, a two-row control deck, a bigger clock
+
+The owner: "The users will use it in tablets ... the referees will use it in the tablets mostly. So make it look
+best in the tablets."
+
+**Measured first** (headless Chrome as six tablets: iPad mini, iPad Pro 11, Galaxy Tab S4, either way up):
+- **Small controls.** On every tablet the whole top strip was 32 px tall with 12 px text (`!min-h-8 !text-xs`,
+  sized for phones), the timeline zoom chips 32 px, the full-screen buttons 36 px, and the frame-step, speed and
+  timeline keys 41 px wide.
+- **A ragged control bar.** Upright, it broke into three ragged rows filling half the width. On its side
+  (1194 px) it missed one row by ~30 px, and the speeds and Save hung alone on a second row.
+
+**Changed** (`app/globals.css` "Tablets", `components/replay-console.tsx`):
+- **What counts as a tablet:** a touch screen at least 640 px wide and 600 px tall (not a phone on its side, not
+  a desk with a mouse).
+- **Every control on replay and live is 44 px or more**, with 15 px text in the strips. The rule sits in
+  `@layer base`, where an `!important` outranks the utilities layer's `!min-h-8` / `!text-xs`.
+- **The control deck is two full rows, the same upright and on its side,** so a referee's hand learns one layout:
+  - row 1, moving in time: −10 · −1s · frame back · Play · frame forward · +1s · +10 · 1× 0.5× 0.25× 0.1×;
+  - row 2, deciding: ⟲10s ⟲30s ⟲60s · Live · Mark · timeline · Save.
+  
+  The keys are 52 px tall and share their row. Play is the widest, the timeline switch keeps its own size, and
+  Save takes the rest. The groups carry class names (`control-deck`, `cg-transport`, `cg-speeds`, `cg-replay`,
+  `cg-tools`); on phones and desks nothing changes. The first try used `.controls-row`, which the incident strip
+  also carries, and split that strip in two. Hence `.control-deck`.
+- **The clock** is 1.3 rem, readable at arm's length.
+- **A tablet on its side under 820 px tall** (a Galaxy Tab is 712): the pictures' floor drops from 38 to 28dvh
+  and the keys to 48 px, so both deck rows stay on screen with the drawings note and an incident strip open.
+  Before this the second row fell below the screen.
+
+**Checked:**
+- `scripts/checks/tablet-check.mjs` (new) passed: ALL OK, 24 checks on eight tablet profiles (iPad mini,
+  iPad 7th gen, iPad Pro 11, Galaxy Tab S4, either way up). Every control on replay and live is at least
+  44 × 44 px, and the replay console fits with an incident marked.
+- `fullscreen-check.mjs` and `drawings-live-check.mjs` (now also `DEVICE=` a Playwright device) passed: ALL OK
+  as iPad mini, iPad Pro 11 landscape, Galaxy Tab S4 landscape, 1440 × 900 and 390 × 844.
+- `responsive-audit.mjs` on replay and live passed: 72 checks, 0 with problems.
+- `pnpm typecheck` and `pnpm lint` are clean.
+- The screenshots were looked at.
+
+---
+
 ## 2026-12-07 — Replay and live: where the drawings are, a live page like the replay, small fixes
 
 The owner: improve the replay and live pages so people find their way and use them more professionally; and
@@ -70,6 +112,8 @@ earlier onto recorded footage (test only), plus a scratch MediaMTX publishing tw
 - `responsive-audit.mjs` on replay and live, all 18 phone and iPad profiles: 72 checks, 0 with problems
   (11 before the phone changes above). Its live pages wait for the network to go quiet, which never happens
   with cameras streaming: run it with no stream publishing.
+
+**Deployed** the same day on the owner's OK: public 3363088 (on top of d4f15d6, no Mac commits; the 11 files of this change; secret scan clean), on the server `git fetch && reset --hard` + `up -d --build web` (44 s, MediaMTX untouched); `/api/version` answers with the new build, `/api/health` ok, login page 200.
 - `fullscreen-check.mjs` passed: ALL OK at 1440 × 900, 390 × 844 and 844 × 390.
 - The screenshots were looked at: the named group, the line and its Go to, the drawings on all four
   high-speed cameras, small tiles with their names clear, live full screen with ‹ ›.

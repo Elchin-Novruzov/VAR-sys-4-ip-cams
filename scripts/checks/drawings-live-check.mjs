@@ -10,14 +10,17 @@
 // (README "Live tests"). VIEW=1440x900 (default) or 390x844. Screenshots in OUT.
 import { createRequire } from "module";
 const require = createRequire(process.cwd() + "/");
-const { chromium } = require("playwright-core");
+const { chromium, devices } = require("playwright-core");
 const BASE = "http://localhost:3000", OUT = process.env.OUT;
-const [W, H] = (process.env.VIEW ?? "1440x900").split("x").map(Number);
+// DEVICE="iPad Mini" (a Playwright device: touch, its screen) instead of VIEW
+// (Playwright's own browser choice dropped: these checks always drive the installed Chrome)
+const DEV = process.env.DEVICE ? Object.fromEntries(Object.entries(devices[process.env.DEVICE]).filter(([k]) => k !== "defaultBrowserType")) : null;
+const [W, H] = DEV ? [DEV.viewport.width, DEV.viewport.height] : (process.env.VIEW ?? "1440x900").split("x").map(Number);
 let failed = 0;
 const ok = (c, what) => { console.log(`${c ? "OK  " : "FAIL"} ${what}`); if (!c) failed++; };
 const clockMs = (s) => { const m = /(\d+):(\d+):(\d+)\.(\d+)/.exec(s ?? ""); return m ? ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + +m[4] * 10 : null; };
 const browser = await chromium.launch({ channel: "chrome", headless: true });
-const ctx = await browser.newContext({ viewport: { width: W, height: H }, hasTouch: W < 1000 });
+const ctx = await browser.newContext(DEV ?? { viewport: { width: W, height: H }, hasTouch: W < 1000 });
 const page = await ctx.newPage();
 const errors = []; page.on("pageerror", (e) => errors.push(String(e)));
 await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });

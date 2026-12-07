@@ -135,6 +135,127 @@
   }
 }
 
+/* ---------- Tablets (2026-12-07: the referees use the site on tablets) ----------
+   A touch screen at least 640 px wide and 600 px tall: iPads and Android tablets either way up, not a phone
+   on its side (under 520 px tall), not a desk with a mouse. */
+
+/* Every control a finger can hit: 44 px, text 15 px. In the base layer on purpose: an !important there
+   outranks the !important size utilities (!min-h-8, !text-xs) of the compact phone / desk strips, which
+   live in the later utilities layer. */
+@layer base {
+  @media (pointer: coarse) and (min-width: 640px) and (min-height: 600px) {
+    .console button,
+    .console select,
+    .live-page button,
+    .live-page select,
+    .live-page a.btn,
+    .app-header a,
+    .app-header button {
+      min-height: 44px !important;
+      min-width: 44px !important;
+    }
+    .console .seg,
+    .console select,
+    .console [role="status"] button,
+    .live-page .seg,
+    .live-page select {
+      font-size: 15px !important;
+    }
+    .zoom-btn,
+    .tile-full {
+      height: 44px !important;
+      min-height: 44px !important;
+      min-width: 44px !important;
+    }
+    /* the control deck's buttons (below): taller still, and they share their row's width */
+    .control-deck .cg-transport > button,
+    .control-deck .cg-speeds > button,
+    .control-deck .cg-replay > button,
+    .control-deck .cg-tools > button {
+      min-width: 0 !important;
+      min-height: 52px !important;
+    }
+  }
+}
+
+@media (pointer: coarse) and (min-width: 640px) and (min-height: 600px) {
+  /* the clock a referee reads at arm's length */
+  .console [data-clock] {
+    font-size: 1.3rem;
+  }
+  /* the control deck: two full rows, the same upright and on its side --
+     row 1: -10 -1s |< PLAY >| +1s +10 | 1x 0.5x 0.25x 0.1x
+     row 2: 10s 30s 60s Live Mark      | timeline Save */
+  .control-deck {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 4fr);
+    column-gap: 0.75rem;
+    row-gap: 0.5rem;
+  }
+  .control-deck .cg-tail {
+    display: contents;
+  }
+  .control-deck .cg-transport {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .control-deck .cg-speeds {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .control-deck .cg-replay {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .control-deck .cg-tools {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .control-deck .cg-transport,
+  .control-deck .cg-speeds,
+  .control-deck .cg-replay,
+  .control-deck .cg-tools {
+    gap: 0.4rem;
+  }
+  /* (:not(.hidden): the phone-on-its-side speed button stays hidden) */
+  .control-deck .cg-transport > button:not(.hidden),
+  .control-deck .cg-speeds > button:not(.hidden),
+  .control-deck .cg-replay > button:not(.hidden),
+  .control-deck .cg-tools > button:not(.hidden) {
+    flex: 1 1 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0;
+  }
+  /* the timeline switch is seldom used: its own size, Save takes the room */
+  .control-deck .cg-tools > button[aria-label="timeline"] {
+    flex: 0 0 4rem;
+  }
+  /* Play is the button used most: wider, and its word always shown */
+  .control-deck .play-btn {
+    flex-grow: 1.8 !important;
+  }
+}
+
+/* a tablet on its side with little height (a Galaxy Tab: 712 px; an iPad mini under Safari's bars):
+   the pictures give a little room so both deck rows stay on screen with an incident strip open */
+@media (pointer: coarse) and (min-width: 640px) and (min-height: 600px) and (max-height: 820px) and (orientation: landscape) {
+  :root {
+    --tiles-min: clamp(140px, 28dvh, 520px);
+  }
+}
+@layer base {
+  @media (pointer: coarse) and (min-width: 640px) and (min-height: 600px) and (max-height: 820px) and (orientation: landscape) {
+    .control-deck .cg-transport > button,
+    .control-deck .cg-speeds > button,
+    .control-deck .cg-replay > button,
+    .control-deck .cg-tools > button {
+      min-height: 48px !important;
+    }
+  }
+}
+
 /* the notch and the rounded corners of a phone on its side */
 body {
   padding-left: env(safe-area-inset-left);

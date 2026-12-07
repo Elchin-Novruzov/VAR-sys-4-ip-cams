@@ -1642,8 +1642,11 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
           />
         )}
 
-        <div className="controls-row flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <div className="flex gap-1">
+        {/* the control deck. Phones and desks: three groups that wrap. Tablets (app/globals.css "Tablets"): two
+            full rows, the same upright and on its side -- moving in time + the speeds, then replay / live /
+            mark + timeline / save -- every button stretched to fill its row */}
+        <div className="controls-row control-deck flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+          <div className="cg-transport flex gap-1">
             <button onClick={() => nudge(-10)} disabled={!ready} title="back ten seconds (J)" className="tabular-nums">
               −10
             </button>
@@ -1680,7 +1683,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             </button>
           </div>
 
-          <div className="flex gap-1">
+          <div className="cg-replay flex gap-1">
             {[10, 30, 60].map((s) => (
               <button
                 key={s}
@@ -1714,7 +1717,8 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="cg-tail flex items-center gap-1">
+            <div className="cg-speeds flex items-center gap-1">
             {SPEEDS.map((s) => (
               <button key={s} onClick={() => changeRate(s)} disabled={!ready} className="seg text-sm short:!hidden" aria-pressed={rate === s}>
                 {s}×
@@ -1731,6 +1735,8 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             >
               {rate}×
             </button>
+            </div>
+            <div className="cg-tools flex items-center gap-1">
             <button
               onClick={() => setScrubVisible((v) => !v)}
               className="text-sm ml-1 max-[359px]:!hidden short:!hidden"
@@ -1750,6 +1756,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
               <BookmarkPlus className="icon" aria-hidden />
               {save.status === "saving" ? "Saving…" : "Save"}
             </button>
+            </div>
           </div>
         </div>
 
