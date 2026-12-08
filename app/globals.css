@@ -887,6 +887,116 @@ input[type="checkbox"] {
 }
 
 /* the timeline: marked incidents and the reviewed window */
+/* the court PC's line calls and points on the replay bar, and the verdict chip (components/points-strip.tsx) */
+.bar-event {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  pointer-events: none;
+}
+.bar-event.is-in,
+.bar-event.is-out {
+  bottom: 0;
+  height: 32%;
+  opacity: 0.9;
+}
+.bar-event.is-in {
+  background: var(--ov-in);
+}
+.bar-event.is-out {
+  background: var(--ov-out);
+}
+.bar-event.is-point {
+  top: 0;
+  height: 46%;
+  background: var(--accent);
+}
+.bar-event.is-point::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+/* paused on a contact: the in/out system's call over the pictures */
+.verdict-card {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: grid;
+  gap: 2px;
+  max-width: calc(100% - 16px);
+  padding: 8px 14px 10px;
+  border-radius: 12px;
+  background: var(--ov-card);
+  border: 1px solid var(--ov-card-line);
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+.verdict-label {
+  font-size: 0.7rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.verdict-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.verdict-call {
+  font-size: 2.6rem;
+  line-height: 0.9;
+  letter-spacing: 0.04em;
+}
+.verdict-call.is-in {
+  color: var(--ov-in);
+}
+.verdict-call.is-out {
+  color: var(--ov-out);
+}
+.verdict-text {
+  display: grid;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+.verdict-text span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+@media (max-width: 639px) {
+  .verdict-card {
+    bottom: 6px;
+    padding: 6px 10px 8px;
+  }
+  .verdict-call {
+    font-size: 2rem;
+  }
+}
+
+.call-chip {
+  font-weight: 700;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  padding: 1px 6px;
+  border-radius: 6px;
+  color: var(--ov-ink);
+}
+.call-chip.is-in {
+  background: var(--ov-in);
+}
+.call-chip.is-out {
+  background: var(--ov-out);
+  color: var(--text);
+}
+
 .mark-flag {
   position: absolute;
   top: 0;

@@ -135,3 +135,40 @@ export type OverlayAvailability = {
   kind?: OverlayStatic["kind"] | null;
   spans?: [number, number][];
 };
+
+/** The game's line calls and points on the replay bar (lib/marks.ts), as the court PC sends them. Times are
+ *  epoch ms on the recording clock of the camera named in `cam` (before its Align offset). */
+export type MarkCall = {
+  type: "call";
+  t: number;
+  cam: string;
+  key: string;
+  side: number | null;
+  call: "IN" | "OUT";
+  /** in: a floor bounce; wall: the glass first; double: two bounces */
+  kind: "in" | "wall" | "double";
+  /** how the two cameras of the side decided it */
+  how: "agree" | "disagree" | "single";
+  /** the camera that decided it (a detector camera path) */
+  by: string | null;
+  corrected: boolean;
+};
+export type MarkPoint = {
+  type: "point";
+  t: number;
+  cam: string;
+  n: number;
+  team: "A" | "B";
+  team_name: string;
+  why: "out" | "double bounce" | "tap";
+  kind: "wall" | "double" | null;
+  side: number | null;
+  /** the call that decided it (a tapped point: its last call), or null */
+  key: string | null;
+  /** the score after it, the winner's part in brackets: "30-[40]", "GAME 0-[1]" */
+  score: string;
+  ended: "game" | "set" | "match" | null;
+};
+export type Mark = MarkCall | MarkPoint;
+/** GET /api/overlay/marks?court=: each game (run) the court PC sent, with its side names. */
+export type CourtMarks = { run: string; sides: Record<string, string>; marks: Mark[] };

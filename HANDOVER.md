@@ -67,7 +67,19 @@ Live open it directly.
   tiles — 2 × 2 or 3 × 2 — next to the club's two, on the same clock.
   Focus: **All / VAR / Detector**, or one camera from the picker. A
   detector camera gets a tile only when it recorded something in the buffer.
-  A frame step follows the fastest camera on screen (1/60 s). **Align**
+  A frame step follows the fastest camera on screen (1/60 s). **120 fps**
+  (2026-12-07): maximize a detector camera and pause or slow down -- the
+  court PC sends the seconds around that moment as it recorded them, every
+  frame, 1280×800, and they play over the picture with every control kept
+  (frame steps 1/120 s); the pill under the camera's name says what it is
+  doing and turns it off (§4 "The 120 fps view"). **Points** (2026-12-08):
+  when the court PC sent its line calls and points for the stretch on the
+  bar, the bar marks every call (a green / red tick) and point (a lime pin)
+  and a points strip steps from point to point (‹‹ ›› or P / N: each point
+  from 4 s before the contact that decided it, playing). **Contact** (C)
+  stops on that contact's frame, and while paused there a card over the
+  pictures gives the in/out system's call ("OUT · glass first · N · both
+  cameras agree"; §4 "The court PC's calls and points"). **Align**
   (staff/admin): pause on a clear moment, nudge one camera by a frame /
   0.1 s / 1 s until it matches the others, "Save for everyone".
 - **Save** (S) opens "Save the moment": a label (typed, or one tap on
@@ -350,6 +362,113 @@ estimates its stream delay    ──GET stream?path──► MediaMTX readyTime 
   `WATCH=1` keeps sending the growing minute, `CAMERAS=court1-det-<x>` gives
   a detector camera's drawing. Measured 2026-12-03: see COMMIT_LOG.
 
+### The 120 fps view of a maximized detector camera (2026-12-07)
+
+The owner, on a maximized detector camera at 0.25×: "we need to see the 120fps
+version ... so we can see more clear". The site records a detector camera as
+the court PC uplinks it -- the court "col" sends 25 fps, 960 px, 1000 kb/s to
+spare the club's upload and the PC -- so 0.25× is about 6 pictures a second,
+soft. The court PC keeps every frame (`raw.mkv`, 120 fps, 1280×800).
+
+- **Asked for:** `components/hifps-layer.tsx`, mounted inside the maximized
+  detector tile's ZoomPan while the viewer's switch is on (`var.hifps`, on by
+  default; the pill "120 fps" under the camera's name). When the replay is
+  paused or below 1× and no request holds the moment, `POST /api/hifps
+  {courtSlug, camera, at}` (`at` = the moment on screen minus the camera's
+  `offsetMs`: the camera's own recording clock) → a `kind: "plain"` request in
+  `lib/drawn.ts`, 2.5 s before to 5.5 s after. A newer moment of the same
+  camera supersedes an unfinished request (its chunks get 410, the PC stops).
+  Slow play nearing the end of what it has asks for the next seconds
+  (`before: 500`) 2 s ahead.
+- **Made:** the court PC's drawn agent has a second worker that polls
+  `/api/drawn/agent/next?court=..&kind=plain` every second (a two-minute
+  drawing never holds it up; an older agent that does not ask never gets
+  these). It finds the game that recorded the camera at that moment and puts
+  the moment on its clock with the offset the overlays measured for that game
+  (`<run>/overlay_delay.json`, + the admin's "VAR drawings: shift"), runs
+  `drawn_replay.py plain` (every frame, grey, full size, x264 veryfast CRF 22,
+  a keyframe every 0.2 s, no B-frames, below-normal priority, waits under 60 %
+  CPU) and sends 2-second pieces, the one holding the moment first, then the
+  one before it, then onwards. Measured on the court PC with a game running:
+  4 s in 4.9 s, about 1 MB per 2 s of an indoor scene.
+- **Played:** each piece is a muted `<video>` over the camera's picture (same
+  16:10 box, so the drawings and zoom line up). Every animation frame it takes
+  the camera player's moment (`wallNow`, court clock), finds the piece holding
+  it and puts that piece there: paused, seeked to the frame (within a quarter
+  of a 1/120 s frame); playing, `playbackRate` = the console's rate × (video
+  length / real span) and re-seeked when 80 ms off. A piece's `start` / `end`
+  are its first frame and the end of its last, so a Pi camera recording under
+  120 fps in dim light still plays at true speed. Outside the pieces the plain
+  picture shows. The console's frame step uses the camera's real rate while
+  the view shows (`fpsOf`), so ← → step 1/120 s; `CameraPlayer.hifpsWall` is
+  the moment of the sharp frame, which the Drawings use.
+- **Says** (the pill): "120 fps" (its rate, accent, when showing), "120 fps…"
+  with "Getting 120 fps from the court computer…", "120 fps unavailable" with
+  why (the court computer not connected -- asked again after 15 s --, no
+  recording of that moment, the game not lined up with the site, or nobody
+  took the request in 20 s: a court PC whose website is older than this view),
+  "120 fps off".
+- **Costs:** nothing until someone maximizes a detector camera and pauses;
+  then ~4 MB per 8 s from the club's upload, and a few seconds of one CPU
+  core at below-normal priority.
+
+### The court PC's calls and points on the replay (2026-12-08)
+
+From PADLAB's court screen: every point, and how it ended, one tap away on
+the replay.
+
+**What the court PC sends.** While a game runs with the VAR uplink,
+`court_web/overlay_agent.py` sends the game's **marks**:
+- every line call the court was given: the two-camera decision, with the
+  players' fix;
+- every point of the padel score (`score.point_log`): who won it, how it
+  ended, and the score after it, e.g. `30-[40]` or `GAME 0-[1]`.
+
+**How it travels:**
+- `PUT /api/overlay/agent/marks/<court>/<run>`, the whole list each time it
+  changes (a 90-minute game is ~600 marks, ~15 kB gzipped);
+- the same Bearer token as the drawings;
+- stored as `CLIPS_DIR/overlay/_marks/<court>/<run>.json` (`lib/marks.ts`)
+  and kept 24 h, as the drawings are.
+
+**The clock.** Each mark is timed on ONE camera's recording clock and names
+that camera:
+- a call and an automatic point: the camera that decided the call;
+- a tapped point: the first camera with a known offset.
+
+The console adds that camera's Align offset, the same convention as the
+drawings.
+
+**What the console does** (`components/points-strip.tsx`; it reads
+`/api/overlay/marks?court=` every 10 s):
+- **The bar:** a green / red tick at the bottom per IN / OUT call, and a
+  lime pin per point (`Scrubber` `events`).
+- **The points strip** (only when the bar holds some):
+  - the count (point on screen / points on the bar);
+  - ‹‹ / ›› previous / next point (P / N): a point plays from 4 s before
+    its deciding contact. A tapped point plays from before its last call,
+    else 6 s before the tap. "Previous" restarts the point on screen once
+    1.5 s into it, as a media player does;
+  - the middle button: the point on screen ("#3 Reds · OUT glass first N ·
+    30-15"), or the verdict of the call on screen;
+  - **Contact** (C): stops on the frame of the call that decided the point
+    on screen, else the call nearest the moment shown.
+- **The verdict card:** paused within 0.6 s before to 2.5 s after a call,
+  a card over the pictures gives "In/out system · OUT · glass first · N ·
+  both cameras agree" (or "<camera> decided", "fixed by the players"). It
+  goes while playing.
+- **A phone on its side, or a small phone upright (under 640 px tall),**
+  has room for one strip: the points strip hides while the incident strip
+  shows. The bar marks and the keys stay.
+
+**Framing.** The calls are the in/out system's (the 120 fps cameras), never
+the club cameras'. The card says so.
+
+**Checked:** `scripts/checks/points-check.mjs`, ALL OK at 1440×900,
+1180×820, 820×1180, 390×844 and on the iPad mini; `tablet-check.mjs` ALL
+OK; `responsive-audit.mjs` on the replay page 54 / 54 with the marks on
+screen.
+
 ### Other flows
 
 - **Live**: `components/live-grid.tsx` plays MediaMTX's own low-latency HLS
@@ -386,6 +505,8 @@ estimates its stream delay    ──GET stream?path──► MediaMTX readyTime 
 | `lib/overlay.ts`, `app/api/overlay/…` | drawings and analytics uploaded by the court PC: checks, storage (`CLIPS_DIR/overlay/`), readers (§4 "Drawings and analytics") |
 | `components/overlay-canvas.tsx`, `lib/overlay-draw.ts` | the Drawings / Analytics canvases over each replay picture: per-camera cache, drawing in step with the frame on screen |
 | `lib/drawn.ts`, `app/api/drawn/…`, `components/drawn-panel.tsx` | the drawn replay (the detector PC's drawn MP4 pieces); `agentAuthorized` is also the overlay routes' token check |
+| `app/api/hifps`, `components/hifps-layer.tsx` | the 120 fps view of a maximized detector camera (kind "plain" requests of `lib/drawn.ts`, played on the console's clock) |
+| `lib/marks.ts`, `app/api/overlay/marks`, `app/api/overlay/agent/marks/…`, `components/points-strip.tsx` | the court PC's line calls and points: storage per game, the bar's marks, the points strip, Contact, the verdict card (§4 "The court PC's calls and points") |
 | `instrumentation.ts` | builds the replay index at server start |
 | `proxy.ts`, `auth.ts` | auth middleware, Auth.js |
 | `config/courts.json` | courts and camera paths, `retentionHours` |
@@ -414,6 +535,10 @@ estimates its stream delay    ──GET stream?path──► MediaMTX readyTime 
 | `GET /api/overlay/agent/stream?path=<camera>` | agent token | `{serverNow, readyTime}`: MediaMTX's readyTime of the path, for the PC's stream-delay estimate |
 | `/api/overlay/<camera>?from=<ms>&to=<ms>` | session | `{static, chunks}` for the minutes overlapping the span (≤ 10 min, camera clock); ETag / 304 |
 | `/api/overlay/available?court=<slug>` | session | per camera with drawings: `{static, first, last}`; the replay page shows its two buttons from it |
+| `POST /api/hifps` `{courtSlug, camera, at, before?}` | session | the 120 fps view: a request for a detector camera's seconds around `at` (camera clock), every frame; poll `/api/drawn/<id>`, pieces at `/api/drawn/<id>/file` |
+| `GET /api/drawn/agent/next?court=<slug>&kind=plain` | agent token | the court PC's 120 fps worker: the oldest 120 fps request (without `kind`: the drawn replay's queue) |
+| `PUT /api/overlay/agent/marks/<court>/<run>` | agent token | one game's line calls and points (the whole list, replaced), each on its camera's recording clock |
+| `GET /api/overlay/marks?court=<slug>` | session | `{games: [{run, sides, marks}]}`: every game's calls and points kept (24 h), for the bar and the points strip |
 
 ## 7. Operating it
 
@@ -674,4 +799,6 @@ Open, roughly in order:
 | 2026-10-28 | rebranded as Padel Center Baku (colours, logo, fonts, brand login and courts pages, icons on every control); then the VAR review (incidents, rock / loop, save sheet, broadcast badges), live sync + instant replay, the control-room courts page; live page back on hls.js in Chrome |
 | 2026-11-03 | detector cameras of ANY name (other courts, more Pis): MediaMTX regex path, listed by `lib/courts.ts` when publishing or recorded; the live page adds and drops their tiles by itself; the in/out project's Court Control app sends them with one tick |
 | 2026-12-07 | a maximized camera keeps every control; Drawings / Analytics / Drawn video named, with a line saying why nothing is drawn and the one-tap fix; live page camera choice, full screen and a true Live badge; small tiles keep their names (zoom buttons step aside); incidents kept per court; an empty detector folder no longer lists a camera |
+| 2026-12-07 | the 120 fps view: a maximized detector camera, paused or slowed down, shows the court PC's own recording (every frame, 1280×800) on the console's clock; frame steps 1/120 s |
 | 2026-12-07 | tablets as the referees' screen: 44 px controls everywhere, a two-row control deck the same either way up, a bigger clock; `tablet-check.mjs` |
+| 2026-12-08 | the court PC's calls and points on the replay: marks on the bar, a points strip (previous / next point, P / N), Contact (C) stops on the deciding contact with the in/out system's verdict over the pictures |

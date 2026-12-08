@@ -5,6 +5,143 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-08 — The court PC's calls and points on the replay: marks on the bar, a points strip, Contact, the verdict
+
+The owner: "yes start with 1 and 2". This is 2 of the PADLAB list (`padel_analytics/inout/competitors/PADLAB_FEATURES.md`):
+their referee replay steps from point to point and ends on a verdict ("OUT -- fence first, then the floor"). Ours
+now does the same with the in/out system's own calls.
+
+**New:**
+- **`lib/marks.ts`:**
+  - the court PC's line calls and points of each game, normalised (known fields, cameras of this court only, at
+    most 6000 marks);
+  - stored per game as `CLIPS_DIR/overlay/_marks/<court>/<run>.json`, replaced on each upload, kept 24 h;
+  - each mark timed on the recording clock of the camera it names.
+- **`PUT /api/overlay/agent/marks/<court>/<run>`:** the PC's upload, with the agent token (public under
+  `/api/overlay/agent/` in proxy.ts).
+- **`GET /api/overlay/marks?court=`:** for the console, with a session.
+- **`components/points-strip.tsx`:** the points strip and its rules.
+  - **‹‹ / ›› previous / next point (P / N):** a point plays from 4 s before the contact that decided it. A tapped
+    point plays from before its last call. "Previous" restarts the point on screen once 1.5 s in.
+  - **The middle button:** the point on screen ("#3 Reds · OUT glass first N · 30-15"), or the verdict of the call
+    on screen.
+  - **Contact (C):** stops on the frame of the point's deciding call, else the nearest call.
+- **The console:**
+  - it reads the marks every 10 s;
+  - each mark goes on the court clock with its camera's Align offset (a draft included);
+  - the bar shows a green / red tick per call and a lime pin per point (`Scrubber` `events`);
+  - **the verdict card:** paused at a contact, a card over the pictures reads "In/out system · OUT · glass
+    first · N · both cameras agree" (or "<camera> decided", "fixed by the players"). It goes while playing.
+    A 1-second banner was tried first: too short for a verdict;
+  - the key help line names P / N / C.
+- **A phone on its side, or a small phone upright (under 640 px tall),** has room for one strip: the points strip
+  hides there while the incident strip shows (both pushed the deck up to 34 px off the screen in
+  `responsive-audit`). The marks and the keys stay.
+
+**The court PC's side** (padel_analytics `court_web/overlay_agent.py`, the same date): it sends the list whenever
+the decisions, the fixes, the score's taps or a camera's offset change. A 90-minute game is ~600 marks, ~15 kB
+gzipped. A real game of 4 Dec gives 20 marks (16 calls, 4 points), each point on its deciding camera's clock,
+4 kB.
+
+**Checked:**
+- `pnpm typecheck`, `pnpm lint` clean.
+- **`scripts/checks/points-check.mjs` (new):** the dev site over the 3 Sep test recordings, a made-up game of 10
+  points sent as the PC sends it. ALL OK at 1440×900, 1180×820, 820×1180, 390×844 and on the iPad mini:
+  - the marks are accepted, a wrong token gets 401;
+  - 10 pins and 20 ticks on the bar;
+  - next point lands 2.4 s into point 1 (from 4 s before its contact) and plays;
+  - Contact stops on the call's frame (0 ms off), paused, with the verdict in the strip and on the card;
+  - N N → point 3, P → point 2, C → its contact (0 ms off), with its side;
+  - a fixed call says so, and the card goes when playing;
+  - no sideways scroll, no page errors.
+- **`tablet-check.mjs`:** ALL OK, with the points strip on screen.
+- **`responsive-audit.mjs`, with the made-up game's marks on screen:**
+  - the first run failed 8 cases: phones on their side with an incident marked, 2–29 px too tall with two
+    strips;
+  - after hiding the strip there, the original iPhone SE upright still failed (34 px);
+  - after hiding it under 640 px tall as well: the replay page, 54 checks, 0 problems. Without marks every
+    case passed before the change, as it does now.
+
+**Not deployed.** It needs the site deployed (no MediaMTX change) and the court website restarted on the court PC
+(between games). An older court PC sends no marks: no strip, as before.
+
+---
+
+## 2026-12-07 — The 120 fps view: a maximized detector camera shows the court PC's own recording, every frame
+
+The owner, on a maximized detector camera at 0.25× (screenshot of `Detector · PC camera`): "we need to add there
+to see the 120fps version of it too when we click to make one camera bigger ... so we can see more clear".
+
+**Why it was soft:** the site records a detector camera as the court PC uplinks it. The court "col" sends 25 fps,
+960 px, 1000 kb/s (the 4 Dec evening: the full rate cost the PC too much CPU and the club's upload). So at 0.25×
+the picture changes about 6 times a second, and it is soft. The court PC keeps every frame: `raw.mkv`, 120 fps,
+1280×800.
+
+**What it does now:**
+- **When it starts.** A detector camera is maximized and the replay is paused or slowed down.
+- **Asking.** The page asks the court PC for the seconds around the moment on screen (`POST /api/hifps`,
+  2.5 s before to 5.5 s after).
+- **Cutting.** The court PC cuts them from its own recording: every frame, full size, nothing drawn. It sends
+  them in 2-second pieces, the one holding the moment first.
+- **Showing.** The page plays them over the camera's picture, on the console's clock.
+- **The controls.** Every control keeps working: play / pause, 1× 0.5× 0.25× 0.1×, ← → step 1/120 s, the bar,
+  Mark, Rock.
+- **Running out.** Outside the seconds it has, the plain picture shows. Slow play nearing their end asks for the
+  next seconds 2 s ahead.
+- **The pill** under the camera's name says what it is doing and turns the view off and on (kept per browser).
+  It reads "120 fps", "120 fps…" with "Getting 120 fps from the court computer…", or "120 fps unavailable"
+  with why. The camera's label gains "· 120 fps" while it shows.
+
+**How** (HANDOVER §4 "The 120 fps view"):
+- **`lib/drawn.ts`** has a second kind of request, `plain`:
+  - one detector camera, times on its own recording clock (before Align), like the overlays;
+  - `at` is the moment asked for;
+  - a newer moment of the same camera supersedes an unfinished request: its chunks get 410 and the PC stops;
+  - its own queue, `GET /api/drawn/agent/next?kind=plain`. An agent that does not ask for it never gets these
+    requests, so an older court PC is unaffected.
+- **`components/hifps-layer.tsx`** sits inside the tile's ZoomPan, so pinch zoom works on the sharp picture.
+  - It has one muted `<video>` per piece.
+  - Every animation frame it takes the camera player's `wallNow` and finds the piece that holds it.
+  - Paused, it seeks that piece to the frame. Playing, its `playbackRate` = the console's rate × (video length /
+    real span), re-seeked when it is 80 ms off.
+  - A piece's `start` / `end` are its first frame and the end of its last, so a camera under 120 fps (a Pi in dim
+    light) plays at true speed.
+  - `CameraPlayer.hifpsWall` makes the Drawings follow the sharp frame.
+  - The console's `fpsOf` gives the camera's real rate while the view shows, so the frame step is 1/120 s.
+- **The court PC** (padel_analytics, its own log entry):
+  - `court_web/drawn_agent.py` has a second worker for these requests. It uses the overlays' measured offset
+    (`<run>/overlay_delay.json`) to put the site's moment on the PC's clock.
+  - `drawn_replay.py plain` cuts the pieces: x264 CRF 22, a keyframe every 0.2 s, no B-frames, below-normal
+    priority, under 60 % CPU.
+
+**Checked:**
+- `pnpm typecheck` and `pnpm lint` clean.
+- **End to end on this PC, with nothing sent to the server:**
+  - A scratch MediaMTX received 170 s of the owner's game of 7 Dec (`raw.mkv` from 10 min in, sent as the real
+    uplink sends it: 25 fps, 960 px, 1000 kb/s) as `court1-det-local`.
+  - The dev site ran over that recording.
+  - The court PC's real agent was pointed at the dev site (DRAWN_AGENT_TOKEN), over a copy of that game whose
+    offset was set from MediaMTX's readyTime.
+- **`scripts/checks/hifps-check.mjs` (new): ALL OK, 12 checks, at 1440×900, 390×844 and as an iPad mini.**
+  - The first 120 fps picture came 4–6 s after pausing.
+  - It is 1280×800, on the console's moment (0.0–0.5 ms).
+  - 12 frame steps moved the clock 95–104 ms and the sharp picture with it.
+  - The pill turned it off and on.
+  - At 0.25× the sharp picture stayed within 4–6 ms of the console, and 4 s moved the clock 990–998 ms.
+  - No page errors.
+- Screenshots of one moment with the view on and off: the same framing, the 120 fps one visibly sharper (the
+  curtain folds, the mat's weave).
+- On an iPad mini the pill is 44 px (the tablet rule); on a phone it sits under the label, clear of the picture.
+
+**An older court PC:** its agent takes no 120 fps requests. After 20 s the pill says "120 fps: the court
+computer did not answer (its Court Control website may need a restart)", and the plain picture stays. Checked
+with the dev site and a stand-in agent that polls only the drawn-replay queue: "120 fps…" at 2 s, that message at
+20 s.
+
+**Not deployed.** It needs the site deployed and the court PC's website restarted (between games).
+
+---
+
 ## 2026-12-07 — Tablets, the referees' screen: 44 px everywhere, a two-row control deck, a bigger clock
 
 The owner: "The users will use it in tablets ... the referees will use it in the tablets mostly. So make it look
@@ -44,6 +181,8 @@ best in the tablets."
 - `responsive-audit.mjs` on replay and live passed: 72 checks, 0 with problems.
 - `pnpm typecheck` and `pnpm lint` are clean.
 - The screenshots were looked at.
+
+**Deployed** the same day on the owner's OK: public 35a2f46 (on top of 3363088, no Mac commits; the 8 files of this change; secret scan clean), `up -d --build web` (52 s, MediaMTX untouched); the new build answers `/api/version`, `/api/health` ok, login page 200.
 
 ---
 

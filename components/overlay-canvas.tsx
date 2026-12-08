@@ -66,7 +66,8 @@ export function OverlayCanvas({
       if (!p || cw === 0 || ch === 0) return clear();
       const v = p.video;
       // the frame on screen (court clock), then this camera's own clock
-      const wall = v.readyState >= 2 ? (p.frameTime !== null ? p.wallAt(p.frameTime) : p.wallNow()) : null;
+      // (the 120 fps view, when it shows over this camera, sets the moment of its own frame)
+      const wall = p.hifpsWall ?? (v.readyState >= 2 ? (p.frameTime !== null ? p.wallAt(p.frameTime) : p.wallNow()) : null);
       if (wall === null) return clear();
       const t = Math.round(wall - p.offsetMs);
       store.ensure(t, live.current.avail);

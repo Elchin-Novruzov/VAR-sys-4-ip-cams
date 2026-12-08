@@ -75,6 +75,9 @@ export class CameraPlayer {
    *  recorded time, so cameras of different systems show the same moment.
    *  Every wall-clock value this class returns or takes is on the court clock. */
   offsetMs = 0;
+  /** The 120 fps view (components/hifps-layer.tsx) showing over this camera: the moment of ITS frame (court
+   *  clock), so the drawings follow the sharp picture's frames; null when the plain picture shows. */
+  hifpsWall: number | null = null;
   /** Where the player was told to open (video time), until it is there.
    *  Before that the element sits at 0 -- the oldest moment of the buffer --
    *  and must not be taken for the position on screen. */

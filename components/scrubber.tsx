@@ -34,6 +34,7 @@ export function Scrubber({
   buffered,
   current,
   marks = [],
+  events = [],
   activeMark = null,
   window: reviewWindow = null,
   onScrubStart,
@@ -47,6 +48,8 @@ export function Scrubber({
   current: number | null;
   /** Incidents marked in the console (wall ms) and the selected one. */
   marks?: number[];
+  /** The court PC's line calls (in / out) and points on the court clock (components/points-strip.tsx). */
+  events?: { t: number; kind: "in" | "out" | "point" }[];
   activeMark?: number | null;
   /** The stretch a VAR review is looping or rocking over. */
   window?: Range | null;
@@ -220,6 +223,11 @@ export function Scrubber({
           {ticks.map((t) => (
             <div key={t} className="absolute top-0 bottom-0 w-px" style={{ left: `${pct(t)}%`, background: "var(--line)" }} />
           ))}
+          {events
+            .filter((ev) => ev.t >= vFrom && ev.t <= vTo)
+            .map((ev, i) => (
+              <div key={`e${i}`} className={`bar-event is-${ev.kind}`} style={{ left: `${pct(ev.t)}%` }} />
+            ))}
           {head !== null && head >= vFrom && head <= vTo && (
             <>
               <div className="absolute top-0 bottom-0 w-0.5 -ml-px" style={{ left: `${pct(head)}%`, background: "var(--accent)" }} />

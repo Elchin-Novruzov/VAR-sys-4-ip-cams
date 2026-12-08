@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   BookmarkPlus,
@@ -26,7 +26,20 @@ import {
   VectorSquare,
   X,
 } from "lucide-react";
-import type { CameraConfig, CourtConfig, OverlayAvailability, SerializedClip } from "@/lib/types";
+import type { CameraConfig, CourtConfig, CourtMarks, OverlayAvailability, SerializedClip } from "@/lib/types";
+import {
+  contactFor,
+  LEAD_MS,
+  nextPoint,
+  pointAt,
+  PointsStrip,
+  prevPoint,
+  sideLabel,
+  verdictText,
+  verdictAt,
+  type CourtCall,
+  type CourtPoint,
+} from "./points-strip";
 import { fmtClock } from "@/lib/time";
 import { CameraPlayer, pickEngine, type Engine, type WallRange } from "@/lib/replay-player";
 import { ZoomPan } from "./zoom-pan";
@@ -34,6 +47,7 @@ import { Scrubber } from "./scrubber";
 import { SaveSheet, type ClipLength } from "./save-sheet";
 import { DrawnPanel } from "./drawn-panel";
 import { OverlayCanvas } from "./overlay-canvas";
+import { HiFpsLayer, type HiFpsStatus } from "./hifps-layer";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1] as const;
 /** Opening the page plays from this many seconds before the newest moment
@@ -59,6 +73,8 @@ const CATCH_UP_LEAD_SEC = 0.8;
 const OVERLAY_EVERY_MS = 10_000;
 /** The viewer's Drawings / Analytics choice, kept in this browser. */
 const OVERLAY_PREF_KEY = "var.overlays";
+/** The 120 fps view of a maximized detector camera: on unless the viewer turned it off (components/hifps-layer.tsx). */
+const HIFPS_PREF_KEY = "var.hifps";
 /** Incidents marked on this court, kept in this browser so a reload (or the page reopened from the live
  *  page) does not lose a judge's marks; the ones older than the buffer drop out by themselves. */
 const MARKS_KEY = (court: string) => `var.marks.${court}`;
@@ -156,10 +172,18 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   const cams = court.cameras;
   const [engine, setEngine] = useState<Engine | null | undefined>(undefined);
   const [info, setInfo] = useState<Record<string, CamInfo>>({});
-  // the rate the camera really records at (a detector camera sent at 120 fps steps 1/120 s), else its setting
+  // the 120 fps view of the maximized detector camera (components/hifps-layer.tsx): its state, and the viewer's switch
+  const [hifps, setHifps] = useState<{ path: string; status: HiFpsStatus } | null>(null);
+  const [hifpsOn, setHifpsOn] = useState(true);
+  // the rate the camera really records at (a detector camera sent at 120 fps steps 1/120 s), else its setting;
+  // while the 120 fps view shows, that camera steps one of ITS frames
   const fpsOf = useCallback(
-    (path: string) => info[path]?.fps || cams.find((c) => c.path === path)?.fps || 25,
-    [cams, info],
+    (path: string) =>
+      (hifps?.path === path && hifps.status.mode === "showing" ? hifps.status.fps : 0) ||
+      info[path]?.fps ||
+      cams.find((c) => c.path === path)?.fps ||
+      25,
+    [cams, info, hifps],
   );
   // one picture full screen: the browser's own full screen where it has it (desktops, iPads), else the
   // picture over the whole page (iPhones)
@@ -184,6 +208,8 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   // cameras have some, and the viewer's two switches (off until they turn them on; remembered here)
   const [overlayAvail, setOverlayAvail] = useState<Record<string, OverlayAvailability>>({});
   const [overlays, setOverlays] = useState<{ drawings: boolean; analytics: boolean }>({ drawings: false, analytics: false });
+  /** The court PC's line calls and points, per game (lib/marks.ts), on each mark's camera clock. */
+  const [markGames, setMarkGames] = useState<CourtMarks[]>([]);
   const [scrubVisible, setScrubVisible] = useState(true);
   const [save, setSave] = useState<{ status: "idle" | "saving" | "done" | "error"; msg?: string; clip?: SerializedClip }>({
     status: "idle",
@@ -336,6 +362,28 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   }, [marks, court.slug]);
 
   // ---- the court PC's drawings: which cameras have them, and the viewer's switches ----
+  // ---- the court PC's calls and points (lib/marks.ts): the points strip and the marks on the bar ----
+  useEffect(() => {
+    let live = true;
+    const ask = async () => {
+      if (document.hidden) return;
+      try {
+        const res = await fetch(`/api/overlay/marks?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
+        if (!res.ok) return;
+        const data = (await res.json()) as { games?: CourtMarks[] };
+        if (live) setMarkGames(data.games ?? []);
+      } catch {
+        // offline for a moment: keep what we had
+      }
+    };
+    const first = setTimeout(() => void ask(), 0);
+    const every = setInterval(() => void ask(), OVERLAY_EVERY_MS);
+    return () => {
+      live = false;
+      clearTimeout(first);
+      clearInterval(every);
+    };
+  }, [court.slug]);
   useEffect(() => {
     let live = true;
     const ask = async () => {
@@ -368,6 +416,27 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
     }, 0);
     return () => clearTimeout(t);
   }, []);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        if (localStorage.getItem(HIFPS_PREF_KEY) === "off") setHifpsOn(false);
+      } catch {
+        // blocked storage: on
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const toggleHifps = () => {
+    setHifpsOn((on) => {
+      try {
+        localStorage.setItem(HIFPS_PREF_KEY, on ? "off" : "on");
+      } catch {
+        // not remembered, still switched
+      }
+      if (on) setHifps(null);
+      return !on;
+    });
+  };
   const toggleOverlay = (which: "drawings" | "analytics") => {
     setOverlays((o) => {
       const next = { ...o, [which]: !o[which] };
@@ -774,6 +843,19 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
     setMarks(rest);
     setActiveMark(rest.length ? rest[rest.length - 1] : null);
   };
+  // ---- the court PC's points (components/points-strip.tsx) ----
+  const labelOf = (path: string) => cams.find((c) => c.path === path)?.label ?? path;
+  /** A point from LEAD_MS before its deciding contact, playing at the speed chosen. */
+  const goToPoint = (p: CourtPoint) => {
+    endReview();
+    seekWall(p.start, true);
+    showStinger(`Point ${p.n}`, `${p.team_name} · ${p.score}`);
+  };
+  /** Stop on a call's contact frame; paused there, its verdict shows over the pictures (verdictNow). */
+  const goToContact = (c: CourtCall) => {
+    endReview();
+    seekWall(c.at, false);
+  };
   /** Loop or rock the selected incident (marking the moment on screen if
    *  none is); the same button again stops it. Starts in slow motion. */
   const toggleReview = (mode: Review["mode"]) => {
@@ -924,6 +1006,14 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
         // or the key lands in the label field that just opened
         e.preventDefault();
         openSave();
+      }
+      else if (k === "p" || k === "n") {
+        const q = (k === "p" ? prevPoint : nextPoint)(barPoints, currentWall());
+        if (q) goToPoint(q);
+      } else if (k === "c") {
+        const w = currentWall();
+        const c = contactFor(barCalls, barPoints[pointAt(barPoints, w)] ?? null, w);
+        if (c) goToContact(c);
       }
       else if (k === "[") shiftMark(-1);
       else if (k === "]") shiftMark(1);
@@ -1091,6 +1181,39 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   // incidents that fell out of the four-hour buffer are dropped from view
   const shownMarks = ui.from !== null ? marks.filter((x) => x >= (ui.from as number)) : marks;
   const markIndex = activeMark !== null ? shownMarks.indexOf(activeMark) : -1;
+  // the court PC's calls and points on the court clock (each mark's camera + its Align offset), those inside
+  // the buffer for the bar and the points strip
+  const { barCalls, barPoints, barEvents } = useMemo(() => {
+    const off = (cam: string) => drafts.current[cam] ?? info[cam]?.offsetMs ?? 0;
+    const calls: CourtCall[] = [];
+    const points: CourtPoint[] = [];
+    for (const g of markGames) {
+      const callAt = new Map<string, number>();
+      for (const m of g.marks) {
+        if (m.type !== "call") continue;
+        const at = m.t + off(m.cam);
+        callAt.set(m.key, at);
+        calls.push({ ...m, at, sideName: sideLabel(g.sides, m.side) });
+      }
+      for (const m of g.marks) {
+        if (m.type !== "point") continue;
+        const at = m.t + off(m.cam);
+        const contact = m.key ? (callAt.get(m.key) ?? null) : null;
+        points.push({ ...m, at, contact, start: (contact ?? at - 6000) - LEAD_MS, sideName: sideLabel(g.sides, m.side) });
+      }
+    }
+    const inBuf = (t: number) => ui.from === null || ui.until === null || (t >= ui.from && t <= ui.until);
+    const bc = calls.filter((c) => inBuf(c.at)).sort((a, b) => a.at - b.at);
+    const bp = points.filter((p) => inBuf(p.at)).sort((a, b) => a.at - b.at);
+    const ev: { t: number; kind: "in" | "out" | "point" }[] = [
+      ...bc.map((c) => ({ t: c.at, kind: c.call === "IN" ? ("in" as const) : ("out" as const) })),
+      ...bp.map((p) => ({ t: p.at, kind: "point" as const })),
+    ];
+    return { barCalls: bc, barPoints: bp, barEvents: ev };
+    // drafts is a ref: draftTick is its change signal
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markGames, info, draftTick, ui.from, ui.until]);
+  const verdictNow = verdictAt(barCalls, wall);
   const reviewWindow: [number, number] | null = reviewUi
     ? [reviewUi.mark - REVIEW_BEFORE_MS, reviewUi.mark + REVIEW_AFTER_MS]
     : null;
@@ -1442,6 +1565,19 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             </div>
           </div>
         )}
+        {verdictNow && !ui.playing && (
+          // the in/out system's call of the contact on screen, while paused there (components/points-strip.tsx)
+          <div className="verdict-card" role="status" aria-live="polite">
+            <span className="verdict-label">In/out system</span>
+            <span className="verdict-row">
+              <span className={`verdict-call display ${verdictNow.call === "IN" ? "is-in" : "is-out"}`}>{verdictNow.call}</span>
+              <span className="verdict-text">
+                <b>{verdictText(verdictNow, labelOf).head.slice(verdictNow.call.length + 3)}</b>
+                <span>{verdictText(verdictNow, labelOf).how}</span>
+              </span>
+            </span>
+          </div>
+        )}
         {flashKey > 0 && <div key={flashKey} className="shutter-flash" aria-hidden />}
         {save.status === "done" && save.clip && (
           <div className="toast glass" role="status">
@@ -1492,6 +1628,15 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
                   disableRemotePlayback
                   className="w-full h-full object-contain"
                 />
+                {/* the 120 fps view over a maximized detector camera (the court PC's own recording, every frame) */}
+                {isFull && hifpsOn && cam.group === "detector" && (
+                  <HiFpsLayer
+                    court={court.slug}
+                    camera={cam.path}
+                    getPlayer={getPlayer}
+                    onStatus={(st) => setHifps(st.mode === "idle" ? null : { path: cam.path, status: st })}
+                  />
+                )}
                 {/* Drawings: inside the zoomed element, so they move with the picture */}
                 {ov && overlays.drawings && <OverlayCanvas camera={cam.path} layer="scene" getPlayer={getPlayer} avail={ov} />}
               </ZoomPan>
@@ -1517,6 +1662,9 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
                   <span className="tile-extra">{fpsOf(cam.path) > 30 ? ` · ${fpsOf(cam.path)} fps` : ""}</span>
                   {align.open && align.camera === cam.path ? " · aligning" : ""}
                 </div>
+              )}
+              {isFull && cam.group === "detector" && (
+                <HiFpsPill on={hifpsOn} status={hifps?.path === cam.path ? hifps.status : null} onToggle={toggleHifps} />
               )}
               <button
                 className="tile-full !min-h-9 !min-w-9 !px-2 absolute right-2 bottom-2 z-10 rounded-full glass inline-flex items-center justify-center"
@@ -1568,6 +1716,20 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
           paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))",
         }}
       >
+        {(barPoints.length > 0 || barCalls.length > 0) && (
+          // the points strip: the court PC's points and calls (previous / next point, the verdict, the contact)
+          <PointsStrip
+            points={barPoints}
+            calls={barCalls}
+            wall={wall}
+            ready={ready}
+            labelOf={labelOf}
+            onGo={goToPoint}
+            onContact={goToContact}
+            hideShort={shownMarks.length > 0}
+          />
+        )}
+
         {shownMarks.length > 0 && (
           // the incident strip: step through marked moments and review one
           <div className="controls-row no-scrollbar flex items-center gap-1 text-sm overflow-x-auto">
@@ -1634,6 +1796,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
             buffered={ui.buffered}
             current={wall}
             marks={shownMarks}
+            events={barEvents}
             activeMark={activeMark}
             window={reviewWindow}
             onScrubStart={onScrubStart}
@@ -1768,7 +1931,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
         <p className="text-xs hidden md:desk:block short:!hidden" style={{ color: "var(--muted)" }}>
           Drag the bar to any moment (All / 30m / 5m / 1m zooms it) · Space or K: play or pause · J / L: ten
           seconds · ← →: one frame · Shift + ← →: one second · M: mark an incident · O: loop it · R: rock it back and
-          forth · [ ]: previous / next incident · S: save · F: full screen (, . other cameras) · Ctrl + scroll, pinch
+          forth · [ ]: previous / next incident · P / N: previous / next point · C: the contact · S: save · F: full screen (, . other cameras) · Ctrl + scroll, pinch
           or the + − buttons to zoom · drag to pan · double-click to zoom or reset.
         </p>
       </div>
@@ -1780,6 +1943,46 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
           onCancel={() => setSheet(null)}
           onSave={(label, len) => void saveMoment(label, len)}
         />
+      )}
+    </div>
+  );
+}
+
+/** The maximized detector camera's 120 fps switch, saying what the view is doing (components/hifps-layer.tsx). */
+function HiFpsPill({ on, status, onToggle }: { on: boolean; status: HiFpsStatus | null; onToggle: () => void }) {
+  const showing = on && status?.mode === "showing";
+  const text = !on
+    ? "120 fps off"
+    : status?.mode === "showing"
+      ? `${status.fps} fps`
+      : status?.mode === "waiting"
+        ? "120 fps…"
+        : status?.mode === "unavailable"
+          ? "120 fps unavailable"
+          : "120 fps";
+  const detail = !on
+    ? "Tap for the court computer's full picture, every frame, when paused or slowed down"
+    : status?.mode === "waiting" || status?.mode === "unavailable"
+      ? status.msg
+      : status?.mode === "showing"
+        ? "The court computer's own recording: every frame, full size. Tap to turn it off"
+        : "Pause or slow down: the court computer sends the full picture, every frame";
+  return (
+    <div className="absolute left-2 top-12 z-10 flex flex-col items-start gap-1 max-w-[70%] pointer-events-none">
+      <button
+        className={`pointer-events-auto !min-h-9 !px-3 rounded-full text-xs font-semibold inline-flex items-center gap-1.5 ${showing ? "btn-accent" : "glass"}`}
+        aria-pressed={on}
+        aria-label={on ? "120 fps view on: tap to turn it off" : "120 fps view off: tap to turn it on"}
+        title={detail}
+        onClick={onToggle}
+      >
+        <span className={`dot ${showing ? "live" : ""}`} aria-hidden />
+        {text}
+      </button>
+      {on && (status?.mode === "waiting" || status?.mode === "unavailable") && (
+        <span className="tile-label !text-[11px] leading-tight" role="status">
+          {status.msg}
+        </span>
       )}
     </div>
   );

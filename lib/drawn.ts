@@ -19,12 +19,29 @@ import { clipsDir } from "./clips";
  * Requests live in memory (a restart forgets them; nothing in them needs to
  * outlive a few hours); the pieces are files under CLIPS_DIR/drawn/<id>/,
  * deleted with their request after KEEP_MS.
+ *
+ * THE 120 FPS VIEW (2026-12-07, kind "plain"): a maximized detector camera
+ * asks for the seconds around the moment on screen as the camera really
+ * recorded them -- every frame (120 a second), full size (1280x800), nothing
+ * drawn -- because the live copy the site records is 25-60 fps and 960 px
+ * (components/hifps-layer.tsx plays them over the picture, on the console's
+ * clock). Same agent, its own queue (`next?kind=plain`, a second worker on the
+ * court PC: a two-minute drawing never holds it up). Its times are the
+ * camera's own recording clock (before Align), like the overlays; the court
+ * PC puts its frames on that clock with the offset it measured for the
+ * overlays (court_web/overlay_agent.py). A newer request for the same camera
+ * supersedes an unfinished one (the agent stops on the 410).
  */
 
 export type DrawnChunk = { cam: string; start: number; end: number; file: string; bytes: number };
 export type DrawnState = "waiting" | "drawing" | "done" | "error";
+export type DrawnKind = "drawn" | "plain";
 export type DrawnRequest = {
   id: string;
+  kind: DrawnKind;
+  /** plain: the moment it was asked for (camera clock, ms): the court PC sends that piece first */
+  at?: number;
+  superseded?: boolean;
   court: string;
   from: number;
   to: number;
@@ -41,6 +58,7 @@ const REUSE_MS = 20_000;            // a second viewer within 20 s gets the same
 const AGENT_ONLINE_MS = 15_000;
 const MAX_SPAN_MS = 10 * 60_000;
 const MAX_CHUNK_BYTES = 40 * 1024 * 1024;
+const PLAIN_MAX_SPAN_MS = 20_000;
 
 type Store = { reqs: Map<string, DrawnRequest>; agents: Map<string, number> };
 const g = globalThis as unknown as { __drawn?: Store };
@@ -75,10 +93,12 @@ export async function createRequest(court: string, seconds: number, toMs?: numbe
   const span = Math.min(MAX_SPAN_MS, Math.max(5_000, seconds * 1000));
   const from = to - span;
   for (const r of store().reqs.values()) {
-    if (r.court === court && r.state !== "error" && Date.now() - r.created < REUSE_MS && r.from <= from + 5_000) return r;
+    if (r.kind === "drawn" && r.court === court && r.state !== "error" && Date.now() - r.created < REUSE_MS && r.from <= from + 5_000)
+      return r;
   }
   const r: DrawnRequest = {
     id: randomBytes(9).toString("base64url"),
+    kind: "drawn",
     court,
     from,
     to,
@@ -95,13 +115,44 @@ export function getRequest(id: string) {
   return store().reqs.get(id);
 }
 
+/** The 120 fps view: one detector camera, [from, to] on its own recording clock (ms), the piece holding `at`
+ *  first. An unfinished one of the same camera that does not hold `at` is superseded; one that does (a second
+ *  viewer, the same moment asked again) is returned as it is. */
+export async function createPlainRequest(court: string, camera: string, from: number, to: number, at: number) {
+  await cleanup();
+  for (const r of store().reqs.values()) {
+    if (r.kind !== "plain" || r.court !== court || r.cams?.[0] !== camera || r.state === "error" || r.superseded) continue;
+    if (r.from <= at - 500 && at + 500 <= r.to) return r;
+    if (r.state !== "done") {
+      r.superseded = true;
+      r.state = "error";
+      r.message = "superseded";
+    }
+  }
+  const span = Math.min(PLAIN_MAX_SPAN_MS, Math.max(1_000, to - from));
+  const r: DrawnRequest = {
+    id: randomBytes(9).toString("base64url"),
+    kind: "plain",
+    at,
+    court,
+    from,
+    to: from + span,
+    cams: [camera],
+    created: Date.now(),
+    state: "waiting",
+    chunks: [],
+  };
+  store().reqs.set(r.id, r);
+  return r;
+}
+
 /** The detector PC's next request for a court (and its heartbeat). A request taken but silent for 2 minutes
  *  (the PC restarted mid-way) is offered again. */
-export function nextRequest(court: string): DrawnRequest | undefined {
+export function nextRequest(court: string, kind: DrawnKind = "drawn"): DrawnRequest | undefined {
   store().agents.set(court, Date.now());
   const now = Date.now();
   const open = [...store().reqs.values()]
-    .filter((r) => r.court === court && (r.state === "waiting" || (r.state === "drawing" && now - (r.takenAt ?? 0) > 120_000 && r.chunks.length === 0)))
+    .filter((r) => r.kind === kind && r.court === court && (r.state === "waiting" || (r.state === "drawing" && now - (r.takenAt ?? 0) > 120_000 && r.chunks.length === 0)))
     .sort((a, b) => a.created - b.created);
   const r = open[0];
   if (r) {
@@ -115,7 +166,7 @@ const CAM_RE = /^[a-z0-9][a-z0-9_-]{0,23}-det-[a-z0-9][a-z0-9_-]{0,23}$/;
 
 export async function addChunk(id: string, cam: string, start: number, end: number, data: Buffer) {
   const r = getRequest(id);
-  if (!r) return "gone";
+  if (!r || r.superseded) return "gone";
   if (!CAM_RE.test(cam) || !(end > start) || !Number.isFinite(start) || data.length === 0 || data.length > MAX_CHUNK_BYTES) {
     return "bad";
   }
@@ -133,6 +184,7 @@ export async function addChunk(id: string, cam: string, start: number, end: numb
 export function setState(id: string, state: DrawnState, message?: string) {
   const r = getRequest(id);
   if (!r) return false;
+  if (r.superseded) return true;
   r.state = state;
   r.message = message || undefined;
   r.takenAt = Date.now();
@@ -158,6 +210,8 @@ export function agentAuthorized(req: Request) {
 export function serialize(r: DrawnRequest) {
   return {
     id: r.id,
+    kind: r.kind,
+    at: r.at ?? null,
     court: r.court,
     from: r.from,
     to: r.to,
