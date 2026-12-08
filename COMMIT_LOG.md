@@ -5,6 +5,38 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-08 — The replay opens at a moment: `?at=<epoch ms>`
+
+For the court website's new point page ("VAR replay at this moment ↗", padel_analytics `inout/COURT_WEB.md`
+"A page for each point").
+
+`/courts/<court>?at=<ms>` starts the replay at that moment of the court clock, playing, with the "Replay" banner
+and the time. It is set before the players start (`lastWall`), so they open there.
+
+The moment must be within the last 6 hours (the server keeps 4); anything else is ignored and the page opens as
+before. A development build accepts any moment, for the old test recordings.
+
+**Checked:** typecheck and lint clean. On the dev site over the 3 Sep recordings, a moment 40 % into them opened
+the replay there (the clock 1.5 s past it, playing).
+
+**Not deployed.**
+
+---
+
+## 2026-12-08 — Deployed: the 120 fps view and the calls and points on the replay (public 5061cae = padel-full 854e90e)
+
+The owner: "push and deploy".
+- padel-full main pushed (3248718..854e90e).
+- Exported to the public repo as 5061cae, on top of 35a2f46. There were no Mac commits; only the 19 changed files
+  went in; the secret scan found only the examples' placeholders.
+- On the server: `git fetch` / `reset --hard`, then `up -d --build web` only (no MediaMTX change), 54 s. Build
+  `SCxLjH1_hCeFXOHH8ms8d`, `/api/health` ok.
+- The new routes answer 401 from outside without a login or token, as they should.
+- The court PC's website was restarted at 09:33 (no game running), so its agents now answer the 120 fps requests
+  and send each game's marks.
+
+---
+
 ## 2026-12-08 — The court PC's calls and points on the replay: marks on the bar, a points strip, Contact, the verdict
 
 The owner: "yes start with 1 and 2". This is 2 of the PADLAB list (`padel_analytics/inout/competitors/PADLAB_FEATURES.md`):

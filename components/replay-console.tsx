@@ -285,8 +285,17 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
   }, []);
 
   // opened from the live page's instant replay (?back=10): start that far
-  // back instead of OPEN_LEAD_SEC, with the replay banner
+  // back instead of OPEN_LEAD_SEC, with the replay banner. Opened at a moment
+  // (?at=<epoch ms>, the court website's point page): start there.
   useEffect(() => {
+    const at = Number(new URLSearchParams(window.location.search).get("at"));
+    // within the recordings the server keeps (4 h; a development build: any moment, for old test recordings)
+    const oldest = process.env.NODE_ENV !== "production" ? 1.6e12 : Date.now() - 6 * 3600_000;
+    if (at > oldest && at < Date.now() + 60_000) {
+      lastWall.current = at;
+      const t = setTimeout(() => act.current.showStinger("Replay", fmtClock(at)), 0);
+      return () => clearTimeout(t);
+    }
     const back = Number(new URLSearchParams(window.location.search).get("back"));
     if (!(back >= 2 && back <= 3600)) return;
     openLead.current = back;

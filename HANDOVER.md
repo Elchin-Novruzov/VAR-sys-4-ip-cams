@@ -802,3 +802,4 @@ Open, roughly in order:
 | 2026-12-07 | the 120 fps view: a maximized detector camera, paused or slowed down, shows the court PC's own recording (every frame, 1280×800) on the console's clock; frame steps 1/120 s |
 | 2026-12-07 | tablets as the referees' screen: 44 px controls everywhere, a two-row control deck the same either way up, a bigger clock; `tablet-check.mjs` |
 | 2026-12-08 | the court PC's calls and points on the replay: marks on the bar, a points strip (previous / next point, P / N), Contact (C) stops on the deciding contact with the in/out system's verdict over the pictures |
+| 2026-12-08 | the replay opens at a moment (`?at=<epoch ms>`, within the last 6 h): the court website's point page links there |
