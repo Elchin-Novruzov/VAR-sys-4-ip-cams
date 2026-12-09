@@ -482,6 +482,20 @@ screen.
   prefixes. `DEV_LOGIN_*` (`dev@local` / `dev`) works only in development.
 - **AutoReload** (root layout): reloads a page when `/api/version` reports a
   new build — but never while a video plays (see §10).
+- **The court part, /court (one website, since 2026-12-09):** the court PC's own website (padel_analytics
+  `inout/court_web`, its COURT_WEB.md "Under the main address's /court") is this address's `/court/`.
+  - The host Caddy sends `/court/*` through the court PC's link (snippet `/etc/caddy/padel-court.caddy`,
+    written by the court PC's `python -m court_web.link --site [--gate]`); the Auth.js cookies are taken out
+    first.
+  - With `--gate` it first asks `GET /api/court-gate` (forward_auth; closed to the public by Caddy, left out of
+    `proxy.ts`). `lib/court-assert.ts` signs who is signed in (`X-Padel-Assert`, HMAC with `COURT_ASSERT_SECRET`,
+    two minutes; the user read again from Mongo, cached a minute), and the court PC checks it. So this login is
+    the court part's login.
+  - `/login?callbackUrl=/court/` comes back there (`proxy.ts` `courtReturn`). The court part's "Log out" posts
+    to `/logout` (`app/logout/route.ts`), which ends this login too.
+  - Roles: admin, staff (referees) and player keep their meaning there.
+  - Every page here sends a baseline policy (`next.config.ts` headers: never framed by another site, no
+    plugins, forms to this site).
 
 ## 5. Code map
 
@@ -548,7 +562,9 @@ screen.
 `COURTS_FILE`, `CLIPS_DIR`, **`RECORDINGS_DIR`** (root of MediaMTX's
 `recordPath`; Docker sets `/recordings`). Server-only: `DOMAIN`,
 `PUBLISH_PASS`, optional `DRAWN_AGENT_TOKEN` (the token of the court PC's
-uploads -- drawn replay, overlays; empty = `PUBLISH_PASS`). Invariants: camera paths in `config/courts.json` = `paths:`
+uploads -- drawn replay, overlays; empty = `PUBLISH_PASS`), `COURT_ASSERT_SECRET` (signs who is signed in for
+the court part /court; the same value is on the court PC, set by its `python -m court_web.site_auth --setup`;
+empty = the court part keeps its own login). Invariants: camera paths in `config/courts.json` = `paths:`
 in `infra/mediamtx.yml`; `retentionHours` = `recordDeleteAfter`;
 `recordFormat: fmp4`.
 

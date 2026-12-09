@@ -5,6 +5,52 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-09 — One website with the court PC's pages: the login gate for /court
+
+The owner: "merge the sites, court and the VAR site" → one website: one address, one login, one menu (plan
+steps 1–8, padel_analytics `inout/COMMIT_LOG.md` 2026-12-09). The court PC's site is already live at `/court/`
+on this address (its step 2: the host Caddy, written from the court PC). This is step 3, the VAR side of one
+login.
+
+- `app/api/court-gate/route.ts` + `lib/court-assert.ts`: the host Caddy's question before a /court request.
+  - It always answers 200: with `X-Padel-Assert` (v1.<payload>.<HMAC-SHA256>, two minutes) when someone is
+    signed in, without it when not.
+  - The user is read again from Mongo (cached a minute), so a deleted user or a new role counts within a minute.
+  - No `COURT_ASSERT_SECRET` → no header (the court part keeps its own login).
+- `proxy.ts`:
+  - the gate is left out of the matcher, so a signed-out visitor gets 200, not 401;
+  - a signed-in visitor on `/login?callbackUrl=/court/…` goes straight back there (`courtReturn`: /court paths
+    of this site only);
+  - `/logout` is public.
+- `app/logout/route.ts`: a POST from this site signs out and lands on `/login` (303). The court part's "Log out"
+  uses it, so logging out there ends this login too.
+- `next.config.ts`: every page sends `Content-Security-Policy: frame-ancestors 'self'; base-uri 'self';
+  object-src 'none'; form-action 'self'` and `nosniff`, since the two parts share one origin now. Scripts are not
+  restricted (Next's inline scripts would need nonces).
+- `infra/env.example`, HANDOVER §4 "Other flows" and §7 "Configuration": `COURT_ASSERT_SECRET`.
+
+**Checked:**
+- typecheck and lint clean.
+- The court PC's tests check this file's own `signAssertion` (run by node) against its checker.
+- On this PC, end to end with the dev server: the court test site behind a stand-in for the host Caddy with the
+  gate, the same throwaway secret on both sides.
+  - A court page asked for while signed out → `/login?callbackUrl=/court/` → signed in with the dev login → back
+    on that very court page as "Dev user", admin.
+  - The VAR part with the same login, its new policy header.
+  - "Log out" in the court part → `/login`; both parts signed out after.
+  - No failed request, no script error.
+
+---
+
+## 2026-12-08 — Deployed: the replay opens at a moment (public 4264077 = padel-full d0b254a)
+
+The owner: "push and deploy".
+- Exported on top of 5061cae (no Mac commits); 3 files.
+- On the server: `git fetch` / `reset --hard`, `up -d --build web` only, 68 s. Build `Verhhl96vb_oVKKYVHYHG`,
+  health ok.
+
+---
+
 ## 2026-12-08 — The replay opens at a moment: `?at=<epoch ms>`
 
 For the court website's new point page ("VAR replay at this moment ↗", padel_analytics `inout/COURT_WEB.md`
