@@ -14,7 +14,7 @@ import { Ball } from "./brand";
  *  court PC's part under /court (Courts = START / STOP, Game = the live score and calls, Games = the results,
  *  Admin for admins), in the same order and look as the court pages' own bar (padel_analytics
  *  inout/court_web/static/app.js siteMenu). The court part's items are plain links: whole pages, no Next prefetch
- *  (another server behind the same address). The lime pill slides to the page you open. Below 1100 px the tabs are
+ *  (another server behind the same address). The lime pill slides to the page you open. Below 1180 px the tabs are
  *  icons and only the open one spells its name; the bar scrolls sideways when it does not fit, the open tab in
  *  view. Replay and Cameras go straight to the court when the club has one, else to the court list. */
 export function NavLinks({ replayHref, liveHref, admin }: { replayHref: string; liveHref: string; admin: boolean }) {
@@ -50,7 +50,7 @@ export function NavLinks({ replayHref, liveHref, admin }: { replayHref: string; 
               />
             )}
             <Icon className="relative h-4 w-4 shrink-0" aria-hidden strokeWidth={2.4} />
-            <span className={`relative pt-0.5 whitespace-nowrap ${on ? "" : "hidden min-[1100px]:inline"}`}>{label}</span>
+            <span className={`relative pt-0.5 whitespace-nowrap ${on ? "" : "hidden min-[1180px]:inline"}`}>{label}</span>
           </>
         );
         return court ? (

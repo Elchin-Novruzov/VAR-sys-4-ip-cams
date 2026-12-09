@@ -480,6 +480,16 @@ screen.
 - **Auth**: Auth.js credentials (bcrypt users in Mongo), JWT sessions (8 h,
   30 days with "remember me"); `proxy.ts` guards everything except the public
   prefixes. `DEV_LOGIN_*` (`dev@local` / `dev`) works only in development.
+- **Accounts (since 2026-12-09, one website):** `/accounts` (admins; the header's Accounts button) lists, adds,
+  changes the role of, gives a new password to and removes accounts (`lib/accounts.ts`, `/api/accounts`). Each
+  is the login of both parts, the court part (/court) included.
+  - Sign in with an email **or a name**. A name signs in only when exactly one account has it (two old accounts
+    share one); a new or renamed account may not take a used name, letter case ignored.
+  - Five wrong tries per login (twenty per address) in five minutes → "wait five minutes".
+  - The email is optional for a new account. The unique email index is partial (`email_unique_when_set`) and
+    there is a case-insensitive `name_ci`: `scripts/accounts-indexes.mjs`, run once in the web container. Your
+    own role and account and the last admin stay.
+  - The court PC keeps its own accounts for its club network (its admin's "Local accounts").
 - **AutoReload** (root layout): reloads a page when `/api/version` reports a
   new build — but never while a video plays (see §10).
 - **The court part, /court (one website, since 2026-12-09):** the court PC's own website (padel_analytics

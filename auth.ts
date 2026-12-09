@@ -1,9 +1,9 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import { encode as defaultEncode } from "next-auth/jwt";
+import { CredentialsSignin } from "next-auth";
 import { compare } from "bcryptjs";
-import { getDb } from "@/lib/mongodb";
-import type { UserDoc } from "@/lib/types";
+import { failed, findLogin, succeeded, throttled } from "@/lib/accounts";
 
 // Same session policy as the labeling site: "remember me" controls the JWT's
 // own exp claim; the cookie itself is always set for REMEMBER_MAX_AGE.
@@ -21,6 +21,11 @@ function devLogin(email: string, password: string) {
   return { id: "dev", email: devEmail, name: "Dev user", role: "admin" as const };
 }
 
+/** Too many wrong tries: the login page says to wait. */
+export class Throttled extends CredentialsSignin {
+  code = "throttled";
+}
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt", maxAge: REMEMBER_MAX_AGE },
   pages: { signIn: "/login" },
@@ -35,25 +40,31 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [
     Credentials({
       credentials: {
-        email: { label: "Email", type: "email" },
+        // an email or, since 2026-12-09, a name (lib/accounts.ts findLogin); the field keeps its name
+        email: { label: "Email or name", type: "text" },
         password: { label: "Password", type: "password" },
         remember: { label: "Remember me", type: "text" },
       },
-      authorize: async (credentials) => {
-        const email = credentials?.email;
+      authorize: async (credentials, request) => {
+        const login = credentials?.email;
         const password = credentials?.password;
-        if (typeof email !== "string" || typeof password !== "string") return null;
+        if (typeof login !== "string" || typeof password !== "string") return null;
         const remember = credentials.remember === "true";
 
-        const dev = devLogin(email, password);
+        const dev = devLogin(login, password);
         if (dev) return { ...dev, remember };
 
-        const db = await getDb();
-        const user = await db.collection<UserDoc>("users").findOne({ email: email.toLowerCase() });
-        if (!user) return null;
-        const valid = await compare(password, user.passwordHash);
-        if (!valid) return null;
-        return { id: user._id!.toString(), email: user.email, name: user.name, role: user.role, remember };
+        // five wrong tries per login (twenty per address) in five minutes, then wait (lib/accounts.ts)
+        const address = (request?.headers?.get("x-forwarded-for") ?? "").split(",")[0].trim() || "?";
+        if (throttled(login, address)) throw new Throttled();
+        const user = await findLogin(login);
+        const valid = user ? await compare(password, user.passwordHash) : false;
+        if (!user || !valid) {
+          failed(login, address);
+          return null;
+        }
+        succeeded(login);
+        return { id: user._id!.toString(), email: user.email ?? null, name: user.name, role: user.role, remember };
       },
     }),
   ],

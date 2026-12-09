@@ -32,7 +32,9 @@ export default async function LoginPage({
       });
     } catch (e) {
       if (e instanceof AuthError) {
-        redirect(`/login?error=1&callbackUrl=${encodeURIComponent(target)}`);
+        // too many wrong tries (auth.ts Throttled): say to wait, not "wrong password"
+        const wait = (e as AuthError & { code?: string }).code === "throttled";
+        redirect(`/login?error=${wait ? "wait" : "1"}&callbackUrl=${encodeURIComponent(target)}`);
       }
       throw e;
     }
@@ -91,13 +93,13 @@ export default async function LoginPage({
           </div>
           {error && (
             <p className="alert text-sm rounded-xl px-3 py-2" role="alert">
-              Wrong email or password.
+              {error === "wait" ? "Too many tries: wait five minutes, then try again." : "Wrong email, name or password."}
             </p>
           )}
           <input type="hidden" name="callbackUrl" value={callbackUrl ?? "/courts"} />
           <label className="block text-sm space-y-1.5">
-            <span className="muted">Email</span>
-            <input name="email" type="email" autoComplete="username" inputMode="email" required className="field" />
+            <span className="muted">Email or name</span>
+            <input name="email" type="text" autoComplete="username" autoCapitalize="none" spellCheck={false} required className="field" />
           </label>
           <label className="block text-sm space-y-1.5">
             <span className="muted">Password</span>

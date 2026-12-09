@@ -5,6 +5,61 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-09 — Accounts in one place: the Accounts page, sign-in by email or name, a limit on wrong tries
+
+Step 6 of the one-website plan.
+
+**What the server had:** three admin accounts (the owner's), two of them with the same name. The court PC has
+one account of its own (`elchin`, admin: the owner's too) and its paired devices. So nothing was imported; that
+is the owner's choice, asked in the hand-over. The court PC's own login stays for its club network.
+
+- `lib/accounts.ts`, `/api/accounts` (GET, POST), `/api/accounts/<id>` (PATCH, DELETE), `/accounts` +
+  `components/accounts-admin.tsx`:
+  - admins only, the role read again from the database;
+  - add (a name, an email if they have one, a password of 8+, a role), change a role, give a new password,
+    remove;
+  - never your own role or account, never the last admin;
+  - changes only as JSON from this site.
+- Sign in (`auth.ts`, the login page) with an email or a name.
+  - A name signs in only when exactly one account has it; a used name (letter case ignored) is refused for a
+    new or renamed account.
+  - Five wrong tries per login (twenty per address) in five minutes → the page says to wait (`Throttled`,
+    `?error=wait`).
+- `UserDoc.email` optional; `scripts/accounts-indexes.mjs` (once, in the web container) makes the unique email
+  index partial and adds `name_ci`.
+- The header: an Accounts button for admins. Below 1536 px the email and the buttons' words hide, and the menu
+  names show from 1180 px (they did from 1100, where Admin slid out of view once Accounts was added). The court
+  part's bar changed the same way.
+
+**Checked** (the dev server on a throwaway MongoDB in a scratch folder, never the server's: `.env.local` points at
+the live database):
+- the live shape seeded (an admin, two accounts with one name, the old unique email index); the index script
+  made the new indexes, and a second run changed nothing;
+- 25 checks ALL OK:
+  - add two players without an email; a used name and a used email refused;
+  - a player signs in by name, gets 403 and "only an admin" here;
+  - the shared name does not sign in, its email does;
+  - wait after five wrong tries;
+  - roles, own-role and own-account refusals, a new password, removal, non-JSON refused;
+  - no page errors.
+- Without the index script, the second account without an email fails (seen when the test reseeded the old
+  index): the script must run with the deploy.
+- `responsive-audit.mjs` (login, Control room, Clips, not found): 72 checks, none with problems.
+- `/accounts` on an iPhone 13, an iPad mini both ways and a desk: no sideways scroll, no control under 40 px.
+- The bar at 390 to 1600 px: from 820 px every item in view.
+- typecheck, lint.
+
+---
+
+## 2026-12-09 — Deployed: one menu, /replay and /cameras, the points strip's 3D (public b2e1be7 = padel-full 0a73c6c)
+
+- Exported on top of 8806c25 (no Mac commits); 8 files; secret scan clean.
+- On the server: `up -d --build web` only, 40 s. Build `Lb9G4Lel4_e5Dq5g6Eauz`.
+- Checked: `/api/health`, `/login` 200; `/replay` signed out → `/login`; the court part's secret still the same
+  on both sides.
+
+---
+
 ## 2026-12-09 — The point on screen in 3D (the court part's point page)
 
 Step 7 of the one-website plan.

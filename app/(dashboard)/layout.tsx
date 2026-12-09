@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogOut } from "lucide-react";
+import { LogOut, Users } from "lucide-react";
 import { auth, signOut } from "@/auth";
 import { getCourts } from "@/lib/courts";
 import { Ball, Logo } from "@/components/brand";
@@ -38,11 +38,18 @@ export default async function DashboardLayout({ children }: { children: React.Re
           admin={session?.user?.role === "admin"}
         />
         <div className="ml-auto flex items-center gap-3 text-sm muted">
-          <span className="hidden xl:inline truncate max-w-56">{session?.user?.email}</span>
+          {/* the menu's eight names need the room below 1536 px: the email and these buttons' words only above */}
+          <span className="hidden 2xl:inline truncate max-w-56">{session?.user?.email || session?.user?.name}</span>
+          {session?.user?.role === "admin" && (
+            <Link href="/accounts" className="btn btn-ghost !min-h-10 !px-3 text-sm" aria-label="Accounts" title="Accounts: who can sign in">
+              <Users className="icon" aria-hidden />
+              <span className="hidden 2xl:inline">Accounts</span>
+            </Link>
+          )}
           <form action={logout}>
             <button type="submit" className="btn btn-ghost !min-h-10 !px-3 text-sm" aria-label="Sign out" title="Sign out">
               <LogOut className="icon" aria-hidden />
-              <span className="hidden lg:inline">Sign out</span>
+              <span className="hidden 2xl:inline">Sign out</span>
             </button>
           </form>
         </div>

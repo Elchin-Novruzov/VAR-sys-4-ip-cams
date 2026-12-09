@@ -29,7 +29,7 @@ async function current(id: string): Promise<Who | null> {
       const u = await (await getDb())
         .collection<UserDoc>("users")
         .findOne({ _id: new ObjectId(id) }, { projection: { passwordHash: 0 } });
-      if (u) who = { sub: id, name: u.name, email: u.email, role: u.role };
+      if (u) who = { sub: id, name: u.name, email: u.email ?? "", role: u.role };
     }
   } catch {
     // the database is unreachable: the last answer if there is one, else nobody

@@ -4,7 +4,8 @@ export type UserRole = "admin" | "staff" | "player";
 
 export type UserDoc = {
   _id?: ObjectId;
-  email: string;
+  /** optional since 2026-12-09 (a player's account may have only a name; lib/accounts.ts) */
+  email?: string;
   name: string;
   passwordHash: string;
   role: UserRole;
