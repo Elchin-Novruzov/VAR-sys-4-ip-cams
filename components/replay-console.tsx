@@ -1208,7 +1208,7 @@ export function ReplayConsole({ court }: { court: CourtConfig }) {
         if (m.type !== "point") continue;
         const at = m.t + off(m.cam);
         const contact = m.key ? (callAt.get(m.key) ?? null) : null;
-        points.push({ ...m, at, contact, start: (contact ?? at - 6000) - LEAD_MS, sideName: sideLabel(g.sides, m.side) });
+        points.push({ ...m, at, contact, start: (contact ?? at - 6000) - LEAD_MS, sideName: sideLabel(g.sides, m.side), run: g.run });
       }
     }
     const inBuf = (t: number) => ui.from === null || ui.until === null || (t >= ui.from && t <= ui.until);

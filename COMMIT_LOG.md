@@ -5,6 +5,61 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-09 — The point on screen in 3D (the court part's point page)
+
+Step 7 of the one-website plan.
+- `components/points-strip.tsx`: a **3D** button for the point on screen opens the court part's point page
+  `/court/#/game/<run>/point/<n>` in a new tab, so this replay keeps its place. That page shows the night
+  analysis' 3D, or makes the 3D of the point's call there and then (about 20 s).
+- `components/replay-console.tsx`: each point carries its game (`run`, from the marks).
+- `app/globals.css`: `.console a.btn` joins the tablet rule (44 px); a link styled as a button was 36 px.
+
+**Checked:**
+- typecheck, lint;
+- `points-check.mjs` ALL OK at 1440 × 900, on an iPad mini and at 390 × 844 (the strip now ends "3D Contact");
+- the link is `/court/#/game/check_points/point/1`, it opens a new tab and the replay tab stays;
+- `tablet-check.mjs` ALL OK on 8 tablets (8 FAILED before the CSS line: the new button was 59 × 36).
+
+---
+
+## 2026-12-09 — One menu for the VAR part and the court part (/court)
+
+Step 5 of the one-website plan.
+- `components/motion.tsx` `NavLinks`: Control room (was "Courts": the same `/courts` page, whose title already
+  says Control room) · Courts (START / STOP) · Game · Cameras (was "Live") · Replay · Clips · Games · Admin
+  (admins only, from the layout's session).
+  - Courts, Game, Games and Admin are the court part's (`/court/#/…`): plain `<a>`, whole pages, no Next prefetch.
+  - The same order and icons as the court pages' bar (padel_analytics `court_web/static/app.js` `siteMenu`).
+  - Labels from 1100 px (the open page always); the bar scrolls sideways when it does not fit, and the open tab
+    is scrolled into view.
+- `app/(dashboard)/replay` and `cameras`: `/replay` and `/cameras` redirect to the one court's replay and live
+  page (the list when there are several), for the court pages' menu, which does not know this site's court names.
+
+**Checked:**
+- typecheck, lint;
+- `scripts/checks/responsive-audit.mjs` on Control room, Clips and not found (18 phones and iPads): 54 checks, none
+  with problems (the notes are the menu's own sideways scroll);
+- five sizes with the court part behind a stand-in Caddy: no sideways page scroll, every item lands where it should.
+
+---
+
+## 2026-12-09 — Deployed: the login gate for /court (public 8806c25 = padel-full 19dc323)
+
+The owner: "yes … continue to other steps too".
+- Exported on top of 4264077 (no Mac commits); 8 files; secret scan clean (the example files' `USER:PASS`
+  placeholders and an empty `COURT_ASSERT_SECRET=` only).
+- On the server:
+  - `COURT_ASSERT_SECRET` added to `/root/padel-var/.env` by the court PC's `site_auth --setup` (never printed);
+  - `git fetch` / `reset --hard`, `up -d --build web` only, 63 s. Build `onMiVX3FHjc81gftumWwr`.
+- Checked:
+  - `/api/health` ok, `/login` 200 with the new policy header;
+  - `/api/court-gate` 404 from outside, 200 without an assertion inside for a signed-out caller;
+  - the secret's hash the same on the court PC, in `.env` and in the running container.
+- The host Caddy's /court then switched to the gate (the court PC's `link.py --site --gate`): a signed-out court
+  page lands on `/login?callbackUrl=/court/`.
+
+---
+
 ## 2026-12-09 — One website with the court PC's pages: the login gate for /court
 
 The owner: "merge the sites, court and the VAR site" → one website: one address, one login, one menu (plan

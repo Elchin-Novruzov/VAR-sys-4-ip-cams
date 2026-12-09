@@ -32,7 +32,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </span>
         </Link>
         <span className="hidden sm:block h-6 w-px bg-[var(--line)]" aria-hidden />
-        <NavLinks replayHref={only ? `/courts/${only}` : "/courts"} liveHref={only ? `/courts/${only}/live` : "/courts"} />
+        <NavLinks
+          replayHref={only ? `/courts/${only}` : "/courts"}
+          liveHref={only ? `/courts/${only}/live` : "/courts"}
+          admin={session?.user?.role === "admin"}
+        />
         <div className="ml-auto flex items-center gap-3 text-sm muted">
           <span className="hidden xl:inline truncate max-w-56">{session?.user?.email}</span>
           <form action={logout}>

@@ -2,51 +2,67 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { PointerEvent, ReactNode } from "react";
+import { useEffect, useRef, type PointerEvent, type ReactNode } from "react";
 import { motion, useMotionTemplate, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
-import { Clapperboard, History, LayoutGrid, Radio } from "lucide-react";
+import { Activity, CirclePlay, Clapperboard, History, LayoutGrid, Radio, Settings, Trophy } from "lucide-react";
 import { Ball } from "./brand";
 
 /** The interactive pieces of the brand pages (motion). Kept out of the
  *  replay console on purpose: nothing here runs while someone is scrubbing. */
 
-/** Header navigation: Courts, Replay, Live, Clips. The lime pill slides to
- *  the page you open. On a phone the tabs are icons and only the open one
- *  spells its name; from a tablet up every tab has its name. Replay and Live
- *  go straight to the court when the club has one, else to the court list. */
-export function NavLinks({ replayHref, liveHref }: { replayHref: string; liveHref: string }) {
+/** Header navigation of the one website (2026-12-09): this VAR part (Control room, Cameras, Replay, Clips) and the
+ *  court PC's part under /court (Courts = START / STOP, Game = the live score and calls, Games = the results,
+ *  Admin for admins), in the same order and look as the court pages' own bar (padel_analytics
+ *  inout/court_web/static/app.js siteMenu). The court part's items are plain links: whole pages, no Next prefetch
+ *  (another server behind the same address). The lime pill slides to the page you open. Below 1100 px the tabs are
+ *  icons and only the open one spells its name; the bar scrolls sideways when it does not fit, the open tab in
+ *  view. Replay and Cameras go straight to the court when the club has one, else to the court list. */
+export function NavLinks({ replayHref, liveHref, admin }: { replayHref: string; liveHref: string; admin: boolean }) {
   const path = usePathname();
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [path]);
   const links = [
-    { href: "/courts", label: "Courts", Icon: LayoutGrid, on: path === "/courts" },
+    { href: "/courts", label: "Control room", Icon: LayoutGrid, on: path === "/courts" },
+    { href: "/court/#/", label: "Courts", Icon: CirclePlay, court: true },
+    { href: "/court/#/live", label: "Game", Icon: Activity, court: true },
+    { href: liveHref, label: "Cameras", Icon: Radio, on: /^\/courts\/[^/]+\/live$/.test(path) },
     { href: replayHref, label: "Replay", Icon: History, on: /^\/courts\/[^/]+$/.test(path) },
-    { href: liveHref, label: "Live", Icon: Radio, on: /^\/courts\/[^/]+\/live$/.test(path) },
     { href: "/clips", label: "Clips", Icon: Clapperboard, on: path === "/clips" || path.startsWith("/clips/") },
+    { href: "/court/#/games", label: "Games", Icon: Trophy, court: true },
+    ...(admin ? [{ href: "/court/#/admin", label: "Admin", Icon: Settings, court: true }] : []),
   ];
   return (
-    <nav className="flex items-center gap-0.5 min-w-0">
-      {links.map(({ href, label, Icon, on }) => (
-        <Link
-          key={label}
-          href={href}
-          aria-current={on ? "page" : undefined}
-          aria-label={label}
-          title={label}
-          className={`relative flex items-center gap-1.5 min-h-10 px-2.5 sm:px-3 rounded-full display text-[1.15rem] sm:text-[1.25rem] transition-colors ${
-            on ? "text-[var(--on-accent)]" : "hover:text-[var(--accent)]"
-          }`}
-        >
-          {on && (
-            <motion.span
-              layoutId="nav-active"
-              className="absolute inset-0 rounded-full"
-              style={{ background: "var(--accent)" }}
-              transition={{ type: "spring", stiffness: 520, damping: 40 }}
-            />
-          )}
-          <Icon className="relative h-4 w-4 shrink-0" aria-hidden strokeWidth={2.4} />
-          <span className={`relative pt-0.5 ${on ? "" : "hidden md:inline"}`}>{label}</span>
-        </Link>
-      ))}
+    <nav ref={nav} className="flex items-center gap-0.5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {links.map(({ href, label, Icon, on, court }) => {
+        const cls = `relative flex shrink-0 items-center gap-1.5 min-h-10 px-2.5 sm:px-3 rounded-full display text-[1.15rem] sm:text-[1.25rem] transition-colors ${
+          on ? "text-[var(--on-accent)]" : "hover:text-[var(--accent)]"
+        }`;
+        const inner = (
+          <>
+            {on && (
+              <motion.span
+                layoutId="nav-active"
+                className="absolute inset-0 rounded-full"
+                style={{ background: "var(--accent)" }}
+                transition={{ type: "spring", stiffness: 520, damping: 40 }}
+              />
+            )}
+            <Icon className="relative h-4 w-4 shrink-0" aria-hidden strokeWidth={2.4} />
+            <span className={`relative pt-0.5 whitespace-nowrap ${on ? "" : "hidden min-[1100px]:inline"}`}>{label}</span>
+          </>
+        );
+        return court ? (
+          <a key={label} href={href} aria-label={label} title={label} className={cls}>
+            {inner}
+          </a>
+        ) : (
+          <Link key={label} href={href} aria-current={on ? "page" : undefined} aria-label={label} title={label} className={cls}>
+            {inner}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

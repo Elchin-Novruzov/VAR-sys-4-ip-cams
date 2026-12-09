@@ -1,13 +1,14 @@
 "use client";
 
-import { ChevronsLeft, ChevronsRight, Crosshair, Trophy } from "lucide-react";
+import { Box, ChevronsLeft, ChevronsRight, Crosshair, Trophy } from "lucide-react";
 import type { MarkCall, MarkPoint } from "@/lib/types";
 
 /** A call or a point of the court PC's marks (lib/marks.ts) on the console's court clock: `at` = its time on
  *  its camera's recording clock + that camera's Align offset. A point's `start` is where its replay begins:
  *  LEAD_MS before the call that decided it (a tapped point: before its last call, else 6 s before the tap). */
 export type CourtCall = MarkCall & { at: number; sideName: string };
-export type CourtPoint = MarkPoint & { at: number; start: number; contact: number | null; sideName: string };
+/** `run`: the court PC's game the point belongs to (its point page is /court/#/game/<run>/point/<n>). */
+export type CourtPoint = MarkPoint & { at: number; start: number; contact: number | null; sideName: string; run: string };
 
 export const LEAD_MS = 4000;
 /** "Previous" restarts the point on screen once it is this far in (a media player's previous). */
@@ -176,6 +177,21 @@ export function PointsStrip({
         <ChevronsRight className="icon" aria-hidden />
       </button>
       <span className="flex-1" />
+      {cur && (
+        // the point on screen in 3D, on the court part of the site (one website, 2026-12-09): the night analysis'
+        // 3D, or the 3D of its call made there and then. A new tab, so this replay keeps its place.
+        <a
+          className="btn !min-h-9 !min-w-9 !px-2 inline-flex items-center gap-1"
+          href={`/court/#/game/${encodeURIComponent(cur.run)}/point/${cur.n}`}
+          target="_blank"
+          rel="noopener"
+          aria-label={`point ${cur.n} in 3D`}
+          title={`Point ${cur.n} in 3D (the court system's page, a new tab)`}
+        >
+          <Box className="icon" aria-hidden />
+          <span>3D</span>
+        </a>
+      )}
       <button
         className="!min-h-9 !min-w-9 !px-2 inline-flex items-center gap-1"
         onClick={() => contact && onContact(contact)}

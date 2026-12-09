@@ -146,6 +146,7 @@
   @media (pointer: coarse) and (min-width: 640px) and (min-height: 600px) {
     .console button,
     .console select,
+    .console a.btn,
     .live-page button,
     .live-page select,
     .live-page a.btn,
