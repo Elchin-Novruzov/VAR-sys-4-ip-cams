@@ -1,7 +1,7 @@
 // The users collection's indexes for accounts without an email (2026-12-09, lib/accounts.ts). Once, on the server,
 // in the web container (it has the driver and MONGODB_URI):
 //
-//   docker exec -i infra-web-1 node - < scripts/accounts-indexes.mjs
+//   docker exec -i infra-web-1 node --input-type=module - < scripts/accounts-indexes.mjs
 //
 // The unique email index becomes partial (only documents that have an email), so several name-only accounts can
 // exist; a case-insensitive name index serves the sign-in by name. Run twice, it changes nothing the second time.

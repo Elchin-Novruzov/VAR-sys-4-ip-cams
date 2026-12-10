@@ -5,6 +5,20 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-09 — Deployed: accounts in one place (public 5d3f8c8 = padel-full 7cde7eb)
+
+- Exported on top of b2e1be7 (no Mac commits); 14 files; secret scan clean.
+- On the server:
+  - `up -d --build web` only, 51 s. Build `fjrO_xDW-YCUKTqQecW9O`.
+  - Then `docker exec -i infra-web-1 node --input-type=module - < scripts/accounts-indexes.mjs`: made
+    `email_unique_when_set`, dropped `email_1`, made `name_ci`.
+- Checked:
+  - `/login` says "Email or name";
+  - `/accounts` signed out → `/login`, `/api/accounts` signed out → 401;
+  - the court part's secret still the same on both sides.
+
+---
+
 ## 2026-12-09 — Accounts in one place: the Accounts page, sign-in by email or name, a limit on wrong tries
 
 Step 6 of the one-website plan.
