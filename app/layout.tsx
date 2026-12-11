@@ -6,8 +6,14 @@ import "./globals.css";
 // The club's own faces (padelcenter.az): Bebas Neue for headings, Inter for
 // text. next/font downloads them at build time and serves them from this
 // site, so a courtside tablet never waits on Google.
-const display = Bebas_Neue({ weight: "400", subsets: ["latin", "latin-ext"], variable: "--font-bebas", display: "swap" });
-const sans = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter", display: "swap" });
+// `subsets` only chooses what is PRELOADED (next/font's google loader keeps every
+// subset's @font-face with its unicode-range and self-hosts all the files). So
+// latin-ext (Azerbaijani ə ş ğ İ) still loads, on demand, the moment such a
+// letter is on screen; it just no longer goes out at top priority on every cold
+// open ahead of the scripts and the video: 85 KB of Inter + 6 KB of Bebas Neue
+// (measured 2026-12-10). The plain Latin files stay preloaded.
+const display = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-bebas", display: "swap" });
+const sans = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "VAR Replay · Padel Center Baku", template: "%s · Padel Center Baku VAR" },

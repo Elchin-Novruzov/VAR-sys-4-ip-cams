@@ -17,7 +17,7 @@ try {
   await page.fill('input[name="email"]', "dev@local");
   await page.fill('input[name="password"]', "dev");
   await Promise.all([page.waitForURL(/\/courts/), page.click('button[type="submit"]')]);
-  await page.goto(`${BASE}/courts/court1/live`);
+  await page.goto(`${BASE}/courts/court1/live?debug`); // ?debug: window.__live on a production build too
   await page.waitForFunction(() => [...document.querySelectorAll("video")].filter((v) => !v.paused && v.readyState >= 3).length >= 2, null, { timeout: 40000 });
 
   const read = () =>

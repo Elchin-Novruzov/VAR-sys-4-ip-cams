@@ -51,6 +51,10 @@ next-env.d.ts
 /recordings/
 /clips/
 
+# hls.js's transmuxer worker, copied from node_modules before every build and dev start
+# (scripts/copy-hls-worker.mjs): it must be the installed hls.js's own, so it is never committed
+/public/hls.worker.js
+
 # keep the templates
 !.env.example
 !infra/env.example

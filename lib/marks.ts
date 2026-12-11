@@ -1,5 +1,7 @@
+import { createHash } from "node:crypto";
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { TextBody } from "./http";
 import { OVERLAY_CAM_RE, overlayDir } from "./overlay";
 import type { CourtMarks, Mark, MarkCall, MarkPoint } from "./types";
 
@@ -126,29 +128,56 @@ async function cleanup(court: string) {
 
 const cache = new Map<string, { mtimeMs: number; doc: CourtMarks }>();
 
-/** Every game the court PC sent for this court and still kept, oldest first. */
-export async function readMarks(court: string): Promise<CourtMarks[]> {
-  if (!MARKS_COURT_RE.test(court)) return [];
+/** The kept games, and a signature of the files they came from (name, size, time of each). */
+async function readGames(court: string): Promise<{ games: CourtMarks[]; sig: string }> {
+  if (!MARKS_COURT_RE.test(court)) return { games: [], sig: "" };
   const dir = dirOf(court);
   const names = (await readdir(dir).catch(() => [] as string[])).filter((n) => n.endsWith(".json")).sort();
   const now = Date.now();
-  const out: CourtMarks[] = [];
+  const games: CourtMarks[] = [];
+  const sig: string[] = [];
   for (const n of names) {
     const file = path.join(dir, n);
     const st = await stat(file).catch(() => null);
     if (!st || now - st.mtimeMs > KEEP_MS) continue;
     const hit = cache.get(file);
     if (hit && hit.mtimeMs === st.mtimeMs) {
-      out.push(hit.doc);
+      games.push(hit.doc);
+      sig.push(`${n}:${st.size}:${st.mtimeMs}`);
       continue;
     }
     try {
       const doc = JSON.parse(await readFile(file, "utf8")) as CourtMarks;
       cache.set(file, { mtimeMs: st.mtimeMs, doc });
-      out.push(doc);
+      games.push(doc);
+      sig.push(`${n}:${st.size}:${st.mtimeMs}`);
     } catch {
       // half written by another process: the next read gets it
     }
   }
-  return out;
+  return { games, sig: sig.join("|") };
+}
+
+/** Every game the court PC sent for this court and still kept, oldest first. */
+export async function readMarks(court: string): Promise<CourtMarks[]> {
+  return (await readGames(court)).games;
+}
+
+const replies = new Map<string, { sig: string; body: TextBody; etag: string }>();
+
+/** GET /api/overlay/marks's answer: the JSON text of { games } (its gzip made
+ *  once, lib/http.ts TextBody) and an ETag, a hash of that text. Built again
+ *  only when a game file changed: the replay page asks every 10 s, and the
+ *  whole list (32 KB for the simulation's three games on 10 Dec, an
+ *  estimated 100-300 KB on a busy day) was serialised, sent and parsed by
+ *  the page each time, almost always unchanged. With the ETag the page can
+ *  ask If-None-Match and get a 304 with no body. */
+export async function marksReply(court: string): Promise<{ body: TextBody; etag: string }> {
+  const { games, sig } = await readGames(court);
+  const hit = replies.get(court);
+  if (hit && hit.sig === sig) return hit;
+  const text = JSON.stringify({ games });
+  const reply = { sig, body: new TextBody(text), etag: `W/"${createHash("sha1").update(text).digest("base64url").slice(0, 22)}"` };
+  replies.set(court, reply);
+  return reply;
 }

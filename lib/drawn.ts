@@ -54,7 +54,17 @@ export type DrawnRequest = {
 };
 
 const KEEP_MS = 3 * 3600_000;
-const REUSE_MS = 20_000;            // a second viewer within 20 s gets the same drawing
+/** A drawing of the same court asked this recently is given again when it covers the span asked (below), instead of
+ *  drawing the same minutes twice: x264 on the court PC that records the game (74-76 % busy on 8 Dec) and ~50 MB up
+ *  the club's line (readers 2026-12-10). It was 20 s. */
+const REUSE_MS = 150_000;
+/** Covers = starts at most 5 s after the asked start and ends at most this much before the asked end: the newest
+ *  seconds are what the referee came for. The replay page opening asks for the last minutes up to now (the owner's
+ *  rule: Replay opened = drawn), so its drawing serves a reload or a second viewer within 20 s, as the 20 s rule
+ *  did, and no later opening: any drawing of the last 150 s was given to it (instant replay -> live -> instant
+ *  replay a minute later got the minutes before the new incident; a page opened after "Around the replay's moment"
+ *  got that older moment; review 2026-12-11). */
+const REUSE_END_MS = 20_000;
 const AGENT_ONLINE_MS = 15_000;
 const MAX_SPAN_MS = 10 * 60_000;
 const MAX_CHUNK_BYTES = 40 * 1024 * 1024;
@@ -87,15 +97,23 @@ export function agentOnline(court: string) {
   return at !== undefined && Date.now() - at < AGENT_ONLINE_MS;
 }
 
+/** The `seconds` before `toMs` drawn (the detector PC picks it up); without `toMs` -- the replay page opening --
+ *  the seconds before now. An earlier drawing of the court asked within REUSE_MS is given instead when it covers
+ *  that span: it starts at most 5 s after the asked start and ends at most REUSE_END_MS before the asked end. Of
+ *  several, the one reaching furthest (the newest asked can be a panel button's drawing of an older moment). */
 export async function createRequest(court: string, seconds: number, toMs?: number): Promise<DrawnRequest> {
   await cleanup();
-  const to = toMs ?? Date.now();
+  const now = Date.now();
+  const to = toMs ?? now;
   const span = Math.min(MAX_SPAN_MS, Math.max(5_000, seconds * 1000));
   const from = to - span;
+  let reuse: DrawnRequest | null = null;
   for (const r of store().reqs.values()) {
-    if (r.kind === "drawn" && r.court === court && r.state !== "error" && Date.now() - r.created < REUSE_MS && r.from <= from + 5_000)
-      return r;
+    if (r.kind !== "drawn" || r.court !== court || r.state === "error") continue;
+    if (now - r.created >= REUSE_MS || r.from > from + 5_000 || r.to < to - REUSE_END_MS) continue;
+    if (!reuse || r.to > reuse.to || (r.to === reuse.to && r.created > reuse.created)) reuse = r;
   }
+  if (reuse) return reuse;
   const r: DrawnRequest = {
     id: randomBytes(9).toString("base64url"),
     kind: "drawn",

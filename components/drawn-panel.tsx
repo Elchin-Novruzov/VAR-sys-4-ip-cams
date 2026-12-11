@@ -10,8 +10,11 @@ import { fmtClock } from "@/lib/time";
  * by the detector PC -- the wall, the box, the ball's trail, every IN / OUT
  * with its reason -- as 5-second pieces that arrive one by one. Opening the
  * replay page asks for the last two minutes (nothing is drawn unless someone
- * opens Replay); the pieces play in order as they arrive, the next one as
+ * opens Replay; a drawing asked for in the last 2.5 minutes is reused only
+ * while it still reaches within 20 s of the asked end, see lib/drawn.ts
+ * createRequest); the pieces play in order as they arrive, the next one as
  * soon as it is there. Not live: the drawing needs the camera's recording.
+ * Its progress is followed only while the panel is open.
  */
 
 type Chunk = { cam: string; start: number; end: number; file: string; bytes: number; url: string };
@@ -39,12 +42,15 @@ export function DrawnPanel({
   cams,
   open,
   getWall,
+  getNewest,
   onClose,
 }: {
   court: string;
   cams: CameraConfig[];
   open: boolean;
   getWall: () => number | null;
+  /** The newest recorded moment (court clock, the server's time): "Last 2 min" ends there. */
+  getNewest?: () => number | null;
   onClose: () => void;
 }) {
   const [req, setReq] = useState<Req | null>(null);
@@ -87,24 +93,37 @@ export function DrawnPanel({
     return () => clearTimeout(t);
   }, [ask, cams.length]);
 
-  // follow the drawing until it is done
+  // follow the drawing until it is done, while the panel is open: closed, nobody reads it (it was asked every
+  // 1.5 s for the whole drawing on every replay open, readers 2026-12-10); opening it reads it at once
+  const reqId = req?.id ?? null;
+  const unfinished = !!req && req.state !== "done" && req.state !== "error";
   useEffect(() => {
-    if (!req || req.state === "done" || req.state === "error") return;
-    const id = setInterval(async () => {
+    if (!open || !reqId || !unfinished) return;
+    let last: string | null = null;
+    const poll = async () => {
       try {
-        const r = await fetch(`/api/drawn/${req.id}`, { cache: "no-store" });
+        const r = await fetch(`/api/drawn/${reqId}`, { cache: "no-store" });
         if (r.status === 404) {
           setReq(null);
           return;
         }
-        const d = await r.json();
+        // the same answer again (the court PC still busy) changes nothing
+        const text = await r.text();
+        if (text === last) return;
+        last = text;
+        const d = JSON.parse(text) as { request?: Req };
         if (d.request) setReq(d.request);
       } catch {
         // the next try
       }
-    }, 1500);
-    return () => clearInterval(id);
-  }, [req]);
+    };
+    const first = setTimeout(() => void poll(), 0);
+    const id = setInterval(() => void poll(), 1500);
+    return () => {
+      clearTimeout(first);
+      clearInterval(id);
+    };
+  }, [open, reqId, unfinished]);
 
   const mine = (req?.chunks ?? []).filter((c) => c.cam === cam);
   const camsKey = [...new Set((req?.chunks ?? []).map((c) => c.cam))].join(" ");
@@ -187,7 +206,12 @@ export function DrawnPanel({
               {camLabel(p)}
             </button>
           ))}
-        <button className="!text-xs !min-h-8 px-2 inline-flex items-center gap-1" onClick={() => void ask(DEFAULT_SECONDS)}>
+        {/* with its end (the newest moment recorded): a drawing of the newest seconds; an earlier drawing is
+            reused only when it reaches within 20 s of that end (lib/drawn.ts createRequest) */}
+        <button
+          className="!text-xs !min-h-8 px-2 inline-flex items-center gap-1"
+          onClick={() => void ask(DEFAULT_SECONDS, getNewest?.() ?? undefined)}
+        >
           <RotateCcw className="icon" aria-hidden />
           Last 2 min
         </button>

@@ -534,7 +534,10 @@ input[type="checkbox"] {
   }
 }
 
-/* the camera name over a picture */
+/* the camera name over a picture.
+   No backdrop blur on anything drawn over a playing picture (here, .zoom-btn, `.tiles .glass`; 2026-12-10): a
+   blur there is redone for every new frame, 3-5 per tile, up to ~24 blur passes a frame with six 60 fps tiles on
+   the iPad's GPU. A darker solid background (the header's own) reads as well. */
 .tile-label {
   max-width: calc(100% - 1rem);
   white-space: nowrap;
@@ -547,10 +550,8 @@ input[type="checkbox"] {
   border-radius: 999px;
   font-size: 0.75rem;
   font-weight: 600;
-  background: rgba(8, 9, 8, 0.66);
+  background: rgba(8, 9, 8, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 /* ---------- surfaces ---------- */
@@ -572,6 +573,18 @@ input[type="checkbox"] {
   background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent-2) 70%, transparent);
   opacity: 0.55;
   pointer-events: none;
+}
+/* the open tab's lime pill (components/nav-links.tsx): it pops in where you land, transform and opacity only.
+   CSS since 2026-12-10: the motion library's sliding pill loaded 44 KB with every replay and live open. */
+.nav-pill {
+  background: var(--accent);
+  animation: nav-pill-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+@keyframes nav-pill-in {
+  from {
+    opacity: 0.35;
+    transform: scale(0.88);
+  }
 }
 
 /* Pages around the pictures (login, courts, clips): a green glow from the
@@ -604,6 +617,13 @@ input[type="checkbox"] {
   border: 1px solid rgba(255, 255, 255, 0.08);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
+}
+/* glass over the pictures (each tile's full-screen button, the 120 fps switch, the "Moment saved" toast) is
+   solid, the save sheet's panel colour: no blur over a playing picture (see .tile-label) */
+.tiles .glass {
+  background: rgba(16, 20, 17, 0.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 .field {
@@ -879,11 +899,23 @@ input[type="checkbox"] {
   background: var(--accent);
   color: var(--on-accent);
   border-color: transparent;
+}
+/* the review's pulse: the same lime ring breathing, drawn once on a layer of its own whose opacity is animated
+   (2026-12-10). It animated box-shadow, a repaint of every tile's badge on every frame during a VAR review, the
+   moment the tablet is busiest seeking; the console animates transform and opacity only. */
+.tile-badge.is-review::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 0 4px rgba(206, 255, 101, 0.25);
+  opacity: 0;
+  pointer-events: none;
   animation: badge-pulse 1.4s ease-in-out infinite;
 }
 @keyframes badge-pulse {
   50% {
-    box-shadow: 0 0 0 4px rgba(206, 255, 101, 0.25);
+    opacity: 1;
   }
 }
 
@@ -1230,6 +1262,8 @@ input[type="checkbox"] {
   .toast,
   .toast-check,
   .tile-badge,
+  .tile-badge::after,
+  .nav-pill,
   .sheet,
   .sheet-backdrop,
   .on-air::after,
@@ -1250,18 +1284,16 @@ input[type="checkbox"] {
   }
 }
 
-/* Small zoom buttons overlaid on a picture. */
+/* Small zoom buttons overlaid on a picture (solid: no blur over a playing picture, see .tile-label). */
 .zoom-btn {
   min-height: 32px !important;
   height: 32px;
   padding: 0 0.6rem;
   font-size: 14px !important;
   border-radius: 999px;
-  background: rgba(8, 9, 8, 0.62);
+  background: rgba(8, 9, 8, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: #fff;
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 @media (pointer: coarse) {
   .zoom-btn {

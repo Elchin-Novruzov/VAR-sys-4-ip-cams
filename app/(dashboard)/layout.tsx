@@ -3,7 +3,8 @@ import { LogOut, Users } from "lucide-react";
 import { auth, signOut } from "@/auth";
 import { getCourts } from "@/lib/courts";
 import { Ball, Logo } from "@/components/brand";
-import { NavLinks } from "@/components/motion";
+// CSS only: the motion library stays on the brand pages and never loads with the replay or live page
+import { NavLinks } from "@/components/nav-links";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [session, courts] = await Promise.all([auth(), getCourts()]);
@@ -23,7 +24,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
         className="app-header sticky top-0 z-20 flex items-center gap-2 sm:gap-4 px-3 sm:px-5"
         style={{ height: "var(--chrome-top)", paddingTop: "var(--safe-top)" }}
       >
-        <Link href="/courts" className="flex items-center justify-center gap-2.5 shrink-0 min-h-10 min-w-10" aria-label="Padel Center Baku VAR, courts">
+        {/* no prefetch on the header's links (here, the tabs, Accounts): while the replay and live pages start
+            their players, Next 16 prefetched every page they link to, 10-16 requests (measured 2026-12-10) */}
+        <Link
+          href="/courts"
+          prefetch={false}
+          className="flex items-center justify-center gap-2.5 shrink-0 min-h-10 min-w-10"
+          aria-label="Padel Center Baku VAR, courts"
+        >
           {/* the full logo from a small tablet up, the ball alone on a phone */}
           <Ball size={30} className="sm:hidden" />
           <Logo height={30} className="hidden sm:block" />
@@ -41,7 +49,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
           {/* the menu's eight names need the room below 1536 px: the email and these buttons' words only above */}
           <span className="hidden 2xl:inline truncate max-w-56">{session?.user?.email || session?.user?.name}</span>
           {session?.user?.role === "admin" && (
-            <Link href="/accounts" className="btn btn-ghost !min-h-10 !px-3 text-sm" aria-label="Accounts" title="Accounts: who can sign in">
+            <Link
+              href="/accounts"
+              prefetch={false}
+              className="btn btn-ghost !min-h-10 !px-3 text-sm"
+              aria-label="Accounts"
+              title="Accounts: who can sign in"
+            >
               <Users className="icon" aria-hidden />
               <span className="hidden 2xl:inline">Accounts</span>
             </Link>

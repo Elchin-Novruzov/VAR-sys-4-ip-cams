@@ -15,7 +15,8 @@ headless Chrome. These are the tools behind the 2026-10-21 numbers in
 | `drawings-live-check.mjs` | (2026-12-07) the Drawings / Analytics buttons and the line that says why nothing is drawn (Go to, Show the high-speed cameras), F / next camera / Esc, incidents kept over a reload, the live page's badge, camera choice and full screen. Needs drawings within `OVERLAY_KEEP_HOURS` of now: for older footage start the dev site with e.g. `OVERLAY_KEEP_HOURS=400 RECORDINGS_DIR=… CLIPS_DIR=…` (a copy of the server's `clips/overlay`), and the live part a scratch MediaMTX (below). |
 | `hifps-check.mjs` | (2026-12-07) the 120 fps view: maximize the detector camera, pause → the pill says "120 fps" and a 1280×800 picture shows on the console's moment; 12 frame steps = 100 ms; the pill turns it off and on; 0.25× keeps the sharp picture within a few ms. Needs a detector camera recorded in the last hours and a court PC agent answering (COMMIT_LOG 2026-12-07 has the local recipe). `CAM=`, `BACK=`, `VIEW=` / `DEVICE=`. |
 | `points-check.mjs` | (2026-12-08) the court PC's calls and points: sends a made-up game of 10 points as the PC does (`PUT /api/overlay/agent/marks/…`, a wrong token refused) into the recording's last minutes, then: the points strip and its count, 10 pins and 20 ticks on the bar, next point plays point 1 from 4 s before its contact, Contact stops on the call's frame (paused, the verdict in the strip and on the card), N N P C, a fixed call says so, the card goes when playing, no sideways scroll, no page errors. Needs a dev site over any recording of the court started with `DRAWN_AGENT_TOKEN=marks-test` (`TOKEN=`). `VIEW=` / `DEVICE=`, `COURT=`, `CAM=`. |
-| `live-sync-check.mjs` | (2026-10-28) live sync on the live page: the spread between the tiles at rest, after one tile is knocked 1 s back, and 3.5 s back. Needs a MediaMTX with two cameras publishing — see "Live tests" below. |
+| `live-sync-check.mjs` | (2026-10-28) live sync on the live page: the spread between the tiles at rest, after one tile is knocked 1 s back, and 3.5 s back. Needs a MediaMTX with two cameras publishing — see "Live tests" below. Opens `/courts/court1/live?debug` (`window.__live` on a production build too). Six cameras, whole segments (2026-12-11): 120–320 ms apart at rest, back in line within a few seconds after either knock. |
+| `media-auth-check.mjs` | (2026-12-11) the media routes outside `proxy.ts` (`lib/media-auth.ts`): replay playlist, init and segment, live playlist and init, each without a cookie, with garbage, another secret, an expired or tampered token, the other cookie name's token → 401; signed in (also a cookie in two chunks) → 200 with no Set-Cookie; gzip and `Vary` on playlists, the live init kept an hour, a dead MediaMTX session → 404, an unknown camera → 404; the pages and `/api/replay/state` still behind the proxy (the session rolls there). Needs `AUTH_SECRET` = the secret of the site under test (a local build only: never mint with the real site's) and a camera publishing. `BASE`, `COOKIE`. |
 
 ## Running the audit
 
@@ -60,10 +61,35 @@ PORT=3001 HOSTNAME=127.0.0.1 AUTH_SECRET=<from .env.local> AUTH_URL=http://local
 
 Then `AUTH_SECRET=<same> node scripts/checks/mint-session.mjs > session.txt`
 (run from `var-replay/`, it imports `next-auth`), and the audit with
-`BASE=http://127.0.0.1:3001 SESSION=<contents>`. Startup prints
-`[replay] index ready in … ms` (instrumentation.ts). On this PC (16 threads;
-keep it under 60 % CPU) the build was pinned to 6 cores at low priority:
+`BASE=http://127.0.0.1:3001 SESSION=<contents>`. Or start the build with
+`LOCAL_LOGIN=1 MONGODB_URI= DEV_LOGIN_EMAIL=dev@local DEV_LOGIN_PASSWORD=dev`:
+the checks that sign in with the dev login then work on it too (a test rig
+only; never on the VPS). Startup prints `[replay] index ready in … ms`
+(instrumentation.ts). On this PC (16 threads; keep it under 60 % CPU) the
+build was pinned to 6 cores at low priority:
 `start "" /wait /low /affinity 3F cmd /c pnpm build`.
+
+`pnpm build` first copies hls.js's worker to `public/hls.worker.js`
+(`prebuild`); copy `public` after the build, or the players run without
+their worker. A copy of `.next/standalone` taken elsewhere loses pnpm's
+links (`@swc/helpers`, `bson`): make `node_modules` (and
+`.next/node_modules/mongodb-*`) junctions to `var-replay/node_modules` and
+remove such a copy with `rmdir` on the junctions first, never a recursive
+delete.
+
+**Six cameras, side by side (2026-12-11).** The speed numbers in
+`COMMIT_LOG.md` 2026-12-11 came from two production builds (old on :3001,
+new on :3002) over one scratch MediaMTX fed the club's real footage with
+`ffmpeg -re -f concat … -c copy` (2 club + 4 detector cameras, ~20.5 Mbit/s),
+Chrome throttled to 20 / 10 Mbit/s with 90 ms, or unthrottled (LAN),
+820×1180, two runs each, one run at a time with the processor checked
+first. What to expect on the new build at 20 Mbit/s: replay open with all
+six ≈ 2.3 s / 7.5 MB, −10 and a jump while paused ≈ 1.5 s / 5 MB; live:
+the first picture ≈ 1.5 s, all six ≈ 3.1 s, ~4 s behind live, 0–1 stalled
+camera-seconds a minute. A concat feed stops when its footage ends: keep a
+watchdog that restarts a camera whose path is no longer ready (never a
+second publisher on a path that still publishes: MediaMTX lets it take
+over).
 
 ## Test recordings — do not lose them
 

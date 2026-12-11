@@ -3,8 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-hls-worker.mjs",
     "dev": "next dev",
+    "predev:lan": "node scripts/copy-hls-worker.mjs",
     "dev:lan": "next dev -H 0.0.0.0",
+    "prebuild": "node scripts/copy-hls-worker.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",

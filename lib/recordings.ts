@@ -11,16 +11,20 @@
  *  every file starts on a keyframe; the `mtxi` box in each file's moov holds
  *  the stream id, the stream time and the wall-clock time of its start).
  *  This module indexes those files -- moof boxes only, the video bytes are
- *  never read for indexing -- cuts each file into ~2 s pieces on keyframe
- *  boundaries, and serves per camera:
+ *  never read for indexing -- cuts each file into one piece per GOP (1 s on
+ *  the detector cameras, 2 s on the club's), and serves per camera:
  *    - a live HLS playlist covering everything on disk, with delta updates
- *      (CAN-SKIP-UNTIL), so a reload costs a few lines, not 7 000;
+ *      (CAN-SKIP-UNTIL), so a reload costs a few lines, not 15 000;
  *    - one init section per recording session (ftyp + moov, video track
  *      only, durations zeroed so every file of the session gives the same
  *      bytes);
- *    - media segments remuxed on the fly (one moof+mdat each, ~1 MB per
- *      camera at 4 Mbps), cut from finished parts only, so a URL never
- *      changes its bytes.
+ *    - media segments remuxed on the fly (one moof+mdat each, ~0.5 MB per
+ *      camera: a detector camera's 1 s at 4 Mbit/s, a club camera's 2 s at
+ *      2 Mbit/s), cut from finished parts only, so a URL never changes its
+ *      bytes.
+ *  A background pass keeps every camera's index up to date (keepIndexWarm,
+ *  started by instrumentation.ts), so no request pays for reading the files
+ *  recorded while nobody watched.
  *  Timestamps are the stream's own (mtxi DTS) and wall clock comes from the
  *  mtxi NTP field, so a segment URL always yields the same bytes and nothing
  *  depends on the time zone in the file names. */
@@ -28,14 +32,25 @@
 import { createHash, randomBytes } from "node:crypto";
 import { open, readdir, stat, type FileHandle } from "node:fs/promises";
 import path from "node:path";
+import { TextBody } from "./http";
 
-/** HLS segment length: whole GOPs until at least this many seconds. The
- *  cameras key every second (I-frame interval 25 at 25 fps), so 2 s = two
- *  GOPs: about 1 MB per camera to show any moment of the buffer. */
-export const SEGMENT_TARGET_SEC = 2;
+/** HLS segment length: whole GOPs until at least this many seconds, less half
+ *  a frame. The detector cameras key every second and the club's every 2 s
+ *  (the NVR's H.265 since 2026-12-02), so every segment is ONE GOP: what it
+ *  takes to show any frame, and no more. hls.js shows nothing of a segment
+ *  until all of it has arrived (progressive stays off), and with 2 s a
+ *  detector camera's segment was two GOPs, ~0.95 MB where ~0.47 MB shows the
+ *  frame: six cameras needed ~4.9 MB per jump, now ~2.9 MB (measured on the
+ *  10 Dec recordings). The half frame: the cameras' timestamps jitter, and a
+ *  strict `>=` merged 16 % of the club's 2 s GOPs into 4 s / ~1 MB segments. */
+export const SEGMENT_TARGET_SEC = 1;
 /** Delta playlists leave out everything older than this many seconds from
  *  the live edge. Must be at least six target durations (RFC 8216bis). */
 const CAN_SKIP_UNTIL_SEC = 30;
+/** #EXT-X-TARGETDURATION never below this: hls.js reloads a live playlist
+ *  every target duration away from the live edge, so it keeps the pace it
+ *  had with 2 s segments (near the edge it already followed the newest
+ *  segment's length). */
 const MIN_TARGET_DURATION = 2;
 /** A file nobody has written to for this long is complete even without its
  *  closing duration (MediaMTX stopped, publisher gone for good). */
@@ -483,8 +498,12 @@ export class CameraIndex {
   private nextSn = 0;
   private nextRunSeq = 0;
   private inits = new Map<string, Buffer>();
+  /** When the last refresh finished; 0 = never built, or being rebuilt (reset). */
   private lastRefresh = 0;
   private refreshing: Promise<void> | null = null;
+  private lastErrorLog = 0;
+  /** The last full playlist, while nothing in it changed. */
+  private full: { key: string; text: string; body: TextBody | null } | null = null;
 
   constructor(readonly camera: string) {}
 
@@ -492,16 +511,21 @@ export class CameraIndex {
     return path.join(recordingsDir(), this.camera);
   }
 
-  /** Brings the index up to date unless it was refreshed in the last
-   *  `maxAgeMs`. Concurrent callers share one refresh. */
+  /** Brings the index up to date unless a refresh finished in the last
+   *  `maxAgeMs`. Concurrent callers share one refresh. An index recent
+   *  enough is answered at once, even while a newer refresh runs: a segment
+   *  of a file the index knows must not wait for the directory to be read
+   *  again (Infinity = as it is, once built). Not while it is rebuilt
+   *  (reset): every caller waits for that, as for the first build. */
   async fresh(maxAgeMs = REFRESH_EVERY_MS): Promise<this> {
-    if (this.refreshing) {
-      await this.refreshing;
-      return this;
-    }
-    if (Date.now() - this.lastRefresh < maxAgeMs) return this;
-    this.refreshing = this.refresh()
-      .catch((e) => console.error(`[replay] ${this.camera}: index refresh failed:`, e))
+    if (this.lastRefresh && Date.now() - this.lastRefresh < maxAgeMs) return this;
+    this.refreshing ??= this.refresh()
+      .catch((e) => {
+        // the background pass refreshes every few seconds: say it once a minute, not every time
+        if (Date.now() - this.lastErrorLog < 60_000) return;
+        this.lastErrorLog = Date.now();
+        console.error(`[replay] ${this.camera}: index refresh failed:`, e);
+      })
       .finally(() => {
         this.lastRefresh = Date.now();
         this.refreshing = null;
@@ -527,6 +551,11 @@ export class CameraIndex {
     this.chunks = [];
     this.nextSn = 0;
     this.nextRunSeq = 0;
+    // Every caller waits for the rebuild, as for the first build (fresh). Until the refresh in flight has read the
+    // files again (~1.5 ms a file, eight at a time: up to ~1.5 s for a 4 h buffer of ~960) the new epoch holds
+    // only the oldest ones: a recent index answered at once gave the state "recorded until hours ago, stopped" and
+    // a playlist of those with ENDLIST, and the players started again there, hours back, until a later poll.
+    this.lastRefresh = 0;
   }
 
   private async refresh() {
@@ -659,8 +688,9 @@ export class CameraIndex {
   }
 
   /** Updates the session end and cuts the newly complete samples into
-   *  segments: whole GOPs until SEGMENT_TARGET_SEC. A GOP counts as complete
-   *  once the next keyframe is in the file, or when the file is final. */
+   *  segments: whole GOPs until SEGMENT_TARGET_SEC, less half a frame (one
+   *  GOP on today's cameras). A GOP counts as complete once the next keyframe
+   *  is in the file, or when the file is final. */
   private settle(f: FileEntry) {
     const s = f.s;
     const ts = f.info.timescale;
@@ -679,15 +709,21 @@ export class CameraIndex {
     while (start < s.n) {
       let end = start;
       let dur = 0;
+      let long = false;
       while (end < s.n) {
         let next = end + 1;
         while (next < s.n && !s.sync[next]) next++;
         if (next >= s.n && !f.final) break; // GOP still open
         for (let k = end; k < next; k++) dur += s.dur[k];
         end = next;
-        if (dur >= target) break;
+        // within half a frame (of these frames' mean length) counts: a 60-frame GOP of a 60 fps camera
+        // adds up a few ticks either side of 1 s on its jittery clock, and must not take the next GOP along
+        if (dur >= target - dur / (end - start) / 2) {
+          long = true;
+          break;
+        }
       }
-      const ready = end > start && (dur >= target || (f.final && end === s.n));
+      const ready = end > start && (long || (f.final && end === s.n));
       if (!ready) break;
       this.chunks.push({
         sn: this.nextSn++,
@@ -710,6 +746,31 @@ export class CameraIndex {
    *  the live edge are replaced by EXT-X-SKIP (the player asks for that with
    *  _HLS_skip=YES once it has a full copy). */
   playlist(skip: boolean): string {
+    return skip ? this.build(true) : this.fullPlaylist().text;
+  }
+
+  /** The same as the body of a response (lib/http.ts textResponse). The full
+   *  playlist -- a player's first load: four hours, 0.4-1 MB of text, ~4-7
+   *  ms to build and as much to gzip -- is made once per change and shared
+   *  by every player of this camera that starts meanwhile (every viewer's,
+   *  again after every restart of a player); a delta (~1.5 KB) is built per
+   *  request. */
+  playlistBody(skip: boolean): TextBody {
+    if (skip) return new TextBody(this.build(true));
+    const f = this.fullPlaylist();
+    return (f.body ??= new TextBody(f.text));
+  }
+
+  private fullPlaylist() {
+    // Everything the full text depends on: segments are only ever added at the end (numbered from nextSn)
+    // or dropped from the front, and never change once listed; the epoch changes when the numbering restarts.
+    const ch = this.chunks;
+    const key = `${this.epoch}|${ch.length ? ch[0].sn : "-"}|${this.nextSn}|${this.targetDuration}|${this.ended()}`;
+    if (this.full?.key !== key) this.full = { key, text: this.build(false), body: null };
+    return this.full;
+  }
+
+  private build(skip: boolean): string {
     const ch = this.chunks;
     const L = [
       "#EXTM3U",
@@ -883,15 +944,102 @@ export class CameraIndex {
 type Store = { cams: Map<string, CameraIndex> };
 // On globalThis so every route bundle shares one index per camera (the dev
 // server gives each route its own copy of this module). A hot reload keeps the
-// old instance: restart the dev server after changing this file.
-const G = globalThis as unknown as { __padelReplayIndexV1?: Store };
+// old instance: restart the dev server after changing this file. V2 since the
+// one-GOP segments (2026-12-10): an index cut the old way is never reused.
+const G = globalThis as unknown as { __padelReplayIndexV2?: Store; __padelReplayWarmerV1?: { stop(): void } };
 
+/** One camera's index, refreshed unless a refresh finished in the last
+ *  `maxAgeMs` (0 = read the directory now). A recent enough index is
+ *  answered without waiting for a refresh in flight; `Infinity` = never wait
+ *  once it is built (a segment or init of a file the index already knows). */
 export async function replayIndex(camera: string, maxAgeMs = REFRESH_EVERY_MS): Promise<CameraIndex> {
-  const store = (G.__padelReplayIndexV1 ??= { cams: new Map() });
+  const store = (G.__padelReplayIndexV2 ??= { cams: new Map() });
   let c = store.cams.get(camera);
   if (!c) {
     c = new CameraIndex(camera);
     store.cams.set(camera, c);
   }
   return c.fresh(maxAgeMs);
+}
+
+/** The cameras with an index in this process. */
+export function indexedCameras(): string[] {
+  return [...(G.__padelReplayIndexV2?.cams.keys() ?? [])];
+}
+
+/** How often the background pass brings every index up to date, and how
+ *  often it asks for the camera list again. */
+const WARM_EVERY_MS = 3000;
+const WARM_LIST_EVERY_MS = 60_000;
+
+/** Keeps every camera's index up to date in the background (started by
+ *  instrumentation.ts). Why (2026-12-10): the index only caught up when a
+ *  page asked, so the first replay open after a quiet spell read every file
+ *  written since -- 240 per camera-hour at ~1.5 ms each, one camera after
+ *  another: 0.7-9 s of spinner with six cameras (0.9 s measured for 280
+ *  files) -- and the first build after a deploy held the whole site 5-15 s,
+ *  as register() awaited it.
+ *
+ *  Now the first build runs in the background (a route waits for its own
+ *  camera's, nothing else does) and is logged when ready; then every ~3 s
+ *  one camera after another is brought up to date through replayIndex() --
+ *  the routes' own index, so the same epoch: ~1 ms per camera (a directory
+ *  listing and the newest file's new parts), one at a time so file reads for
+ *  segments are not queued behind it. The camera list comes again every
+ *  minute (a camera that starts publishing is indexed by its first request
+ *  anyway); a camera dropped from it is still refreshed, so its deleted files
+ *  leave memory. A second call (a dev reload re-running register()) stops the
+ *  first loop instead of stacking a second one. */
+export function keepIndexWarm(listCameras: () => Promise<string[]>): void {
+  G.__padelReplayWarmerV1?.stop();
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let cams: string[] = [];
+  let listedAt = 0;
+  let listErrorAt = 0;
+
+  const list = async () => {
+    try {
+      cams = await listCameras();
+      listedAt = Date.now();
+    } catch (e) {
+      // keep the last list and ask again on the next pass; say so once a minute
+      if (Date.now() - listErrorAt >= 60_000) {
+        listErrorAt = Date.now();
+        console.error("[replay] background index: no camera list:", e);
+      }
+    }
+  };
+
+  const pass = async () => {
+    if (Date.now() - listedAt >= WARM_LIST_EVERY_MS) await list();
+    for (const cam of new Set([...cams, ...indexedCameras()])) {
+      if (stopped) return;
+      await replayIndex(cam, 0); // a failed refresh is logged by fresh(), never thrown
+    }
+  };
+
+  const later = () => {
+    if (stopped) return;
+    // the next pass is timed from the end of this one: a slow disk never stacks passes
+    timer = setTimeout(() => void pass().catch(() => {}).finally(later), WARM_EVERY_MS);
+    (timer as { unref?: () => void }).unref?.(); // never what keeps the process alive
+  };
+
+  G.__padelReplayWarmerV1 = {
+    stop() {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    },
+  };
+
+  void (async () => {
+    const t0 = Date.now();
+    await list();
+    // the first build: every camera at once (the replay page needs them all), parsed eight files at a time each
+    const counts = await Promise.all(cams.map(async (p) => (await replayIndex(p, 0)).chunks.length));
+    console.log(`[replay] index ready in ${Date.now() - t0} ms: ${cams.map((p, i) => `${p} ${counts[i]} segments`).join(", ")}`);
+  })()
+    .catch((e) => console.error("[replay] index warm-up failed:", e))
+    .finally(later);
 }

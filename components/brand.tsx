@@ -9,6 +9,9 @@ import Image from "next/image";
 const LOGO_W = 640;
 const LOGO_H = 146;
 
+/** Lazy and low priority since 2026-12-10: React preloads an eager <img>, so the 42 KB PNG (640x146, shown at
+ *  131x30 in the header) went out at top priority on every cold open, ahead of the scripts and the video. Now it
+ *  loads after them, and a phone, where the header hides it, never fetches it. */
 export function Logo({ height = 32, className }: { height?: number; className?: string }) {
   return (
     <Image
@@ -16,7 +19,8 @@ export function Logo({ height = 32, className }: { height?: number; className?: 
       alt="Padel Center Baku"
       width={Math.round((height * LOGO_W) / LOGO_H)}
       height={height}
-      loading="eager"
+      loading="lazy"
+      fetchPriority="low"
       unoptimized
       className={className}
     />

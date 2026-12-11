@@ -10,10 +10,20 @@ import { failed, findLogin, succeeded, throttled } from "@/lib/accounts";
 const DEFAULT_MAX_AGE = 8 * 60 * 60; // 8 hours
 const REMEMBER_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
 
-/** Development-only login that needs no database, so the simulator can be
- *  demoed on a laptop. Ignored in production builds. */
+/** Whether the login that needs no database (DEV_LOGIN_EMAIL / DEV_LOGIN_PASSWORD, `dev@local` / `dev`) is
+ *  honoured: on any development server, and in a production build only with LOCAL_LOGIN=1 AND no database at all.
+ *  Since 2026-12-11 the court PC's simulation runs this site as a production build (padel_analytics
+ *  court_web/rehearse.py --var): its development server took about 3 times as long to show replay's six pictures
+ *  (6.5-7.8 s against 2.0-2.3 s, measured 2026-12-10). The VPS always has MONGODB_URI, so LOCAL_LOGIN cannot switch
+ *  this on there; never set it there anyway. lib/court-assert.ts asks the same question. */
+export function devLoginEnabled(): boolean {
+  if (process.env.NODE_ENV !== "production") return true;
+  return process.env.LOCAL_LOGIN === "1" && !process.env.MONGODB_URI;
+}
+
+/** The login that needs no database, so the simulator can be demoed on a laptop (devLoginEnabled says when). */
 function devLogin(email: string, password: string) {
-  if (process.env.NODE_ENV === "production") return null;
+  if (!devLoginEnabled()) return null;
   const devEmail = process.env.DEV_LOGIN_EMAIL;
   const devPass = process.env.DEV_LOGIN_PASSWORD;
   if (!devEmail || !devPass) return null;

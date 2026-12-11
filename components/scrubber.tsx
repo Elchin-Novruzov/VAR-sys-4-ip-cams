@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type PointerEvent } from "react";
+import { useMemo, useRef, useState, type PointerEvent } from "react";
 import { fmtClock } from "@/lib/time";
 
 type Range = [number, number];
@@ -85,8 +85,11 @@ export function Scrubber({
   const vSpan = Math.max(1, vTo - vFrom);
   const pct = (ms: number) => ((ms - vFrom) / vSpan) * 100;
 
+  /** The bar's box while a finger drags it: read once at the start (the bar does not move under a drag), not on
+   *  every pointer move -- each read after a render forced a layout. */
+  const dragBox = useRef<DOMRect | null>(null);
   const msAt = (clientX: number, a = vFrom, b = vTo) => {
-    const r = track.current!.getBoundingClientRect();
+    const r = dragBox.current ?? track.current!.getBoundingClientRect();
     const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
     return Math.min(to, Math.max(from, a + f * (b - a)));
   };
@@ -94,6 +97,7 @@ export function Scrubber({
   const down = (e: PointerEvent) => {
     if (e.button !== 0 && e.pointerType === "mouse") return;
     track.current?.setPointerCapture(e.pointerId);
+    dragBox.current = track.current?.getBoundingClientRect() ?? null;
     const ms = msAt(e.clientX);
     setDrag({ ms, vFrom, vTo });
     onScrubStart();
@@ -109,8 +113,12 @@ export function Scrubber({
     }
   };
   const end = (e: PointerEvent) => {
-    if (!drag) return;
+    if (!drag) {
+      dragBox.current = null;
+      return;
+    }
     const ms = msAt(e.clientX, drag.vFrom, drag.vTo);
+    dragBox.current = null;
     // keep the view where the finger was, so the bar does not jump under it
     setAnchor(drag.vFrom);
     setDrag(null);
@@ -126,6 +134,17 @@ export function Scrubber({
   const ticks: number[] = [];
   const step = tickStep(vSpan);
   for (let t = Math.ceil(vFrom / step) * step; t < vTo; t += step) ticks.push(t);
+  // the court PC's calls and points on the bar (a game day: hundreds), built again only when they or the view
+  // change, not on every move of the playhead
+  const eventMarks = useMemo(
+    () =>
+      events
+        .filter((ev) => ev.t >= vFrom && ev.t <= vTo)
+        .map((ev, i) => (
+          <div key={`e${i}`} className={`bar-event is-${ev.kind}`} style={{ left: `${((ev.t - vFrom) / vSpan) * 100}%` }} />
+        )),
+    [events, vFrom, vTo, vSpan],
+  );
 
   const shown = drag?.ms ?? hover;
   const head = drag?.ms ?? current;
@@ -223,11 +242,7 @@ export function Scrubber({
           {ticks.map((t) => (
             <div key={t} className="absolute top-0 bottom-0 w-px" style={{ left: `${pct(t)}%`, background: "var(--line)" }} />
           ))}
-          {events
-            .filter((ev) => ev.t >= vFrom && ev.t <= vTo)
-            .map((ev, i) => (
-              <div key={`e${i}`} className={`bar-event is-${ev.kind}`} style={{ left: `${pct(ev.t)}%` }} />
-            ))}
+          {eventMarks}
           {head !== null && head >= vFrom && head <= vTo && (
             <>
               <div className="absolute top-0 bottom-0 w-0.5 -ml-px" style={{ left: `${pct(head)}%`, background: "var(--accent)" }} />

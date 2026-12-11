@@ -121,11 +121,16 @@ ok(/Live · \d\/\d|^Live$/.test(pill.trim()), "live pill counts the cameras stre
 await page.screenshot({ path: `${OUT}/${W}_live.png` });
 await page.getByRole("button", { name: "VAR", exact: true }).click();
 await page.waitForTimeout(3000);
-const liveTiles = () => page.evaluate(() => document.querySelectorAll(".tiles > div").length);
-console.log("live tiles on VAR:", await liveTiles());
+// Every camera keeps its tile (and its player) on the live page since 2026-12-10; the ones not on screen are
+// hidden. Count the ones shown, as `vis` does on the replay page.
+const liveTiles = () => page.evaluate(() => [...document.querySelectorAll(".tiles > div")].filter((d) => d.offsetParent !== null).length);
+const onVar = await liveTiles();
+console.log("live tiles on VAR:", onVar);
 await page.getByRole("button", { name: /^All$|^Both$/ }).first().click();
 await page.waitForTimeout(3000);
 const all = await liveTiles();
+// the VAR button is there only with high-speed cameras too, so it shows fewer
+ok(onVar > 0 && onVar < all, `live VAR: the club cameras only (${onVar} of ${all})`);
 await page.locator('button[aria-label$=" full screen"]').first().click();
 await page.waitForTimeout(3000);
 ok((await liveTiles()) === 1, `live full screen: one camera (of ${all})`);

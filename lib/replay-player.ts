@@ -10,29 +10,46 @@
  *  Browser only: import it from client components. */
 
 import type Hls from "hls.js";
-import type { ErrorData, Fragment, HlsConfig } from "hls.js";
+import type { ErrorData, Fragment, FragLoadedData, HlsConfig } from "hls.js";
+import { hlsWorkerConfig, loadHls } from "./hls-loader";
 
 export type Engine = "hls" | "native";
 export type WallRange = [number, number];
 
-/** Seconds of video kept ahead of the playhead. Small while paused: a VAR
- *  user jumps around, and every jump would otherwise start a 20 s download. */
-const AHEAD_PLAYING = 10;
-const AHEAD_PAUSED = 4;
+/** Seconds of video downloaded ahead of the playhead (hls.js maxBufferLength). The console picks one per camera
+ *  from what it is doing (components/replay-console.tsx, applyBudgets): six full-rate cameras share one line, and
+ *  every byte fetched ahead competes with the picture someone is waiting for (readers 2026-12-10). */
+export const AHEAD = {
+  /** playing: the camera the clock follows, and every camera while one or two are shown */
+  playing: 10,
+  /** playing with more than two cameras shown: the others (six cameras need ~20 Mbit/s at 1x) */
+  follower: 4,
+  /** paused: the next segment only once the playhead is within a second of the end of the one it is in. A VAR
+   *  user jumps around: with 4 s a paused jump moved ~15 MB for six cameras to show 5 MB (readers 2026-12-10) */
+  paused: 1,
+  /** a jump or the opening, until every shown camera shows its picture there: only the segment holding the
+   *  moment, so nobody's lookahead queues ahead of another camera's first picture */
+  first: 0.5,
+} as const;
+
+/** Seconds kept behind the playhead (hls.js backBufferLength): −10 and a replay of the last 30 s stay downloaded
+ *  on the camera the clock follows; the others keep less (six cameras x 60 s was ~180 MB of SourceBuffer on an
+ *  iPad, which may evict it and then download it again). */
+export const BEHIND = { leader: 30, follower: 20 } as const;
 
 export function playlistUrl(camera: string, epoch: string) {
   return `/api/replay/${encodeURIComponent(camera)}/index.m3u8?e=${encodeURIComponent(epoch)}`;
 }
 
-let hlsModule: Promise<typeof import("hls.js")> | null = null;
-function loadHls() {
-  return (hlsModule ??= import("hls.js"));
-}
+// hls.js starts downloading as soon as this module runs in the browser (with the console's own code, during
+// hydration), not when the console's first effect asks for it: that put its 178 KB after hydration, 0.3-0.45 s
+// before the first video request on a cold load (readers 2026-12-10). A failure here is reported where it is used.
+if (typeof window !== "undefined") void loadHls().catch(() => {});
 
 export async function pickEngine(): Promise<Engine | null> {
   const forced = new URLSearchParams(window.location.search).get("engine");
   if (forced === "native" || forced === "hls") return forced;
-  const { default: H } = await loadHls();
+  const H = await loadHls();
   if (H.isSupported()) return "hls";
   if (document.createElement("video").canPlayType("application/vnd.apple.mpegurl")) return "native";
   return null;
@@ -43,6 +60,8 @@ export type PlayerCallbacks = {
   onUpdate: () => void;
   /** Unrecoverable: the console starts a fresh player at the same moment. */
   onFatal: (why: string) => void;
+  /** A segment arrived, [start, end) in video time: the console lets the cameras that wait for this one go. */
+  onFragLoaded?: (start: number, end: number) => void;
 };
 
 /** Index of the last element for which `ok` holds, in an array sorted so
@@ -69,7 +88,20 @@ export class CameraPlayer {
   private disposed = false;
   private pending: number | null = null;
   private inflight: number | null = null;
+  /** What the console wants: downloading or stopped. Kept before hls.js exists too: a camera hidden when its
+   *  player starts never downloads (that wish used to be dropped while hls.js was still loading, and every
+   *  restarted hidden camera fetched its playlist, a segment and its lookahead anyway, readers 2026-12-10). */
   private loading = true;
+  /** The first playlist arrived and the opening position was decided: hls.js may be told to load. (A load asked
+   *  for before that would start at hls.js's own default, the live edge.) */
+  private started = false;
+  /** Where to begin when loading is asked for before the start (video time), e.g. a hidden camera shown again. */
+  private resumeAt: number | null = null;
+  /** hls.js lookahead and back buffer (s), set by the console (AHEAD / BEHIND above). */
+  private ahead: number = AHEAD.paused;
+  private behind: number = BEHIND.leader;
+  /** Seconds this camera's segments took to download lately (smoothed), for a follower's catch-up. */
+  private loadEwma: number | null = null;
   private rangesCache: { key: unknown; off: number; ranges: WallRange[] } | null = null;
   /** This camera's clock correction (ms, lib/offsets.ts): added to every
    *  recorded time, so cameras of different systems show the same moment.
@@ -96,17 +128,17 @@ export class CameraPlayer {
     this.watchFrames();
   }
 
-  /** Starts loading. `startWall` = the moment to open at (ms), or null for
-   *  `fallbackLead` seconds behind the newest recorded moment. */
-  async start(startWall: number | null, fallbackLead: number, playing: boolean) {
+  /** Starts the player. `startWall` = the moment to open at (ms, court clock), or null for `fallbackLead`
+   *  seconds behind the newest recorded moment. Downloading starts there unless setLoading(false) came first. */
+  async start(startWall: number | null, fallbackLead: number) {
     try {
-      await this.startInner(startWall, fallbackLead, playing);
+      await this.startInner(startWall, fallbackLead);
     } catch (e) {
       if (!this.disposed) this.cb.onFatal((e as Error).message);
     }
   }
 
-  private async startInner(startWall: number | null, fallbackLead: number, playing: boolean) {
+  private async startInner(startWall: number | null, fallbackLead: number) {
     const url = playlistUrl(this.camera, this.epoch);
     if (this.engine === "native") {
       this.video.src = url;
@@ -117,6 +149,7 @@ export class CameraPlayer {
           const t = (startWall !== null ? this.timeAt(startWall, true) : null) ?? this.fallbackStart(fallbackLead);
           if (t !== null) this.video.currentTime = t;
           this.positioned = true;
+          this.started = true;
           this.cb.onUpdate();
         },
         { once: true },
@@ -125,7 +158,7 @@ export class CameraPlayer {
       return;
     }
 
-    const { default: H } = await loadHls();
+    const H = await loadHls();
     if (this.disposed) return;
     const config: Partial<HlsConfig> = {
       autoStartLoad: false,
@@ -133,8 +166,8 @@ export class CameraPlayer {
       // into the refreshed live playlist and the timeline drifts (measured)
       progressive: false,
       lowLatencyMode: false,
-      backBufferLength: 60,
-      maxBufferLength: playing ? AHEAD_PLAYING : AHEAD_PAUSED,
+      backBufferLength: this.behind,
+      maxBufferLength: this.ahead,
       maxMaxBufferLength: 40,
       maxBufferSize: 60 * 1000 * 1000,
       // a replay tool never speeds up to catch the live edge (and hls.js's
@@ -144,25 +177,36 @@ export class CameraPlayer {
       startFragPrefetch: false,
       testBandwidth: false,
       capLevelToPlayerSize: false,
-      enableWorker: true,
+      // the transmuxer in a worker where the site ships hls.js's worker file (lib/hls-loader.ts): the ESM build
+      // has none of its own, so `enableWorker: true` alone did nothing and every segment of six cameras was
+      // demuxed on the main thread, next to React and the drawings (readers 2026-12-10)
+      ...hlsWorkerConfig(),
     };
     const hls = new H(config);
     this.hls = hls;
-    let started = false;
     const onDetails = () => {
       if (this.disposed) return;
       this.rangesCache = null;
-      if (!started) {
-        started = true;
+      if (!this.started) {
+        this.started = true;
         const t = (startWall !== null ? this.timeAt(startWall, true) : null) ?? this.fallbackStart(fallbackLead) ?? -1;
-        this.openAt = t >= 0 ? t : null;
-        hls.startLoad(t);
-        this.loading = true;
+        const at = this.resumeAt ?? t;
+        this.resumeAt = null;
+        this.openAt = at >= 0 ? at : null;
+        if (this.loading) hls.startLoad(at);
       }
       this.cb.onUpdate();
     };
     hls.on(H.Events.LEVEL_LOADED, onDetails);
     hls.on(H.Events.LEVEL_UPDATED, onDetails);
+    hls.on(H.Events.FRAG_LOADED, (_e, data: FragLoadedData) => {
+      const f = data.frag;
+      if (this.disposed || data.part || String(f.type) !== "main") return;
+      // how long its segments take to arrive now (the line is shared with the other cameras)
+      const sec = (f.stats.loading.end - f.stats.loading.start) / 1000;
+      if (sec > 0) this.loadEwma = this.loadEwma === null ? sec : this.loadEwma * 0.5 + sec * 0.5;
+      this.cb.onFragLoaded?.(f.start, f.start + f.duration);
+    });
     hls.on(H.Events.ERROR, (_e, data) => this.onError(H, data));
     hls.attachMedia(this.video);
     hls.loadSource(url);
@@ -328,10 +372,28 @@ export class CameraPlayer {
     return this.video.seeking ? (this.pending ?? this.inflight) : null;
   }
 
+  /** Where this player is or is heading (video time), also before it has any picture: the opening position
+   *  until it is there, then the newest seek's target, then the playhead. */
+  target(): number | null {
+    return this.positioned ? (this.pending ?? this.inflight ?? this.video.currentTime) : this.openAt;
+  }
+
+  /** Whether video times `a` and `b` fall in the same segment of the playlist. */
+  sameSegment(a: number, b: number): boolean {
+    const fs = this.fragments();
+    const i = lastWhere(fs, (f) => f.start <= a + 1e-4);
+    return i >= 0 && i === lastWhere(fs, (f) => f.start <= b + 1e-4);
+  }
+
   isBuffered(t: number): boolean {
     const b = this.video.buffered;
     for (let i = 0; i < b.length; i++) if (t >= b.start(i) - 0.02 && t <= b.end(i) + 0.02) return true;
     return false;
+  }
+
+  /** Seconds this camera's segments took to download lately, or null before the first one. */
+  loadSec(): number | null {
+    return this.loadEwma;
   }
 
   // -------------------------------------------------------------- control
@@ -352,7 +414,7 @@ export class CameraPlayer {
     this.positioned = true;
     // (a follower catching up passes abort=false: dropping its own download
     // every time it falls behind would keep it behind for ever)
-    if (abort && this.hls && this.loading && !this.isBuffered(t)) {
+    if (abort && this.hls && this.started && this.loading && !this.isBuffered(t)) {
       this.hls.stopLoad();
       this.hls.startLoad(t);
     }
@@ -368,20 +430,32 @@ export class CameraPlayer {
     }
   };
 
-  /** How far ahead to download: generous while playing, little while paused. */
-  setPlaying(playing: boolean) {
-    if (this.hls) (this.hls.config as HlsConfig).maxBufferLength = playing ? AHEAD_PLAYING : AHEAD_PAUSED;
+  /** How far ahead to download and how much to keep behind (seconds; AHEAD / BEHIND above). hls.js reads both
+   *  on its next look at the buffer, so a raised lookahead starts fetching within ~0.1 s. */
+  setBudget(ahead: number, behind: number) {
+    this.ahead = ahead;
+    this.behind = behind;
+    const c = this.hls?.config as HlsConfig | undefined;
+    if (!c) return;
+    if (c.maxBufferLength !== ahead) c.maxBufferLength = ahead;
+    if (c.backBufferLength !== behind) c.backBufferLength = behind;
   }
 
   /** Stops / resumes downloading (hidden tile, background tab, a follower
-   *  waiting for the leading camera). `at` = where to resume. */
+   *  waiting for the leading camera). `at` = where to resume. Before the
+   *  player has started this only records the wish: the start honours it. */
   setLoading(on: boolean, at?: number) {
-    if (!this.hls || on === this.loading) return;
+    if (on === this.loading) return;
     this.loading = on;
+    if (!this.hls || !this.started) {
+      this.resumeAt = on && at !== undefined ? at : null;
+      return;
+    }
     if (on) this.hls.startLoad(at ?? (this.video.currentTime || -1));
     else this.hls.stopLoad();
   }
 
+  /** Whether the console wants this camera downloading (also before hls.js has started). */
   isLoading(): boolean {
     return this.loading;
   }

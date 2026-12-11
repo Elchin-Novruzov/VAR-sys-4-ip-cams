@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCamera } from "@/lib/courts";
 import { textResponse } from "@/lib/http";
+import { mediaAuthorized, unauthorized } from "@/lib/media-auth";
 import { replayIndex } from "@/lib/recordings";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +10,12 @@ export const dynamic = "force-dynamic";
  *  The whole replay buffer of one camera as a live HLS playlist (see
  *  lib/recordings.ts). `e` is the index epoch the player started with: when
  *  the server restarted its sequence numbers no longer match, and 410 tells
- *  the page to start the player again. */
+ *  the page to start the player again.
+ *
+ *  Outside the Auth.js middleware (proxy.ts): the session check is the first
+ *  thing here (lib/media-auth.ts). */
 export async function GET(req: Request, ctx: { params: Promise<{ camera: string }> }) {
+  if (!(await mediaAuthorized(req))) return unauthorized();
   const { camera } = await ctx.params;
   if (!(await getCamera(camera))) {
     return NextResponse.json({ error: "unknown camera" }, { status: 404 });
@@ -25,5 +30,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ camera: string 
     );
   }
   const skip = sp.get("_HLS_skip") === "YES" || sp.get("_HLS_skip") === "v2";
-  return textResponse(req, idx.playlist(skip), "application/vnd.apple.mpegurl");
+  // a full playlist's text and gzip are made once per change and shared by every player that starts meanwhile
+  // (lib/recordings.ts playlistBody); a delta is a few lines, built per request
+  return textResponse(req, idx.playlistBody(skip), "application/vnd.apple.mpegurl");
 }

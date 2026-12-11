@@ -15,6 +15,9 @@ anything at the club.
 
 ## 1. State on 2026-10-25
 
+(Later changes are in §12 and COMMIT_LOG.md; the newest, 2026-12-11: live
+and replay sped up for six cameras, not deployed yet, §10.)
+
 | | |
 |---|---|
 | site | **https://72-62-236-90.sslip.io** — live since 2026-09-03 |
@@ -140,15 +143,22 @@ checks the session and that the camera is in `config/courts.json`.
    `moof`+`mdat` per second. When a file closes, MediaMTX writes its duration
    into `mvhd` — that is how a finished file is recognised.
 2. **Index** — `lib/recordings.ts`, one `CameraIndex` per camera, kept on
-   `globalThis`. Refreshed at most once a second when asked: `readdir`, drop
-   deleted files, re-read only the file still being written, parse new files
-   (box headers and `moof`s only, never the video bytes). Consecutive files of
-   one stream with the same codec setup and no gap form a **run**; a new run
-   is a discontinuity. Each file is cut into **segments of whole GOPs, at least
-   2 s** (the cameras key every second, so 2 s; a 15 s file gives 7 × 2 s +
-   1 × 1 s). Segments get sequence numbers that only ever grow. The index has
-   an **epoch** (random per process); built at server start by
-   `instrumentation.ts` (~3 s for 2 × 1 000 files).
+   `globalThis`. Refreshed **in the background every ~3 s** (`keepIndexWarm`,
+   started by `instrumentation.ts`; since 2026-12-11) and at most once a
+   second when asked; a request answers at once with an index refreshed in
+   the last few seconds instead of waiting for a `readdir` (`fresh()`). A
+   refresh: `readdir`, drop deleted files, re-read only the file still being
+   written, parse new files (box headers and `moof`s only, never the video
+   bytes). Consecutive files of one stream with the same codec setup and no
+   gap form a **run**; a new run is a discontinuity. Each file is cut into
+   **one GOP per segment** (`SEGMENT_TARGET_SEC = 1`, with half a frame of
+   tolerance for the cameras' timestamp jitter): 1 s on the detector cameras,
+   2 s on the club cameras (their NVR keys every 2 s). Until 2026-12-11 a
+   segment was at least 2 s, two GOPs on a detector camera: every jump
+   fetched ~0.95 MB per camera to show a frame that needed ~0.47 MB.
+   Segments get sequence numbers that only ever grow. The index has an
+   **epoch** (random per process); the server answers before the first build
+   is done (a request waits for it).
 3. **Playlist** — `GET /api/replay/<camera>/index.m3u8?e=<epoch>`: a live HLS
    playlist of the whole buffer (version 9, target duration 2, independent
    segments, `EXT-X-MAP` per run, `EXT-X-PROGRAM-DATE-TIME` at every file start,
@@ -157,27 +167,64 @@ checks the session and that the camera is in `config/courts.json`.
    (~1.4 KB instead of 27 KB gzipped / 550 KB raw for 4 h). A camera whose last
    file is closed and untouched for 10 s gets `#EXT-X-ENDLIST`. Wrong epoch →
    **410** (the server restarted and renumbered; the page starts that player
-   again).
+   again). The target duration stays 2 (`MIN_TARGET_DURATION`) so hls.js
+   reloads at the pace it had with 2 s segments. The playlist text and its
+   gzip are kept per (epoch, first and next segment, ended) and reused until
+   the index changes.
 4. **Segments** — `GET /api/replay/<camera>/seg/<file>/<from>-<to>.m4s`:
    frames `[from, to)` of one recording file, remuxed into one `moof`+`mdat`
    with the stream's own timestamps. The same URL always returns the same
-   bytes (`immutable` caching). ~1 MB per camera per segment at 4 Mbps.
+   bytes (`immutable` caching). ~0.5 MB per segment (1 s at 4 Mbit/s on a
+   detector camera, 2 s at ~2.1 Mbit/s on a club camera).
    `GET …/init/<hash>.mp4`: the init section (video track only).
+   These three media routes are outside `proxy.ts` (they check the session
+   themselves with `lib/media-auth.ts`, see §4 "Other flows", Auth).
 5. **Player** — `lib/replay-player.ts`, one `CameraPlayer` per camera: hls.js
    (MSE, or ManagedMediaSource on iOS 17.1+); the browser's own HLS on an
    iPhone without either. `?engine=native|hls` forces one. Maps video time ↔
    wall clock through the fragments' program-date-time; coalesces seeks; a
    seek into video that is not downloaded drops the running download;
-   `frameTime` = the frame on screen (requestVideoFrameCallback). Buffers
-   10 s ahead while playing, 4 s while paused, keeps 60 s behind.
-6. **Console** — `components/replay-console.tsx`: polls
-   `/api/replay/state` every 5 s (recorded spans, epoch, ended); a 100 ms tick
-   keeps the videos on the user's intent (play/pause) and the **second camera
-   on the first one's clock**: after a jump it waits with downloading stopped
-   until the first camera shows its frame (no bandwidth fight); while playing
-   it is held in step by ±20 % speed nudges, and only seeks (ahead, at most
-   every 1.5 s) when more than 0.5 s off. ● Live plays 6 s behind the newest
-   segment so it never stalls at the edge. `components/scrubber.tsx` is the bar.
+   `frameTime` = the frame on screen (requestVideoFrameCallback). hls.js is
+   its light build with its transmuxer worker (`lib/hls-loader.ts`, CLAUDE.md
+   lessons). **What it fetches ahead depends on what it is doing**
+   (`AHEAD`, `BEHIND`, since 2026-12-11; six full-rate cameras share one line,
+   and every byte fetched ahead competes with the picture someone waits for):
+   - a jump or the opening, until every shown camera shows the target: only
+     the segment holding it (0.5 s);
+   - paused: 1 s (it was 4 s: a paused jump moved ~15 MB on six cameras to
+     show 5 MB);
+   - playing: 10 s for the camera the clock follows (and every camera when
+     one or two are shown), 4 s for the others when more are shown;
+   - kept behind the playhead: 30 s for the camera the clock follows, 20 s
+     for the others (it was 60 s each: ~180 MB of video memory on an iPad
+     with six cameras).
+6. **Console** — `components/replay-console.tsx`: the server page hands it
+   the first state, then it polls `/api/replay/state` every 5 s (recorded
+   spans, epoch, ended); a 100 ms tick keeps the videos on the user's intent
+   (play/pause) and **every other camera on the clock of the one it
+   follows** (the camera in focus, else the first shown camera that recorded
+   the moment):
+   - **Opening:** every camera opens at ONE moment of the court clock: 30 s
+     (or `?back=`) before the newest moment the streaming club cameras all
+     have, else the streaming cameras; `?at=` opens there. Each camera used
+     to open at its own newest moment, and the others chased the first.
+   - **After a jump** every shown camera loads only the target's segment;
+     the followers start once the leader's segment has arrived
+     (`FRAG_LOADED`), not once its picture shows. A jump while playing waits
+     at most 1.5 s for the slowest camera, then plays.
+   - **Steps, ±1 s and drags** with three or more cameras shown move the
+     camera in focus at once and the others when the input settles (250 ms),
+     so a burst of presses is one download per camera, not one per press. A
+     frame step right after ±1 s or a jump starts from the clock's moment,
+     not from a camera still loading (`STEP_GRID_SEC`).
+   - **While playing** a follower is held in step by ±20 % speed nudges, and
+     only seeks (ahead, at most every 1.5 s, by the measured catch-up lead)
+     when more than 0.5 s off.
+   - The page re-renders only when what it shows changes (`publish`), not
+     every tick.
+   ● Live plays 6 s behind the newest segment so it never stalls at the
+   edge. `components/scrubber.tsx` is the bar (its box is read once per
+   drag).
 
 ### Several camera systems on one clock (since 2026-10-26)
 
@@ -233,17 +280,60 @@ camera, every control) and focuses that camera, so the hidden ones stop
 downloading; incidents are kept in the browser per court (a reload keeps
 them).
 
-The live page (`components/live-grid.tsx`) plays MediaMTX's low-latency HLS
-per camera. Each player starts wherever its first playlist put it, so the
-tiles used to drift a second or more apart. MediaMTX cuts every camera's
-live segments as frames arrive, and its playlists carry **no
-PROGRAM-DATE-TIME** (checked 2026-10-28), so the frame on screen is dated
-by its distance behind its own live edge (hls.js `latency`; Safari: the end
-of `seekable`), plus the camera's Align offset. Every 0.5 s the tiles ahead
-of the slowest one play at 0.8–0.98× until they match; one more than 2.5 s
-ahead jumps back. Measured with two streams: 15–20 ms apart at rest; a
-tile knocked 1 s back is caught in ~4 s, 3.5 s back in one jump. The header
-says "In sync" up to 120 ms.
+The live page (`components/live-grid.tsx`) plays MediaMTX's HLS per camera,
+**whole segments** (hls.js `lowLatencyMode: false`, since 2026-12-11).
+
+**Dating a frame.** The frame on screen is dated by its distance behind its
+own live edge (hls.js `latency`: the newest playlist's edge plus the time
+since it came; Safari: the end of `seekable`), plus the camera's Align
+offset. Not by PROGRAM-DATE-TIME: MediaMTX 1.20.1 writes it on its live
+playlists (the 2026-10-28 note "no PROGRAM-DATE-TIME" was an older release),
+but it is not one clock across the cameras: on 2026-12-11 the newest date
+trailed now by 1.2–6.8 s, differently per camera, and lining the tiles up
+by it threw them 3.5–7 s apart.
+
+**One delay for every tile (since 2026-12-11).** Every tile keeps the same
+moment of the court clock a fixed delay behind live: 2.5 s, or one segment
+plus 1 s to fetch the next where that is more (the club cameras' 2 s
+segments: ~3 s), more for a camera whose picture arrives late (`livePlan`).
+Every 0.5 s (`steer`):
+- a tile behind its target plays at up to 1.1×, only with a second of video
+  downloaded ahead (speeding up on an empty buffer is the next stall);
+- a tile ahead plays at down to 0.9×;
+- a tile 0.75 s or more off whose target is already downloaded jumps there;
+- a tile more than 5 s behind jumps forward even if that needs a download;
+- it never jumps back into video that is not downloaded, and a stalled tile
+  is left out until it plays again.
+
+Why: until 2026-12-11 the delay was three low-latency segments (3 s on a
+detector camera, 6 s on a club camera), the sync could only slow tiles down
+(0.8–0.98× toward the slowest one), and it threw the detector tiles 3 s back
+into video they had never downloaded. On a 20 Mbit/s line every stall pushed
+the whole grid further back: 10–13 s behind live and drifting, 26–27 of 120
+camera-seconds stalled in 20 s of watching; the low-latency parts also meant
+5–6 requests a second per camera.
+
+**Other behaviour:**
+- The club tiles start first; the detector tiles once every club tile on
+  screen plays, or after 1 s (the four detector streams are ~80 % of the
+  bytes).
+- A hidden tile (camera choice, full screen) stays mounted but stops
+  downloading; shown again it jumps to its target as soon as its next
+  playlist lists it (`resume`, at most 3 s wait).
+- A page hidden for 30 s (another app, the screen off) stops every player
+  and starts afresh when it is back.
+- A dropped player starts again after 0.5, 1, 2, then every 4 s (it was a
+  flat 5 s after hls.js's own retries); a 404 from MediaMTX (its session
+  gone) restarts it at once. A detector camera that leaves the publishing
+  list keeps its tile 15 s, reconnecting.
+- Offsets come with the page and with `/api/live/cameras` every 6 s.
+
+Measured on six cameras (production build, 20 Mbit/s, 90 ms, two runs of
+60 s, 2026-12-11): the first picture after 1.5 s, all six after 3.1 s, 0–1
+stalled camera-seconds out of 360, every tile 3.9–4.3 s behind live;
+`live-sync-check.mjs`: 120–320 ms apart at rest, a tile knocked 1 s or 3.5 s
+back in line within a few seconds. The header says "In sync" up to 120 ms
+(so with whole segments it often reads "Syncing 0.2 s").
 
 Both players use **hls.js first** (the replay always did). Chrome now
 answers "maybe" to `canPlayType("application/vnd.apple.mpegurl")`; the live
@@ -289,7 +379,15 @@ estimates its stream delay    ──GET stream?path──► MediaMTX readyTime 
   → `wallAt`, court clock), subtracts the camera's `offsetMs` and looks the
   shapes up at that moment. The PC can line its times up with the recording
   clock through `GET /api/overlay/agent/stream?path=` (`serverNow`, and
-  `readyTime` = when MediaMTX saw its stream become ready).
+  `readyTime` = when MediaMTX saw its stream become ready). Since 2026-12-10
+  the PC uses `serverNow` only (its clock skew, asked a few times on one
+  kept-open connection) + the network's one way + 12 ms: MediaMTX starts
+  each 15 s recording file at the arrival of its first frame, except a
+  stream's FIRST file, which it pins to `readyTime` -- ~1.6-2 s after the
+  first frame. Timed by `readyTime`, every drawing sat ~2 s late (8 Dec:
+  1.9-2.4 s). Consequence on this site: a detector stream's first 15 s are
+  placed ~2 s late on the replay (the next file then starts ~2 s "early",
+  outside JOIN_TOLERANCE_SEC: a new run in `lib/recordings.ts`).
 - **Coordinates** are pixels of the camera's native picture (`size` [w, h]:
   club CCTV 2560×1440, detector cameras 1280×800), scaled to the picture's
   rectangle inside the tile (object-fit: contain; nothing is drawn over the
@@ -471,15 +569,28 @@ screen.
 
 ### Other flows
 
-- **Live**: `components/live-grid.tsx` plays MediaMTX's own low-latency HLS
-  through `/api/video/hls/<camera>/…` (hls.js, or native on Safari).
+- **Live**: `components/live-grid.tsx` plays MediaMTX's own HLS (whole
+  segments) through `/api/video/hls/<camera>/…` (hls.js, or native on
+  Safari). The route checks the session itself, asks MediaMTX while it looks
+  the camera up, gzips playlists and lets the browser keep the init section
+  an hour.
 - **Save / share**: `POST /api/clips` → `lib/clips.ts` asks MediaMTX `/get`
   (`format=mp4`) for each camera, writes `clips/<id>/<camera>.mp4`, stores a
   Mongo doc with a random share token. `/share/<token>` and
   `/api/clips/shared/<token>/file` are public; files are served with Range.
 - **Auth**: Auth.js credentials (bcrypt users in Mongo), JWT sessions (8 h,
   30 days with "remember me"); `proxy.ts` guards everything except the public
-  prefixes. `DEV_LOGIN_*` (`dev@local` / `dev`) works only in development.
+  prefixes **and the media GETs** (`/api/video/hls/**`, the replay playlist,
+  init and segment routes), which check the session themselves with
+  `mediaAuthorized` (`lib/media-auth.ts`, since 2026-12-11): the proxy
+  re-signed and re-sent the session cookie on each of ~30 media requests a
+  second. It verifies the cookie (both names, chunked cookies too), keeps the
+  verdict at most 60 s and never past the session's end, sets no cookie; the
+  session still rolls through the pages and `/api/replay/state`.
+  `DEV_LOGIN_*` (`dev@local` / `dev`) works only in development, or in a
+  production build started with `LOCAL_LOGIN=1` and no `MONGODB_URI` (test
+  rigs, the court PC's simulation; never the VPS, which always has a
+  database).
 - **Accounts (since 2026-12-09, one website):** `/accounts` (admins; the header's Accounts button) lists, adds,
   changes the role of, gives a new password to and removes accounts (`lib/accounts.ts`, `/api/accounts`). Each
   is the login of both parts, the court part (/court) included.
@@ -511,14 +622,17 @@ screen.
 
 | path | what |
 |---|---|
-| `lib/recordings.ts` | recording-file index, run/segment cutting, playlist, init sections, segment remux |
-| `lib/replay-player.ts` | `CameraPlayer`: hls.js/native player, time ↔ wall clock, seeks, loading control |
+| `lib/recordings.ts` | recording-file index (kept warm in the background), run/segment cutting, playlist, init sections, segment remux |
+| `lib/replay-player.ts` | `CameraPlayer`: hls.js/native player, time ↔ wall clock, seeks, loading control, what it fetches ahead (`AHEAD`, `BEHIND`) |
+| `lib/hls-loader.ts`, `scripts/copy-hls-worker.mjs` | hls.js's light build, loaded once per page as early as possible, and its transmuxer worker (`public/hls.worker.js`, generated before every build and dev start, git-ignored) |
+| `lib/media-auth.ts` | `mediaAuthorized`: the session check of the media routes outside `proxy.ts` |
+| `lib/replay-state.ts` | the body of `/api/replay/state`, also rendered with the replay page so its players start at once |
 | `components/replay-console.tsx` | replay page: players, two-camera sync, transport, focus, save, keyboard |
 | `components/scrubber.tsx` | the timeline bar with zoom chips |
 | `components/zoom-pan.tsx` | pinch / wheel zoom and pan on a picture |
 | `components/live-grid.tsx`, `clip-players.tsx`, `auto-reload.tsx` | live page, clip and share players, reload on a new build |
 | `app/globals.css` | the brand tokens (`:root`), touch sizing, and the shared classes: `.display`, `.btn` / `.btn-accent` / `.btn-brand`, `.seg`, `.pill`, `.dot`, `.card`, `.stage`, CSS animations |
-| `components/brand.tsx`, `components/motion.tsx`, `public/brand/` | the club's logo and ball, the court drawing, ticker and loader (server components); the nav pill, card tilt and draggable ball (motion, client) |
+| `components/brand.tsx`, `components/motion.tsx`, `components/nav-links.tsx`, `public/brand/` | the club's logo and ball, the court drawing, ticker and loader (server components); the header's links with a CSS pill (no motion library in the header since 2026-12-11); card tilt and draggable ball (motion, client, brand pages only) |
 | `app/api/replay/…` | playlist, init, segment, state routes (§6) |
 | `app/api/video/hls/…` | live HLS proxy |
 | `app/api/clips/…` | save, list, serve clips; public shared-clip files |
@@ -531,7 +645,7 @@ screen.
 | `lib/drawn.ts`, `app/api/drawn/…`, `components/drawn-panel.tsx` | the drawn replay (the detector PC's drawn MP4 pieces); `agentAuthorized` is also the overlay routes' token check |
 | `app/api/hifps`, `components/hifps-layer.tsx` | the 120 fps view of a maximized detector camera (kind "plain" requests of `lib/drawn.ts`, played on the console's clock) |
 | `lib/marks.ts`, `app/api/overlay/marks`, `app/api/overlay/agent/marks/…`, `components/points-strip.tsx` | the court PC's line calls and points: storage per game, the bar's marks, the points strip, Contact, the verdict card (§4 "The court PC's calls and points") |
-| `instrumentation.ts` | builds the replay index at server start |
+| `instrumentation.ts` | starts the replay index and keeps it warm (every ~3 s), without holding the server's start |
 | `proxy.ts`, `auth.ts` | auth middleware, Auth.js |
 | `config/courts.json` | courts and camera paths, `retentionHours` |
 | `infra/mediamtx.yml` | media server config (paths, recording, auth) |
@@ -548,11 +662,11 @@ screen.
 | `/courts`, `/courts/<slug>`, `/courts/<slug>/live`, `/clips`, `/clips/<id>` | session | pages |
 | `/api/replay/state?court=<slug>` | session | per camera: epoch, recorded spans, newest moment, ended, `offsetMs` (spans include it) |
 | `PUT /api/replay/offset` `{court, camera, offsetMs}` | staff / admin | save one camera's clock offset (±30 s) |
-| `/api/replay/<camera>/index.m3u8?e=<epoch>` | session | replay playlist (`_HLS_skip=YES` → delta) |
-| `/api/replay/<camera>/init/<hash>.mp4` | session | init section |
-| `/api/replay/<camera>/seg/<file>/<from>-<to>.m4s` | session | media segment |
-| `/api/video/hls/<camera>/<file>` | session | live HLS from MediaMTX |
-| `/api/live/cameras?court=<slug>` | session | the cameras the live page shows now (the club's + the publishing detector cameras); the page polls it every 6 s |
+| `/api/replay/<camera>/index.m3u8?e=<epoch>` | session (checked in the route, `mediaAuthorized`) | replay playlist (`_HLS_skip=YES` → delta) |
+| `/api/replay/<camera>/init/<hash>.mp4` | session (in the route) | init section |
+| `/api/replay/<camera>/seg/<file>/<from>-<to>.m4s` | session (in the route) | media segment |
+| `/api/video/hls/<camera>/<file>` | session (in the route) | live HLS from MediaMTX: playlists gzipped, the init section kept by the browser an hour; MediaMTX's session gone → 404 (the page restarts that player at once), MediaMTX unreachable → 502 |
+| `/api/live/cameras?court=<slug>` | session | `{cameras, offsets?}`: the cameras the live page shows now (the club's + the publishing detector cameras) and the court's Align offsets (left out until the server has read them once); the page polls it every 6 s |
 | `/api/clips` (GET, POST), `/api/clips/<id>/file?camera=` | session | clips |
 | `PUT /api/overlay/agent/<camera>/static` | agent token (public in `proxy.ts`) | the court PC's fixed drawing of a camera (lines, wall, box), replaced |
 | `PUT /api/overlay/agent/<camera>/chunk/<minuteStartMs>` | agent token | one minute of moving drawings (people, ball, events, analytics panel), replaced as it grows |
@@ -567,7 +681,9 @@ screen.
 ## 7. Operating it
 
 **Configuration.** Env vars (`.env.example` documents each): `MONGODB_URI`,
-`AUTH_SECRET`, `AUTH_URL`, `DEV_LOGIN_*` (dev only), `MEDIAMTX_PLAYBACK_URL`,
+`AUTH_SECRET`, `AUTH_URL`, `DEV_LOGIN_*` (dev only), `LOCAL_LOGIN` (test rigs
+only: `1` with no `MONGODB_URI` lets `DEV_LOGIN_*` sign in to a production
+build; **never set on the VPS**), `MEDIAMTX_PLAYBACK_URL`,
 `MEDIAMTX_HLS_URL`, `MEDIAMTX_API_URL`, optional `MEDIAMTX_READ_USER/PASS`,
 `COURTS_FILE`, `CLIPS_DIR`, **`RECORDINGS_DIR`** (root of MediaMTX's
 `recordPath`; Docker sets `/recordings`). Server-only: `DOMAIN`,
@@ -677,6 +793,36 @@ Baseline, phone on 10 Mbps / 60 ms, 4.4 h test footage (2026-10-21):
 Re-measured after the rebrand (2026-10-28, same setup): open 2.3 s, far tap
 1.0 s, drag 2.4 s, −10 ≈ 1.0 s, frame steps 85–163 ms, all checks passed.
 
+**Six cameras, 2026-12-11** (the owner: live and replay "load very slow …
+unusable"; full quality kept). Production builds side by side on the dev PC,
+the same MediaMTX fed the club's real footage (2 club cameras H.265
+2560×1440 25 fps ~2.1 Mbit/s, 4 detector cameras H.264 1280×800 60 fps
+~4 Mbit/s: ~20.5 Mbit/s together), Chrome throttled, 90 ms round trip,
+820×1180, two runs each (COMMIT_LOG 2026-12-11 has every number):
+
+| | before | after |
+|---|---|---|
+| live, 20 Mbit/s: first picture / all six | 2.1–2.7 s / 2.7–3.8 s | 1.4–1.6 s / 3.1–3.5 s |
+| live, 20 Mbit/s: stalled camera-seconds while watching | 26–27 of 120 (20 s) | 1 of 120; final build 0–1 of 360 (60 s) |
+| live, 20 Mbit/s: behind live | 10–13 s, drifting | ~4 s, steady |
+| live, 10 Mbit/s: first picture | 3.5–3.7 s | 2.1–2.2 s |
+| replay, 20 Mbit/s: open, all six | 3.9–18.2 s, 12–56 MB | 2.3–2.4 s, 7.2–7.5 MB |
+| replay, 20 Mbit/s: −10 s / jump, paused | 2.9 s / 2.2–3.2 s | 1.5 s / 1.5–1.6 s |
+| replay, 20 Mbit/s: stalled camera-seconds in 15 s of play | 13–35 of 90 | 7 of 90 |
+| replay, 10 Mbit/s: open, all six | never (2 of 6 after 43 MB) | 4.1 s, 6.6–6.9 MB in 3 of 4 runs (see below) |
+| replay, 10 Mbit/s: −10 s / jump, paused | 4.1 s / 5.7 s | 3.0–3.3 s / 2.8–2.9 s |
+| replay, LAN: open / −10 s / jump | 1.15 s, 33 MB / 0.48 s / 0.39 s, 16 MB | 0.90 s, 9.7 MB / 0.25 s / 0.24 s, 6.2 MB |
+| `/api/replay/state` | ~120 ms | ~20 ms |
+
+Six cameras at full quality need ~21–25 Mbit/s while playing: below that
+they stall whatever the page does (live on 10 Mbit/s: 61–71 of 120
+camera-seconds stalled before, 61 after). On 10 Mbit/s a replay opened
+playing shows all six within ~4 s in 3 of 4 runs; in the 4th the page had
+started playing and one camera kept trailing the others by 1–5 s (each
+0.5 MB segment takes ~2.4 s when six share the line: a follower cannot keep
+up at 1×). Paused, every camera shows the moment. §10 lists what would
+lower the bytes.
+
 ### Look and brand (since 2026-10-28)
 
 The site wears **Padel Center Baku**'s brand, taken from padelcenter.az:
@@ -765,6 +911,14 @@ Not tested (no device or footage here): **Safari / iPhone / iPad**, and the
 new player on the **real 2560×1440 cameras** (the simulator is 1280×800 at
 the same 4 Mbps and the same 1 s keyframes).
 
+**Not deployed yet: the speed work of 2026-12-11** (COMMIT_LOG). It is a
+`web` change only (§7: export, then `up -d --build web`; no MediaMTX
+change). After it: `/hls.worker.js` must answer 200 (the Docker build makes
+it in `prebuild`; without it the players still work, transmuxing on the main
+thread), the live and replay pages on a tablet, and `media-auth-check.mjs`
+against the site needs its secret, so check by hand instead: a media URL
+without the cookie → 401.
+
 Open, roughly in order:
 
 1. **Confirm replay on the real cameras** — `/api/health` lists both camera
@@ -775,10 +929,28 @@ Open, roughly in order:
    deploy until someone pauses it. Fix idea: when a new build is known and the
    page is idle (no touch for N minutes), reload and reopen at the same moment
    (e.g. a `?t=` parameter).
-3. **Bandwidth of the "Both" view** on weak phone lines (two 4 Mbps streams).
-   Options: lower the cameras' bitrate on the NVR, or relay the NVR's sub
-   streams as extra paths for the side-by-side view and switch to the main
-   stream when a camera is focused or zoomed.
+3. **Bandwidth of six cameras** (2026-12-11, §9 "Six cameras"): opening,
+   jumping and live are now fast, but PLAYING six full-quality cameras needs
+   ~21–25 Mbit/s on the viewer's line (2 club cameras ~2.1 Mbit/s each, 4
+   detector copies ~4 Mbit/s each); below that they stall whatever the page
+   does. The camera choice (VAR = the two club cameras, ~4 Mbit/s; one
+   camera) is the way out today. Options, each the owner's call:
+   - **detector copies at 30 fps / 2.5 Mbit/s** on the court PC
+     (`--var-fps 30 --var-kbps 2500`): the same picture per frame (measured
+     on the 4 Dec footage: PSNR 34.62 vs 34.53 dB, SSIM 0.932 vs 0.931),
+     −37 % of all bytes; frame steps on those cameras become 1/30 s (the
+     120 fps view keeps every frame). At 30 fps / 1500 kbit/s (until
+     2026-12-10) the ball vanished from the PC camera's copy: look at the
+     ball on a test copy before switching;
+   - **tile renditions**: a second, smaller copy for the grid and the full
+     one when a camera is maximized or zoomed (a second NVENC output on the
+     court PC; the NVR's sub stream for the club cameras). Not on the VPS: 4
+     shared cores;
+   - **the VPS's TCP settings** (`net.ipv4.tcp_slow_start_after_idle=0`,
+     BBR with `fq`): a segment after a pause would not start from a small
+     window again (a server change);
+   - **measure the club's internet**: the tablets at the club download
+     through it, and the detector copies go up through it.
 4. **Next club visit** (`docs/CLUB_VISIT_2026-09-04.md`, "Next visit"):
    channel 8 shutter 1/500 at the NVR's own monitor; find the second router and
    **cable the club PC** to it (the relay rides on Wi‑Fi today); upload speed
@@ -829,3 +1001,4 @@ Open, roughly in order:
 | 2026-12-07 | tablets as the referees' screen: 44 px controls everywhere, a two-row control deck the same either way up, a bigger clock; `tablet-check.mjs` |
 | 2026-12-08 | the court PC's calls and points on the replay: marks on the bar, a points strip (previous / next point, P / N), Contact (C) stops on the deciding contact with the in/out system's verdict over the pictures |
 | 2026-12-08 | the replay opens at a moment (`?at=<epoch ms>`, within the last 6 h): the court website's point page links there |
+| 2026-12-11 | live and replay made fast with six cameras at full quality (the owner: "unbearable"): one-GOP segments, one opening moment, small fetch-ahead budgets, followers released on the leader's segment, live at one common delay on whole segments, media routes outside the proxy, the index kept warm, hls.js light + its worker; replay opens in 2.3 s instead of 3.9–18 s on 20 Mbit/s, live stays ~4 s behind instead of drifting to 13 s (§9) |

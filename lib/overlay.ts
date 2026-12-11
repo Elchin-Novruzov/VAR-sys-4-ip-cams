@@ -364,10 +364,15 @@ async function staticKind(camera: string): Promise<OverlayStatic["kind"] | null>
 }
 
 /** The first and last moment with something drawn in one stored minute (the ball, a box, an event, the
- *  card), read once per change of the file: the PC re-sends a growing minute, so its mtime changes. */
+ *  card), read once per change of the file: the PC re-sends a growing minute, so its mtime changes. With
+ *  `trust`, a span already read is taken without looking at the file again. */
 const spanCache = new Map<string, { mtimeMs: number; span: [number, number] | null }>();
-async function minuteSpan(camera: string, minute: number): Promise<[number, number] | null> {
+async function minuteSpan(camera: string, minute: number, trust = false): Promise<[number, number] | null> {
   const p = path.join(overlayDir(camera), `${minute}.json`);
+  if (trust) {
+    const known = spanCache.get(p);
+    if (known) return known.span;
+  }
   try {
     const st = await stat(p);
     const hit = spanCache.get(p);
@@ -396,26 +401,57 @@ async function minuteSpan(camera: string, minute: number): Promise<[number, numb
 
 /** Stretches closer than this are one (a quiet spell inside a rally or between points). */
 const SPAN_JOIN_MS = 90_000;
+/** An answer is kept while the camera's folder is unchanged, for at most this long (minutes also age out of
+ *  the 24 h with nobody writing); every minute file is looked at again at least this often. */
+const AVAIL_KEEP_MS = 60_000;
+/** A folder changed less than this before it was looked at is not trusted to show the next change: file
+ *  times have a coarse clock (a few ms on Linux), and two writes in one tick leave one time. */
+const AVAIL_SETTLE_MS = 2000;
+/** The PC re-sends the minute it is in: when the folder changed, the spans of minutes that ended longer ago
+ *  than this are taken as read before (an old minute sent again late shows at the next full look, within
+ *  AVAIL_KEEP_MS). */
+const AVAIL_RECENT_MS = 3 * MINUTE;
 
+/** Per camera: the last answer, the folder's mtime it was made for, when, and when every file was last looked at. */
+const availCache = new Map<string, { dirMtimeMs: number; at: number; fullAt: number; value: OverlayAvailability }>();
+
+/** Whether the camera has a fixed drawing, the span of its kept minutes and the stretches with something
+ *  drawn. The replay page asks every 10 s for every camera of the court; this used to stat every kept
+ *  minute file each time (up to 1,440 per camera at the end of a game day). Now an unchanged folder answers
+ *  from the last answer with one stat (a new or re-sent minute is a file renamed into the folder, which
+ *  changes its mtime), and a changed one looks again only at the minutes the PC may still be writing. */
 export async function availability(camera: string): Promise<OverlayAvailability> {
+  const now = Date.now();
+  const dir = await stat(overlayDir(camera)).catch(() => null);
+  if (!dir) {
+    availCache.delete(camera);
+    return { static: false, first: null, last: null, kind: null, spans: [] };
+  }
+  const hit = availCache.get(camera);
+  if (hit && hit.dirMtimeMs === dir.mtimeMs && now - hit.at < AVAIL_KEEP_MS && hit.at - hit.dirMtimeMs > AVAIL_SETTLE_MS) {
+    return hit.value;
+  }
+  const full = !hit || now - hit.fullAt >= AVAIL_KEEP_MS;
   const { minutes, hasStatic } = await minutesOf(camera);
-  const live = minutes.filter((m) => m + MINUTE >= Date.now() - KEEP_MS);
+  const live = minutes.filter((m) => m + MINUTE >= now - KEEP_MS);
   // the moments with something drawn, as stretches (a minute file can hold nothing but an empty card)
   const spans: [number, number][] = [];
   for (const m of live) {
-    const sp = await minuteSpan(camera, m);
+    const sp = await minuteSpan(camera, m, !full && m + MINUTE < now - AVAIL_RECENT_MS);
     if (!sp) continue;
     const last = spans[spans.length - 1];
     if (last && sp[0] - last[1] <= SPAN_JOIN_MS) last[1] = Math.max(last[1], sp[1]);
     else spans.push([sp[0], sp[1]]);
   }
-  return {
+  const value: OverlayAvailability = {
     static: hasStatic,
     first: live.length ? live[0] : null,
     last: live.length ? live[live.length - 1] + MINUTE : null,
     kind: hasStatic ? await staticKind(camera) : null,
     spans,
   };
+  availCache.set(camera, { dirMtimeMs: dir.mtimeMs, at: now, fullAt: full ? now : hit!.fullAt, value });
+  return value;
 }
 
 /** The static layer and the minutes overlapping [from, to), as the JSON text

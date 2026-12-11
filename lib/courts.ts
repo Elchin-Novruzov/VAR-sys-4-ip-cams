@@ -1,10 +1,19 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { opendir, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { mediamtxStatus } from "./mediamtx";
 import { recordingsDir } from "./recordings";
 import type { CameraConfig, CourtConfig, CourtsFile } from "./types";
 
-let cache: { mtimeMs: number; courts: CourtConfig[] } | undefined;
+/** Every page and video request asks for the camera list (getCamera is the
+ *  path check of every video route): what it reads is kept on globalThis --
+ *  the dev server gives each route its own copy of this module -- so one
+ *  look at the disk and one MediaMTX request serve all of them. */
+type CourtsState = {
+  config?: { mtimeMs: number; checkedAt: number; courts: CourtConfig[] };
+  detectors: { paths: string[] | null; at: number; loading: Promise<string[]> | null };
+};
+const G = globalThis as unknown as { __padelCourtsV1?: CourtsState };
+const state = () => (G.__padelCourtsV1 ??= { detectors: { paths: null, at: 0, loading: null } });
 
 function courtsPath() {
   const f = process.env.COURTS_FILE ?? "config/courts.json";
@@ -13,15 +22,24 @@ function courtsPath() {
   return path.isAbsolute(f) ? f : path.join(/* turbopackIgnore: true */ process.cwd(), f);
 }
 
+/** courts.json is looked at (a stat) at most this often, not on every request. */
+const CONFIG_CHECK_MS = 1000;
+
 /** Courts and cameras are deployment configuration, not user data, so they
  *  live in a checked-in JSON file rather than the database. The file is
  *  re-read when it changes, so an edit does not need a restart. */
 async function configuredCourts(): Promise<CourtConfig[]> {
+  const s = state();
+  const now = Date.now();
+  if (s.config && now - s.config.checkedAt < CONFIG_CHECK_MS) return s.config.courts;
   const p = courtsPath();
   const st = await stat(p);
-  if (cache && cache.mtimeMs === st.mtimeMs) return cache.courts;
+  if (s.config && s.config.mtimeMs === st.mtimeMs) {
+    s.config.checkedAt = now;
+    return s.config.courts;
+  }
   const parsed = JSON.parse(await readFile(p, "utf8")) as CourtsFile;
-  cache = { mtimeMs: st.mtimeMs, courts: parsed.courts };
+  s.config = { mtimeMs: st.mtimeMs, checkedAt: now, courts: parsed.courts };
   return parsed.courts;
 }
 
@@ -33,11 +51,26 @@ async function configuredCourts(): Promise<CourtConfig[]> {
  *  cameras. The listed ones keep their labels. infra/mediamtx.yml accepts
  *  the same names (its `~^court[0-9]+-det-` path). */
 export const DETECTOR_PATH_RE = /^(.+?)-det-([a-z0-9][a-z0-9_-]{0,23})$/;
-const DETECTOR_SEEN_MS = 5000;
-let detectorsSeen: { at: number; paths: string[] } | undefined;
+/** The detector list is used as it is while younger than this... */
+const DETECTORS_FRESH_MS = 2000;
+/** ...and answered at once up to this age while one shared look refreshes it
+ *  (past it, after a quiet spell, callers wait for the new list). A detector
+ *  camera still joins or leaves within a few seconds of starting or stopping
+ *  (the live page asks every 6 s, HANDOVER §4 "Several camera systems"). */
+const DETECTORS_STALE_MS = 30_000;
 
-async function detectorPaths(): Promise<string[]> {
-  if (detectorsSeen && Date.now() - detectorsSeen.at < DETECTOR_SEEN_MS) return detectorsSeen.paths;
+/** Whether a camera folder holds a recording: stops at the first one (a full
+ *  folder holds ~960 file names). */
+async function hasRecording(dir: string): Promise<boolean> {
+  try {
+    for await (const e of await opendir(dir)) if (e.name.endsWith(".mp4")) return true; // leaving closes it
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+async function scanDetectors(): Promise<string[]> {
   const [{ publishing }, folders] = await Promise.all([
     mediamtxStatus(),
     readdir(recordingsDir()).catch(() => [] as string[]),
@@ -47,16 +80,34 @@ async function detectorPaths(): Promise<string[]> {
   const recorded = await Promise.all(
     folders
       .filter((f) => DETECTOR_PATH_RE.test(f))
-      .map(async (f) => {
-        const files = await readdir(path.join(recordingsDir(), f)).catch(() => [] as string[]);
-        return files.some((n) => n.endsWith(".mp4")) ? f : null;
-      }),
+      .map(async (f) => ((await hasRecording(path.join(recordingsDir(), f))) ? f : null)),
   );
-  const paths = [...new Set([...publishing, ...recorded.filter((f): f is string => f !== null)])]
+  return [...new Set([...publishing, ...recorded.filter((f): f is string => f !== null)])]
     .filter((p) => DETECTOR_PATH_RE.test(p))
     .sort();
-  detectorsSeen = { at: Date.now(), paths };
-  return paths;
+}
+
+/** The detector cameras seen now (publishing, or with recordings). Answered
+ *  from the last look and refreshed behind it: the request that found it
+ *  expired used to make the look itself -- a MediaMTX call (2 s timeout) and
+ *  a listing of every detector folder -- while every other request arriving
+ *  meanwhile started its own. */
+async function detectorPaths(): Promise<string[]> {
+  const d = state().detectors;
+  const age = Date.now() - d.at;
+  if (d.paths && age < DETECTORS_FRESH_MS) return d.paths;
+  const loading = (d.loading ??= scanDetectors()
+    .then((paths) => {
+      d.paths = paths;
+      d.at = Date.now();
+      return paths;
+    })
+    .catch(() => d.paths ?? [])
+    .finally(() => {
+      d.loading = null;
+    }));
+  if (d.paths && age < DETECTORS_STALE_MS) return d.paths;
+  return loading;
 }
 
 function withDetectors(court: CourtConfig, paths: string[]): CourtConfig {

@@ -5,6 +5,146 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-11 — Live and replay fast with six cameras at full quality (not deployed)
+
+The owner: live and replay "load very slow, like it's unbearable … make it 2, 5, 10 times faster … but in
+normal quality, not just show 20 pixels". So nothing here lowers the picture: every camera is still its full
+stream (club H.265 2560×1440 25 fps ~2.1 Mbit/s, detector copies H.264 1280×800 60 fps ~4 Mbit/s).
+
+**Why it was slow (measured first, production builds, six cameras, Chrome throttled):**
+- Replay opened each camera at its own newest moment − 30 s; the followers then chased the first one. Paused it
+  fetched 4 s ahead, playing 10 s, on every camera: an open moved 12–56 MB to show ~5 MB of pictures. A detector
+  segment was two GOPs (~0.95 MB) where one (~0.47 MB) shows the frame.
+- After a jump the followers waited for the leader's PICTURE before loading: two downloads in a row.
+- Live: three low-latency segments behind live (3 s detector, 6 s club), a sync that could only slow tiles down,
+  and a jump 3 s back into video never downloaded: every stall pushed the grid back (10–13 s behind live,
+  drifting; 26–27 of 120 camera-seconds stalled in 20 s on 20 Mbit/s). Low-latency parts: 5–6 requests a second
+  per camera.
+- Every media request went through `proxy.ts`, which decrypted, re-encrypted and re-sent the session cookie
+  (~30 requests a second with six cameras); the replay index was refreshed only when asked (a `readdir` per
+  camera inside the request); `/api/replay/state` took ~120 ms.
+- hls.js's ESM build never started its worker (its ESM builds do not bundle it): six players transmuxed on the
+  main thread, beside the console and the drawings.
+
+**What changed**
+- Replay, server (`lib/recordings.ts`, `instrumentation.ts`, the replay routes):
+  - one GOP per segment (`SEGMENT_TARGET_SEC = 1`, half a frame of tolerance for timestamp jitter): ~0.5 MB;
+  - the index kept warm every ~3 s (`keepIndexWarm`); a request answers at once with a fresh index; the server
+    no longer waits for the first build to start;
+  - the playlist body and its gzip cached per (epoch, first, next, ended); `reset()` makes callers wait for the
+    rebuild;
+  - `/api/replay/state` from `lib/replay-state.ts`, cameras in parallel (~20 ms), and rendered with the page
+    (`initialState`) so the players start at hydration.
+- Replay, page (`components/replay-console.tsx`, `lib/replay-player.ts`):
+  - one opening moment for every camera; a jump phase where every camera loads only the target's segment
+    (`AHEAD.first` 0.5 s) until all show it; followers released on the leader's `FRAG_LOADED`; a playing jump
+    waits at most 1.5 s (`GATE_MS`) for the slowest;
+  - fetch-ahead budgets: paused 1 s, the camera the clock follows 10 s, the others 4 s when more than two are
+    shown; kept behind 30 / 20 s (was 60 s each: ~180 MB on an iPad);
+  - with three or more cameras, steps, ±1 s and drags move the camera in focus at once and the others once the
+    input settles (250 ms);
+  - the tick publishes only what changed (no re-render every 100 ms); the scrubber reads its box once per drag.
+- Live (`components/live-grid.tsx`):
+  - whole segments (`lowLatencyMode: false`), one common delay (2.5 s, or a segment + 1 s: ~3 s with the club
+    cameras), steering at 0.9–1.1× (speed-up only with 1 s buffered), jumps of 0.75 s or more inside downloaded
+    video, forward jumps past 5 s, a stalled tile left out of the sync;
+  - hidden tiles stay mounted but stop loading; shown again they wait for a playlist that lists their target
+    (`resume`, ≤ 3 s); 30 s away = start afresh; retries after 0.5/1/2/4 s; a MediaMTX 404 restarts at once;
+    the club tiles first, the detectors after them or 1 s; offsets from the page and `/api/live/cameras`.
+- Media sign-in (`proxy.ts`, `lib/media-auth.ts`): the media GETs are out of the proxy's matcher; each route
+  calls `mediaAuthorized` (both cookie names, chunked cookies, `next-auth/jwt` `decode`, the verdict kept ≤ 60 s
+  and never past `exp`, at most 1000 kept, no Set-Cookie). The live route asks MediaMTX while it looks the camera
+  up, gzips playlists, keeps the init an hour in the browser; a dead MediaMTX session → 404, unreachable → 502.
+- Server caches: MediaMTX status and the detector paths stale-while-revalidate (1.5 s / 2 s fresh, one request in
+  flight); `courts.json` stat'ed at most once a second; offsets cached 30 s and refreshed in the background
+  (`knownOffsets`; the first read waits up to 3 s); overlay availability cached by folder mtime; marks with ETag /
+  304; `lib/http.ts` `TextBody` keeps the gzip and compresses large bodies off the event loop.
+- hls.js light build + its worker (`lib/hls-loader.ts`, `scripts/copy-hls-worker.mjs` in predev / prebuild,
+  `public/hls.worker.js` git-ignored, eslint ignores it): 221 KB less minified script (~60 KB compressed),
+  transmuxing off the main thread;
+  the worker fetched once, checked (200, JavaScript, the same hls.js version) and kept as a blob: URL.
+- Page shell: the header's links without the motion library (`components/nav-links.tsx`, a CSS pill,
+  `prefetch={false}`), the fonts preload Latin only (latin-ext still loads when needed), the logo lazy, no
+  `backdrop-filter` on the tiles, the review badge pulses by opacity, the drawn-replay panel polls only when open,
+  the overlay canvas redraws only when its picture changes.
+- `LOCAL_LOGIN=1` (with `MONGODB_URI` empty) lets `DEV_LOGIN_*` sign in to a production build (`auth.ts`
+  `devLoginEnabled`, the same rule in `lib/court-assert.ts`): for test rigs and the court PC's simulation, never
+  the VPS. `next.config.ts` `outputFileTracingExcludes` keeps `clips/` and `recordings/` out of the standalone
+  trace on Linux (no effect on Windows: Next joins the globs with backslashes).
+
+**Tried and taken back:** lining the live tiles up by EXT-X-PROGRAM-DATE-TIME. MediaMTX 1.20.1 does write it on
+its live playlists (the old lesson said it did not), but it is not one clock across the cameras: the newest date
+trailed now by 1.2–6.8 s, differently per camera; the tiles went 3.5–7 s apart ("Syncing 6.9 s"). Back to the
+distance behind each tile's own live edge: 120–320 ms apart. CLAUDE.md lesson updated.
+
+**Measured** (two production builds side by side on this PC, one scratch MediaMTX fed the club's real 4 Dec
+footage with `-re -c copy`, ~20.5 Mbit/s for six cameras; Chrome, 820×1180, 90 ms round trip; two runs unless
+said; the old build = padel-full 923fd51):
+
+| | old | new (final build `DZVP-ouIXG9VsPGB5Z_2b`) |
+|---|---|---|
+| live 20 Mbit/s: first picture / all six | 2.1–2.7 s / 2.7–3.8 s | 1.5 s / 3.1 s |
+| live 20 Mbit/s: stalled camera-seconds | 26–27 of 120 (20 s) | 0–1 of 360 (60 s) |
+| live 20 Mbit/s: behind live | 10.3–13.0 s | 3.9–4.3 s |
+| live 10 Mbit/s: first picture | 3.5–3.7 s | 2.1–2.2 s (earlier build of this work) |
+| live LAN: all six / behind live | 0.75 s / 6.7 s | 0.98 s / 2.9–3.1 s (earlier build) |
+| replay 20 Mbit/s: open, all six | 3.9 s, 12 MB / 18.2 s, 56 MB | 2.3 s, 7.5 MB / 2.4 s, 7.2 MB |
+| replay 20 Mbit/s: −10 s paused | 2.9 s (0.45 s after a 56 MB open) | 1.5 s, 5.0–5.3 MB |
+| replay 20 Mbit/s: jump 3 min back, paused | 2.2–3.2 s, 6.5–9.5 MB | 1.5–1.6 s, 4.2–5.0 MB |
+| replay 20 Mbit/s: stalled camera-seconds, 15 s of play | 35, 13 of 90 | 7, 7 of 90 |
+| replay 10 Mbit/s: open, all six | 2 of 6 after 43 MB (one run) | 4.1 s, 6.6 MB; 4.1 s; 9.7 s, 15 MB; 5 of 6 in 30 s |
+| replay 10 Mbit/s: −10 s / jump, paused | 4.1 s / 5.7 s (one run) | 3.0–3.3 s / 2.8–2.9 s |
+| replay LAN: open / −10 s / jump (one run) | 1.15 s, 33 MB / 0.48 s / 0.39 s, 16 MB | 0.90 s, 9.7 MB / 0.25 s / 0.24 s, 6.2 MB |
+| `/api/replay/state` | ~120 ms | ~20 ms |
+
+On 10 Mbit/s six full-quality cameras cannot play: each 0.5 MB segment takes ~2.4 s when six share the line, so
+a follower trails by 1–5 s whatever the page does (a diagnostic showed no stuck player, only starved ones); the
+two slow 10 Mbit/s opens are that. Paused, every camera shows the moment. HANDOVER §10 item 3 has the options
+(detector copies at 30 fps / 2.5 Mbit/s: the same picture per frame, −37 % of the bytes, the ball to be checked
+on the PC camera's copy first; tile renditions; the VPS's TCP settings; the club's line), each the owner's call.
+
+**Checked on the final build:** `pnpm typecheck`, `pnpm lint`; `live-sync-check` (120–320 ms at rest, back in
+line after 1 s and 3.5 s knocks), `fullscreen-check` ALL OK, `review-check` (Rock −1.95/+1.05 s, loop wraps,
+save, no overflow), `tablet-check` ALL OK (8 profiles, 44 px), `media-auth-check` all OK. Before the final
+build: a 3-reader audit, an implementation workflow, a review that found three important defects (a frame step
+right after ±1 s landed ~60 frames off, a drawn replay reused when it no longer held the moment, a re-shown live
+tile jumping past its old playlist) and their fixes, each with a model test (85 + 17 + 58 checks). Not run:
+`replay-audit.mjs` (the rig's cameras have offsets its follower step does not expect: fails on both builds),
+`drawings-live-check` (no drawings on this footage), Safari / an iPhone.
+
+**Not deployed.** A `web` change only (HANDOVER §7 and §10).
+
+---
+
+## 2026-12-10 (2) — HANDOVER §4: the court PC no longer times the drawings by `readyTime` (docs only)
+
+- Confirmed on MediaMTX 1.20.1 (the server's version) with the real uplink settings on the court PC: a stream's
+  FIRST 15 s file is pinned to `readyTime` (~1.6-2 s after its first frame), every later file starts where its
+  first frame arrived (+0.012 s after the frame left the court PC's camera pipe). The court PC's overlay uploader
+  now uses `serverNow` alone (its clock skew, asked on one kept-open connection) + the network's one way + 12 ms;
+  drawings and points had sat ~2 s late (8 Dec: 1.9-2.4 s). padel_analytics COMMIT_LOG 2026-12-10 (3).
+- Nothing to change or deploy here: `/api/overlay/agent/stream` keeps returning `readyTime` (recorded by the PC
+  for diagnosis). Left as it is: a detector stream's first 15 s file sits ~2 s late on the replay timeline (the
+  next file then starts outside `JOIN_TOLERANCE_SEC`: a new run in `lib/recordings.ts`).
+
+---
+
+## 2026-12-10 — `DEV_ORIGINS`: the dev server from another address (a local VAR for the court PC's simulation)
+
+- `next.config.ts` `allowedDevOrigins`, read from `DEV_ORIGINS` (comma-separated hosts).
+  - Next 16's dev server refuses its dev-only pieces to any host but localhost. Opened as http://192.168.1.68:3000,
+    the page never started: no players, no requests, the live tiles stuck at "Connecting".
+  - Development only: a production build ignores it.
+- Used by padel_analytics `court_web.rehearse --sim <run> --var`: this site and its media server on the court PC,
+  fed the recorded game's four detector cameras (its COURT_WEB.md "With a local VAR site").
+- Seen there, for the overlays: the media server declares a stream ready ~2 s after its first frame and pins
+  only the first recording segment there. The court PC's uploader, which takes the ready time as the first
+  frame's, put the calls ~2 s late; probably the live site too (padel_analytics COMMIT_LOG 2026-12-10 (2)).
+
+**Checked:** typecheck and lint clean; the live page plays the four detector cameras from 192.168.1.68.
+
+---
+
 ## 2026-12-09 — Deployed: accounts in one place (public 5d3f8c8 = padel-full 7cde7eb)
 
 - Exported on top of b2e1be7 (no Mac commits); 14 files; secret scan clean.

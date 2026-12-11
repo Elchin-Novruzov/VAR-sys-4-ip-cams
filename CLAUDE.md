@@ -47,7 +47,9 @@ pnpm dev          # the site on :3000   (dev:lan binds 0.0.0.0 for phone testing
 ```
 
 Dev login `dev@local` / `dev` (from `.env.local`; ignored in production
-builds). Real logins: `pnpm seed-user email name password admin`.
+builds unless `LOCAL_LOGIN=1` and `MONGODB_URI` is empty: test rigs and the
+court PC's simulation, **never the VPS**). Real logins: `pnpm seed-user email
+name password admin`.
 
 `pnpm typecheck` and `pnpm lint` before committing. There is no test suite:
 verification is driving the real app in a browser (see below).
@@ -60,14 +62,16 @@ MediaMTX receives RTMP from the cameras and records a rolling fMP4 buffer
 through a route handler that checks the session and that the camera path
 exists in `config/courts.json`. Replay (since 2026-10-21) is **one HLS
 timeline per camera over the whole buffer**: `lib/recordings.ts` indexes
-the recording files (moof boxes only), cuts them into ~2 s keyframe-aligned
-segments and serves a live playlist with delta updates
+the recording files (moof boxes only, refreshed in the background every
+~3 s), cuts them into one-GOP segments (1 s on the detector cameras, 2 s on
+the club's, ~0.5 MB each) and serves a live playlist with delta updates
 (`/api/replay/<camera>/index.m3u8`), init sections and remuxed segments;
 `lib/replay-player.ts` plays it with hls.js (the browser's own HLS on an
 old iPhone) and maps video time to wall clock; `components/replay-console.tsx`
-keeps the second camera on the first one's clock and
+keeps every other camera on the clock of the one it follows and
 `components/scrubber.tsx` is the bar (All / 30m / 5m / 1m zoom). Live view
-still proxies MediaMTX's own HLS. Saving a clip cuts MP4s through MediaMTX's
+still proxies MediaMTX's own HLS (whole segments, every tile at one common
+delay behind live: HANDOVER §4 "Live sync"). Saving a clip cuts MP4s through MediaMTX's
 `/get` to `clips/<id>/` on disk plus a Mongo doc with a share token.
 
 Invariants that span files:
@@ -100,6 +104,14 @@ Invariants that span files:
 - `proxy.ts` is the auth middleware; anything reachable logged-out must be in
   its `PUBLIC_PREFIXES` (login, share pages, shared-clip files,
   `/api/version`, manifest).
+- **The media GETs are left out of `proxy.ts`'s matcher** (since 2026-12-11):
+  `/api/video/hls/**` and `/api/replay/<camera>/index.m3u8 | init/… | seg/…`.
+  The proxy decrypted, re-encrypted and re-sent the session cookie on every
+  one of them (~30 requests a second with six cameras). Each of those routes
+  calls `mediaAuthorized(req)` (`lib/media-auth.ts`: verifies the cookie,
+  keeps the verdict up to 60 s, sets no cookie) before anything else. A new
+  media route either does the same or stays under the proxy;
+  `scripts/checks/media-auth-check.mjs` tests the rule.
 - `/api/version` + `AutoReload` (root layout) make long-lived courtside pages
   reload themselves on a new build. Keep the version route public and
   `no-store`.
@@ -147,18 +159,25 @@ Invariants that span files:
 - Replay used to fetch 40 s windows (blob, then MSE): rolling back past a
   window's start was a new 20 MB-per-camera download, 16 s of blank picture
   on a phone on 4G (measured 2026-10-21). Don't go back to windows; the HLS
-  timeline loads the ~2 s around the target, ~1 MB per camera.
+  timeline loads the one GOP around the target, ~0.5 MB per camera (one GOP
+  per segment since 2026-12-11; two GOPs per segment doubled every jump).
 - hls.js `progressive: true` with a live playlist corrupts its timeline:
   a reload copies a half-parsed segment's duration (one frame) into the new
   playlist. Keep it off; segments are one moof+mdat.
 - hls.js only drops a running download when you seek *forward* past it;
   rolling back waited for the old segment first. `CameraPlayer.seek` stops
   and restarts loading for a target that is not downloaded.
-- Two cameras on one line: after a jump the second camera waits
-  (`held`, loading stopped) until the first shows its frame, then aligns;
-  a follower that falls behind seeks ahead without aborting its own
-  download, at most every 1.5 s — aborting made it chase for ever on 10 Mbps.
-  Resume = seek first, then startLoad, or hls.js fetches the old position.
+- Several cameras on one line (six since 2026-12): after a jump every shown
+  camera loads only the segment holding the target (lookahead 0.5 s,
+  `AHEAD.first`) until all of them show it; the followers start as soon as
+  the leader's segment has ARRIVED (`FRAG_LOADED`), not when its picture
+  shows (waiting for the picture put two downloads in a row: 2.2–3.2 s per
+  jump on 20 Mbit/s). Fetching ahead stays small while paused (1 s) and for
+  the followers (4 s): every byte fetched ahead competes with the picture
+  someone waits for. A follower that falls behind seeks ahead without
+  aborting its own download, at most every 1.5 s — aborting made it chase
+  for ever on 10 Mbps. Resume = seek first, then startLoad, or hls.js
+  fetches the old position.
 - `play()` on an *ended* video restarts it from the oldest moment (HTML
   spec). The console stops at the end of a camera that stopped streaming.
 - Before hls.js reaches its start position the element sits at time 0 —
@@ -180,8 +199,25 @@ Invariants that span files:
   now. Every player tries **hls.js first** and falls back to the browser's
   HLS only without Media Source; Chrome's own HLS left the second live
   camera black (2026-10-28).
-- MediaMTX's live (low-latency) playlists have no PROGRAM-DATE-TIME; live
-  sync dates frames by `hls.latency` instead (HANDOVER §4 "Live sync").
+- MediaMTX 1.20.1 does write PROGRAM-DATE-TIME on its live playlists, but
+  it is **not one clock across the cameras**: on 2026-12-11 the newest date
+  trailed now by 1.2–6.8 s, differently per camera, and lining the tiles up
+  by it threw them 3.5–7 s apart. Live sync dates a frame by its distance
+  behind its own live edge (`hls.latency`, HANDOVER §4 "Live sync"):
+  120–300 ms apart on six cameras.
+- Live plays **whole segments** (`lowLatencyMode: false`) at one common delay
+  behind live (2.5 s, or a segment + 1 s: ~3 s with the club cameras).
+  Low-latency parts made 5–6 requests a second per camera, and a sync that
+  could only slow tiles down let every stall push the grid further back:
+  on 20 Mbit/s, 10–13 s behind live and 26 of 120 camera-seconds stalled,
+  against ~4 s and 1 now (2026-12-11). Measure six cameras on a throttled
+  line before turning low latency back on.
+- hls.js is its **light build** (`hls.js/light`, `lib/hls-loader.ts`), with
+  its transmuxer worker copied to `public/hls.worker.js` before every build
+  and dev start (`scripts/copy-hls-worker.mjs`, git-ignored; hls.js's ESM
+  builds do not bundle the worker, so `enableWorker` alone did nothing).
+  Import only TYPES from `"hls.js"`: a value import puts the full build in
+  the page next to the light one.
 - Never run `pnpm mediamtx` (recordDeleteAfter 4h) on a folder holding
   test recordings: it deletes them. Live tests record into a scratch
   recordPath with their own MediaMTX config; read-only tests use a config
@@ -210,7 +246,13 @@ The established workflow (see COMMIT_LOG entries from 2026-09-03):
    `wallNow()`, `frameTime` (the frame on screen), `buffered()`. A
    production build has no dev login: sign a session cookie with
    `next-auth/jwt` `encode` and the local `AUTH_SECRET` (salt
-   `authjs.session-token`) instead of creating a user in the shared Mongo.
+   `authjs.session-token`) instead of creating a user in the shared Mongo,
+   or start it with `LOCAL_LOGIN=1` and `MONGODB_URI=""` (never the real
+   site's secret, never on the VPS).
+6. Speed: measure in a **production build** (the dev server compiles each
+   route on first use and ships unminified scripts: ~3× slower replay), six
+   cameras, throttled to 20 and 10 Mbit/s with 90 ms; COMMIT_LOG 2026-12-11
+   has the numbers to compare with.
 
 ## Conventions
 

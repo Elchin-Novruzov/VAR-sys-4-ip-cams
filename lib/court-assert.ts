@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import { ObjectId } from "mongodb";
+import { devLoginEnabled } from "@/auth";
 import { getDb } from "@/lib/mongodb";
 import type { UserDoc, UserRole } from "@/lib/types";
 
@@ -50,7 +51,9 @@ export async function courtAssertion(user: { id?: string; role?: string; name?: 
   const secret = process.env.COURT_ASSERT_SECRET;
   if (!secret || secret.length < 32 || !user.id) return null;
   let who: Who | null;
-  if (user.id === "dev" && process.env.NODE_ENV !== "production") {
+  // the database-free dev login under the same rule as auth.ts (a production build only with LOCAL_LOGIN=1 and no
+  // MONGODB_URI, the court PC's simulation since 2026-12-11)
+  if (user.id === "dev" && devLoginEnabled()) {
     who = { sub: "dev", name: user.name ?? "Dev user", email: user.email ?? "", role: (user.role as UserRole) ?? "admin" };
   } else {
     who = await current(user.id);

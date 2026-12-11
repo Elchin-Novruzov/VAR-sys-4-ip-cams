@@ -5,7 +5,7 @@ import { ObjectId } from "mongodb";
 import { getDb } from "./mongodb";
 import { getCourt } from "./courts";
 import { fetchRecording } from "./mediamtx";
-import { getOffsets } from "./offsets";
+import { FIRST_READ_MS, knownOffsets } from "./offsets";
 import type { ClipDoc, SerializedClip } from "./types";
 
 export function clipsDir() {
@@ -41,7 +41,11 @@ export async function createClip(input: CreateClipInput): Promise<ClipDoc> {
   await mkdir(dir, { recursive: true });
 
   const cameras: ClipDoc["cameras"] = [];
-  const offsets = await getOffsets();
+  // Cut once and kept for good, so with no offsets read yet this waits for the database as long as a first read
+  // after a start may take, also after an earlier read failed (a replay poll waits that long only for the very
+  // first): a clip cut at offset 0 shows an aligned camera off by its offset for ever. The clip needs the database
+  // anyway; only when it does not answer in that time is the clip cut without corrections.
+  const offsets = (await knownOffsets(FIRST_READ_MS)) ?? {};
   for (const cam of court.cameras) {
     // The moment is on the court clock; each camera's own recording times are
     // that minus its offset (lib/offsets.ts), so every file shows the same moment.

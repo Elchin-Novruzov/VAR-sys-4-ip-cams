@@ -3,7 +3,8 @@ import { auth } from "@/auth";
 
 // Public: the login page, the share page of a saved clip, and the shared-clip
 // file endpoint (which checks the share token itself). Everything else,
-// including every video proxy route, needs a session.
+// including every video proxy route, needs a session (the video routes check
+// it themselves, see the matcher below).
 // The detector PC's drawn-replay calls (/api/drawn/agent/) and the court PC's overlay uploads
 // (/api/overlay/agent/) check their own Bearer token (lib/drawn.ts agentAuthorized).
 const PUBLIC_PREFIXES = [
@@ -48,6 +49,14 @@ export default auth((req) => {
 
 export const config = {
   // api/health stays outside so it can diagnose a broken auth setup; api/court-gate answers signed-out visitors
-  // too (the host Caddy's question for /court, closed to the public there)
-  matcher: ["/((?!api/auth|api/health|api/court-gate|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|ico)$).*)"],
+  // too (the host Caddy's question for /court, closed to the public there).
+  // The video routes stay outside since 2026-12-10 and check the session THEMSELVES (lib/media-auth.ts
+  // mediaAuthorized, first thing in each handler, 401 without it): the live HLS proxy /api/video/hls/<camera>/...
+  // and the replay /api/replay/<camera>/index.m3u8, init/<key>, seg/<file>/<range> -- exactly those shapes, not
+  // /api/replay/state or /offset. Here every one of them decrypted, re-encrypted and re-sent the session cookie:
+  // 1-3 ms each on the one Node thread, 30-60 requests a second per live viewer. Pages and every other API keep
+  // the rolling session. Anything new under those paths must call mediaAuthorized, or it is public.
+  matcher: [
+    "/((?!api/auth|api/health|api/court-gate|api/video/hls/[^/]+/|api/replay/[^/]+/(?:index\\.m3u8|init/[^/]+|seg/[^/]+/[^/]+)$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|ico)$).*)",
+  ],
 };
