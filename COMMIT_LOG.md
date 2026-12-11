@@ -5,6 +5,39 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-11 (2) — Deployed: live and replay fast with six cameras (public 26eaed6 = padel-full f84e5ac)
+
+The owner: "Push and deploy". padel-full pushed (`eb24a3f..f84e5ac`); exported on top of public `01853a7`, which held
+exactly our 10 Dec export of `c6a84de` (no Mac commits; checked by re-exporting `c6a84de`: 0 differences); 51
+files, secret scan clean (the two `mongodb+srv://USER:PASS@` lines are the published placeholders).
+
+**Checked before** (read-only):
+- Next's own matcher compilation against 40 paths: exactly the replay `index.m3u8`, `init/<key>` and
+  `seg/<file>/<range>` and `/api/video/hls/<camera>/…` bypass `proxy.ts`. `/api/replay/state`, `/api/replay/offset`,
+  every page and every other API stay under it, as do odd forms (`index.m3u8x`, extra segments, `//`, uppercase).
+- Those four route files export GET only, each calling `mediaAuthorized` first.
+- The server's `.env` has `AUTH_SECRET` (what `mediaAuthorized` reads) and no `LOCAL_LOGIN`.
+- Every new import matches its tracked file name exactly (Linux is case-sensitive); `hls.js/light` is a package
+  export.
+- Caddy v2.6.2 `encode.go` line 284 compresses only a response without `Content-Encoding`, so the app's gzipped
+  playlists pass through as they are; it never touches `ETag`.
+
+**Deploy:** `git fetch && git reset --hard origin/main && … up -d --build web` (no MediaMTX change), 110 s. Build
+`fjrO_xDW-YCUKTqQecW9O` → `VJ9XdWk9Fi9mw_y_gc5AR`. The image's `public/hls.worker.js` is there (118 KB,
+"hls.js version 1.7.1": the Docker build ran `prebuild`). Logs clean (`[replay] index ready in 487 ms`, the warmer
+running); web 2 % CPU, 71 MB.
+
+**Checked after**, from outside, against the same list taken before the deploy:
+- `/login` 200; `/courts…` 307 to `/login`; `/api/replay/state`, `/api/replay/offset`, `/api/live/cameras` and
+  every media URL 401 without a session;
+- forged, chunked-garbage and fake-JWE cookies on the media routes 401;
+- `/court/` serves Court Control; `court.*` 200; `/api/court-gate` 404 from outside, as before.
+
+Not seen with real video: no camera streamed to the server that day (`/api/health` 0 files per camera; the club
+relay off). The first time the cameras stream, open live and replay on a tablet, signed in.
+
+---
+
 ## 2026-12-11 — Live and replay fast with six cameras at full quality (not deployed)
 
 The owner: live and replay "load very slow, like it's unbearable … make it 2, 5, 10 times faster … but in

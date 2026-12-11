@@ -16,7 +16,7 @@ anything at the club.
 ## 1. State on 2026-10-25
 
 (Later changes are in §12 and COMMIT_LOG.md; the newest, 2026-12-11: live
-and replay sped up for six cameras, not deployed yet, §10.)
+and replay sped up for six cameras, deployed the same day, §10.)
 
 | | |
 |---|---|
@@ -911,13 +911,12 @@ Not tested (no device or footage here): **Safari / iPhone / iPad**, and the
 new player on the **real 2560×1440 cameras** (the simulator is 1280×800 at
 the same 4 Mbps and the same 1 s keyframes).
 
-**Not deployed yet: the speed work of 2026-12-11** (COMMIT_LOG). It is a
-`web` change only (§7: export, then `up -d --build web`; no MediaMTX
-change). After it: `/hls.worker.js` must answer 200 (the Docker build makes
-it in `prebuild`; without it the players still work, transmuxing on the main
-thread), the live and replay pages on a tablet, and `media-auth-check.mjs`
-against the site needs its secret, so check by hand instead: a media URL
-without the cookie → 401.
+**Deployed 2026-12-11 ~12:08 Baku: the speed work** (public `26eaed6` =
+padel-full `f84e5ac`, build `VJ9XdWk9Fi9mw_y_gc5AR`, `web` only, 110 s;
+COMMIT_LOG 2026-12-11 (2)). Not yet seen with real cameras: the club relay
+was off and no detector camera published that day (`/api/health`: 0 files
+per camera). Next time the cameras stream: the live and replay pages on a
+tablet, signed in.
 
 Open, roughly in order:
 
