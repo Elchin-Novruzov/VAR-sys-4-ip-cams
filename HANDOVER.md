@@ -190,14 +190,28 @@ checks the session and that the camera is in `config/courts.json`.
    (`AHEAD`, `BEHIND`, since 2026-12-11; six full-rate cameras share one line,
    and every byte fetched ahead competes with the picture someone waits for):
    - a jump or the opening, until every shown camera shows the target: only
-     the segment holding it (0.5 s);
-   - paused: 1 s (it was 4 s: a paused jump moved ~15 MB on six cameras to
-     show 5 MB);
+     the segment holding it (`AHEAD.first` 0.05 s since 2026-12-12; 0.5 s
+     also fetched the next segment on about half the detector jumps);
+   - paused: 1 s for the camera the clock follows (a maximized camera is
+     that camera), 0.05 s for the others (`AHEAD.pausedFollower`; never 0:
+     hls.js loads nothing at 0), raised to 1 s when frame steps or ±1 s
+     bring a camera within 0.3 s of its segment's end. It was 1 s for every
+     camera, and 4 s before 2026-12-11: a paused jump moved ~15 MB on six
+     cameras to show 5 MB;
    - playing: 10 s for the camera the clock follows (and every camera when
      one or two are shown), 4 s for the others when more are shown;
    - kept behind the playhead: 30 s for the camera the clock follows, 20 s
      for the others (it was 60 s each: ~180 MB of video memory on an iPad
      with six cameras).
+   - **A hidden camera is parked, not stopped** (`park()`, since
+     2026-12-12): `hls.pauseBuffering()` keeps its playlist current and
+     loads no segment, so a camera shown again (a camera switch, leaving
+     full screen) costs one segment, not a black rebuild from a new 4 h
+     playlist. `stopLoad()` is kept for the cameras held during a jump and
+     for a background tab.
+   - hls.js is **1.7.5, pinned** (it fixes `stopLoad()` during a load
+     restarting loads, and the backward-seek abort). Its light build exports
+     the same as 1.7.1's; `scripts/copy-hls-worker.mjs` takes its worker.
 6. **Console** — `components/replay-console.tsx`: the server page hands it
    the first state, then it polls `/api/replay/state` every 5 s (recorded
    spans, epoch, ended); a 100 ms tick keeps the videos on the user's intent
@@ -208,15 +222,46 @@ checks the session and that the camera is in `config/courts.json`.
      (or `?back=`) before the newest moment the streaming club cameras all
      have, else the streaming cameras; `?at=` opens there. Each camera used
      to open at its own newest moment, and the others chased the first.
+     **`?ago=<s>`** (since 2026-12-12) opens at the server's clock when the
+     page was rendered (`initialState.now`, never the tablet's clock) minus
+     that many seconds: the live page's Replay sends the frame on screen
+     this way. **`&paused=1`** (with `?ago` or `?at`) opens paused on that
+     frame; a moment not recorded yet when the page opens is reached once
+     the playlist has it (`openExact`, 15 s; any move by the user cancels).
+     Precedence: `at` > `ago` > `back`. When no camera covers the moment the
+     leader is a streaming camera (the newest `until`), never one that
+     stopped hours ago (`openingLeader`).
+   - **Previews** (since 2026-12-12; YouTube's storyboards, Apple's I-frame
+     playlists): a tile that must download its target shows that moment's
+     keyframe thumbnail (`/api/replay/<camera>/thumb/…`, `lib/thumbs.ts`,
+     §4 "Keyframe thumbnails") at once, as an `<img>` over the video with a
+     "Preview −0.6 s" badge (the keyframe is up to 1 s before the moment on
+     a detector camera, 2 s on a club camera), covering the drawings. It
+     goes the moment that tile presents the real frame (rVFC). While a
+     finger drags the bar (or a mouse hovers it), every tile shows its
+     thumbnail at the moment under the finger, and the bar's bubble shows
+     the focused camera's, labelled; the video itself still seeks on
+     release or when the finger rests. Never during frame steps, ±1 s or
+     Rock; a camera whose thumbnails keep failing gets none for a minute.
+     This replaced the old picture under a spinner during a jump.
    - **After a jump** every shown camera loads only the target's segment;
      the followers start once the leader's segment has arrived
      (`FRAG_LOADED`), not once its picture shows. A jump while playing waits
      at most 1.5 s for the slowest camera, then plays.
-   - **Steps, ±1 s and drags** with three or more cameras shown move the
-     camera in focus at once and the others when the input settles (250 ms),
-     so a burst of presses is one download per camera, not one per press. A
-     frame step right after ±1 s or a jump starts from the clock's moment,
-     not from a camera still loading (`STEP_GRID_SEC`).
+   - **Steps, ±1 s and drags** with three or more cameras shown: since
+     2026-12-12 the first press moves every camera that has the frame
+     downloaded at once; while presses repeat, the others follow at most
+     every 100 ms (`FOLLOW_EVERY_MS`, `followsNow`) and land on the exact
+     frame when the input settles (`SETTLE_MS` 250 ms). Until then every
+     follower waited the 250 ms after each press: a frame step took
+     0.36–0.55 s, now 0.03–0.09 s. A frame step right after ±1 s or a jump
+     starts from the clock's moment, not from a camera still loading
+     (`STEP_GRID_SEC`).
+   - **Stuck states** (2026-12-12): a camera's restart back-off resets once
+     it shows a frame; a 410 restarts that camera at once with the epoch in
+     its body; when the browser refuses `play()` (iOS Low Power Mode) a "Tap
+     to play" button appears; leaving full screen no longer pauses the
+     camera that is playing.
    - **While playing** a follower is held in step by ±20 % speed nudges, and
      only seeks (ahead, at most every 1.5 s, by the measured catch-up lead)
      when more than 0.5 s off.
@@ -225,6 +270,32 @@ checks the session and that the camera is in `config/courts.json`.
    ● Live plays 6 s behind the newest segment so it never stalls at the
    edge. `components/scrubber.tsx` is the bar (its box is read once per
    drag).
+
+### Keyframe thumbnails (since 2026-12-12)
+
+`lib/thumbs.ts`, started by `instrumentation.ts` beside the index warmer:
+every 5 s, camera after camera, the GOPs the replay index cut since the last
+pass go to ONE ffmpeg per camera as an fMP4 on its stdin (the session's init,
+then each keyframe as its own moof+mdat). ffmpeg decodes only those keyframes
+(H.264 and H.265), scales them to 400 px and writes JPEGs, renamed into
+`CLIPS_DIR/thumbs/<camera>/<file>/<from>.jpg`: the same `<file>`/`<from>` as
+the segment URL. One thread, lowest priority, never two passes at once. A
+recording's thumbnails go with it (checked once a minute).
+- **Route:** `GET /api/replay/<camera>/thumb/<file>/<from>.jpg`, outside
+  `proxy.ts` like the segments and checking the session itself
+  (`mediaAuthorized`). It answers `private, max-age=86400, immutable`, makes a
+  missing one on request (at most two ffmpeg at a time, 3 s), else 404 (the
+  page shows no preview).
+- **Settings:** `THUMBS=0` off, `THUMBS=request` only when asked (no
+  background work), `THUMBS_WIDTH` (400), `THUMBS_FFMPEG` (ffmpeg on PATH; the
+  Docker image now installs ffmpeg). A missing ffmpeg is said once and pauses
+  the job 10 minutes.
+- **Cost** measured on the dev PC: ~8 ms of CPU per detector keyframe (one a
+  second), ~57 ms per club keyframe (H.265 1440p, one every 2 s): about a
+  tenth of one core for six cameras; ~14 KB per thumbnail.
+- A thumbnail is a **preview**: up to 1 s (detector) or 2 s (club) before the
+  moment. The page labels it and never shows it for a frame step; a call is
+  never judged on it.
 
 ### Several camera systems on one clock (since 2026-10-26)
 

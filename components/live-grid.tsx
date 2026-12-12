@@ -2,14 +2,39 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, History, Maximize2, Minimize2, Play, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import {
+  ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Columns2, Focus, Gauge, Grid2X2, History,
+  Maximize2, Minimize2, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal,
+} from "lucide-react";
 import type Hls from "hls.js";
 import type { ErrorData, LevelDetails } from "hls.js";
 import { hlsWorkerConfig, loadHls } from "@/lib/hls-loader";
+import { livePlan, partDelay, preferParts, type Cadence, type Plan } from "@/lib/live-transport";
 import type { CameraConfig, CourtConfig } from "@/lib/types";
 import { ZoomPan } from "./zoom-pan";
 import { BallLoader } from "./brand";
+import { LiveRewindBar } from "./live-rewind-bar";
+import "./live-station.css";
+import {
+  AHEAD_CAP_S,
+  LIVE_SNAP_S,
+  MAX_DEPTH_S,
+  REWIND_RANGE_S,
+  consensus,
+  depthOf,
+  fmtDepth,
+  handoffAgo,
+  heldBehind,
+  holdLiveSync,
+  keptBehind,
+  landingBy,
+  planRewind,
+  realign,
+  replayHref,
+  runningOut,
+  spansOf,
+} from "./live-rewind";
 
 // hls.js (its light build, lib/hls-loader.ts) starts downloading as this page's code arrives, beside the page's own
 // scripts: each player used to import it only once React had hydrated, and every tile waited for it.
@@ -23,15 +48,20 @@ export type LiveClock = {
   frameDate: () => number | null;
   /** How far behind live the frame on screen is (s), or null. */
   latency: () => number | null;
-  /** The camera's segment length from its playlist (s), or null before the playlist came. */
-  segment: () => number | null;
-  /** The end of the last whole segment its playlist lists (video time, s): how far forward a jump can land. */
+  /** The playlist's segment size and safe partial-segment delay (s). */
+  cadence: () => Cadence | null;
+  /** End of the playable playlist, including parts only if hls.js is loading them. */
   listedEnd: () => number | null;
   /** Waiting for data: a stall, or a jump being fetched. */
   stalled: () => boolean;
   /** This tile's delay (s), so hls.js's own re-syncs (a tile that fell out of the playlist) land where the page
    *  wants it. */
-  setTarget: (seconds: number) => void;
+  setTarget: (seconds: number, parts: boolean) => void;
+  /** The browser's own HLS (an older iPhone): it keeps only the live playlist's few seconds, so it cannot be rewound
+   *  in place. */
+  native: () => boolean;
+  /** How much video hls.js keeps behind the picture (s): BACK_BUFFER_S at live, less while rewound (LiveGrid). */
+  setBackBuffer: (seconds: number) => void;
 };
 
 /** Live sync (since 2026-10-28, reworked 2026-12-10): every tile keeps the same moment of the court clock a fixed
@@ -43,7 +73,7 @@ export type LiveClock = {
  *  down (0.8-0.98x), every stall pushed the whole grid further back: measured on a 20 Mbit/s line, the grid drifted
  *  15-20 s behind live, each tile stalling 1-5 s of every 12.
  *
- *  Now: one delay for all (LIVE_DELAY_S, more when a camera's picture arrives late, see livePlan). A tile behind
+ *  Now: one delay for all (more when a camera's picture arrives late, see livePlan). A tile behind
  *  it plays at up to 1.1x (only with a second buffered ahead: speeding up on an empty buffer is the next stall), a
  *  tile ahead at down to 0.9x; one 0.75 s or more off whose target is already downloaded jumps there (no download);
  *  one more than 5 s behind jumps forward even if that needs one. Never back into video that is not downloaded. A
@@ -60,16 +90,6 @@ export type LiveClock = {
 const SYNC_EVERY_MS = 500;
 /** Reads as "In sync" up to this spread. */
 const SYNC_OK_MS = 120;
-/** The delay every tile keeps behind live (s), when no camera needs more (livePlan). */
-const LIVE_DELAY_S = 2.5;
-/** A tile plays whole segments (lowLatencyMode off, below), so it must stay behind live by at least one segment
- *  plus the time to fetch the next one: this is that time (s), with room for a busy line. */
-const FETCH_MARGIN_S = 1;
-/** Segment length by camera system until the camera's playlist says (s): the club's NVR sends a keyframe every 2 s
- *  (measured on the 2 and 4 Dec recordings), the detector PC every 1 s. */
-const SEGMENT_S: Record<"var" | "detector", number> = { var: 2, detector: 1 };
-/** Segments in a MediaMTX live playlist (infra/mediamtx.yml hlsSegmentCount): a tile cannot sit further back. */
-const PLAYLIST_SEGMENTS = 7;
 /** On target within this (s). */
 const SYNC_EASE_S = 0.04;
 /** Rate steering: +-0.4x per second off target, at most +-0.1 (1.1x / 0.9x). */
@@ -94,8 +114,12 @@ const RESUME_JUMP_S = 1;
  *  after a hide asks for the playlist as it is, which MediaMTX answers at once; after a hide shorter than a segment,
  *  the reload hls.js had planned comes first, within that segment (1-2 s). */
 const RESUME_WAIT_MS = 3000;
-/** Video kept behind the playhead (s): enough for the sync's jumps back; six tiles stay in an iPad's memory. */
-const BACK_BUFFER_S = 10;
+/** Video kept behind the playhead (s): the reach of the instant replay in place (-10 s / -30 s move every tile back
+ *  inside it, components/live-rewind.ts), and the sync's jumps back. It was 10 s: the instant replay then reloaded
+ *  the replay page for exactly the seconds these buffers had just thrown away (2026-12-12). Six tiles: ~90 MB with
+ *  the 60 fps / 4 Mbit/s detector copies, ~35 MB with the club's 'col' copies (25 fps / 1 Mbit/s); an iPad may still
+ *  drop some of it (ManagedMediaSource), and a rewind that finds its moment gone goes to the replay page. */
+const BACK_BUFFER_S = REWIND_RANGE_S;
 /** Waits before starting a dropped player again (ms): 0.5, 1, 2, 4 s, then every 4 s. It was a flat 5 s, after
  *  hls.js's own retries: ~9-11 s of "Reconnecting" for a tile (readers 2026-12-10). The cap keeps a camera that is
  *  really off at one request every 4 s. */
@@ -141,6 +165,9 @@ type TileHooks = {
   stalled: (on: boolean) => void;
   error: (message: string | null) => void;
   blocked: (on: boolean) => void;
+  /** This tile is rewound in place (instant replay): hls.js must leave the picture where the page put it. A player
+   *  started during a rewind is not in it, and hls.js places it at live as usual. */
+  rewound: () => boolean;
 };
 
 /** One tile's player: hls.js over the proxied MediaMTX stream, or the browser's own HLS where there is no Media
@@ -168,6 +195,10 @@ class LiveTile {
   private quickAt = 0;
   private mediaErrAt = 0;
   private waiting = false;
+  private hasPlayed = false;
+  private lastStall = -Infinity;
+  /** Sticky for this tile, including retries, so a poor link never oscillates between modes. */
+  private wholeSegments = false;
   private waitTimer: ReturnType<typeof setTimeout> | null = null;
   private hiddenAt: number | null = null;
   private awayTimer: ReturnType<typeof setTimeout> | null = null;
@@ -189,12 +220,23 @@ class LiveTile {
         return behind === null ? null : Date.now() - behind * 1000;
       },
       latency: () => this.latency(),
-      segment: () => this.hls?.latestLevelDetails?.targetduration ?? null,
+      cadence: () => {
+        if (this.native) return { segment: 0, partDelay: 0 };
+        const d = this.hls?.latestLevelDetails;
+        return d ? { segment: d.targetduration, partDelay: this.hls?.lowLatencyMode ? partDelay(d) : 0 } : null;
+      },
       listedEnd: () => this.listedEnd(),
       stalled: () => this.waiting,
-      setTarget: (seconds) => {
+      setTarget: (seconds, parts) => {
         const hls = this.hls;
+        if (!parts && hls?.lowLatencyMode && !this.h.rewound()) this.useWholeSegments();
         if (hls && Math.abs((hls.config.liveSyncDuration ?? 0) - seconds) > 0.05) hls.targetLatency = seconds;
+      },
+      native: () => this.native,
+      // hls.js reads it each time the picture crosses into the next segment (buffer-controller trimBuffers)
+      setBackBuffer: (seconds) => {
+        const hls = this.hls;
+        if (hls && Math.abs(hls.config.backBufferLength - seconds) > 0.5) hls.config.backBufferLength = seconds;
       },
     };
     video.addEventListener("waiting", this.onWaiting);
@@ -277,14 +319,17 @@ class LiveTile {
     }
     const hls = new H({
       ...hlsWorkerConfig(),
-      // Whole segments, one playlist reload per segment: MediaMTX's low-latency playlists still play this way.
-      // With low-latency mode on, hls.js held a playlist request open and fetched every 200 ms part of every
-      // camera, 5-6 requests a second per camera (31-60 per iPad), for a latency the page never used (it sat
-      // 3-6 s back); off: ~2.5 a second per camera, the same picture and first frame (measured 2026-12-10).
-      lowLatencyMode: false,
+      // Use the server's 200 ms parts only when the link can carry blocking
+      // playlist reloads alongside media. A struggling grid reverts together.
+      lowLatencyMode: !this.wholeSegments && preferParts(),
       // where it starts: the same moment of the court clock as every other tile (livePlan)
       liveSyncDuration: this.h.delay(),
       backBufferLength: BACK_BUFFER_S,
+      // What it may load ahead of the picture, said outright: at live that is only the few seconds to the live edge,
+      // but a tile rewound 30 s must go on appending the live edge (live-rewind AHEAD_CAP_S), and not 120 s or more
+      // of it while paused (MediaMTX's playlist gives a bitrate, and hls.js then allows 8 x maxBufferSize / bitrate).
+      maxBufferLength: AHEAD_CAP_S,
+      maxMaxBufferLength: AHEAD_CAP_S,
       // the page alone sets playbackRate (the sync below); hls.js never speeds a tile up by itself
       maxLiveSyncPlaybackRate: 1,
       // Loading starts here, below, and only for a tile on screen: on its own hls.js starts it when the
@@ -294,6 +339,8 @@ class LiveTile {
     });
     this.hls = hls;
     this.H = H;
+    // rewound in place, hls.js must leave the picture where the page put it (live-rewind.ts holdLiveSync)
+    holdLiveSync(hls, H.Events.LEVEL_UPDATED, () => this.h.rewound());
     hls.on(H.Events.ERROR, (_e, data) => {
       if (hls === this.hls) this.onError(H, data);
     });
@@ -312,11 +359,22 @@ class LiveTile {
 
   private onError(H: HlsClass, data: ErrorData) {
     if (!data.fatal || this.disposed) return;
+    if (data.part || data.details === H.ErrorDetails.LEVEL_LOAD_TIMEOUT) this.useWholeSegments();
     const now = Date.now();
     if (data.type === H.ErrorTypes.MEDIA_ERROR && now - this.mediaErrAt > MEDIA_RECOVER_GAP_MS) {
-      // a decode hiccup: hls.js rebuilds the decoder in place (a second one soon after: start again, below)
+      // a decode hiccup, or hls.js's own "playhead still not moving" stall (fatal too): hls.js rebuilds the decoder
+      // in place (a second one soon after: start again, below)
       this.mediaErrAt = now;
+      // A tile of the instant replay leaves it first: the rebuilt decoder starts from an empty buffer, so the
+      // rewound moment is gone, and hls.js loads from where the picture was or, when the live playlist no longer
+      // lists that (a rewind past its 7 segments), from live. Left in the rewind, a tile paused 30 s back was playing
+      // live 6 s later beside the others, uncovered, and as the lead it set the strip and the Replay moment (review
+      // 2026-12-12, Chrome, hls.js 1.7.5). clock(null) takes it out (the page covers it: "Live picture, not in this
+      // replay"); its clock comes back at once, out of the rewind, and LIVE brings it back with the others.
+      const rewound = this.h.rewound();
+      if (rewound) this.h.clock(null);
       this.hls?.recoverMediaError();
+      if (rewound) this.h.clock(this.clock);
       // (a tile coming back plays once its playlist came, see resume)
       if (!this.parked && !this.away && !this.resuming) this.play();
       return;
@@ -345,6 +403,7 @@ class LiveTile {
 
   private teardown() {
     this.gen++;
+    this.hasPlayed = false;
     this.cancelResume();
     this.h.clock(null);
     if (this.hls) {
@@ -379,6 +438,8 @@ class LiveTile {
     this.parked = true;
     this.video.pause();
     this.video.playbackRate = 1;
+    // hidden in the middle of a rewind, it leaves it (the page forgets a tile without a clock): back to what live keeps
+    this.clock.setBackBuffer(BACK_BUFFER_S);
     this.h.clock(null);
     this.h.playing(false);
     this.clearWaiting();
@@ -443,7 +504,7 @@ class LiveTile {
       if (hls !== this.hls) return;
       const d = hls.latestLevelDetails;
       if (d?.live && v.readyState >= 1) {
-        const at = Math.min(this.target(d), d.fragmentEnd - JUMP_LANDING_S);
+        const at = Math.min(this.target(d), this.endOf(d) - JUMP_LANDING_S);
         if (at > v.currentTime + RESUME_JUMP_S) {
           if (!final && !(at <= v.duration - JUMP_LANDING_S)) return; // the duration is not stretched yet
           const to = Math.min(at, v.duration - JUMP_LANDING_S);
@@ -484,10 +545,13 @@ class LiveTile {
     return d.edge + d.age - this.h.delay();
   }
 
-  /** The furthest a jump can land by playlist `d` (video time, s): JUMP_LANDING_S before the end of the whole
-   *  segments it lists and of the picture's duration. NaN while the picture has no duration. */
+  private endOf(d: LevelDetails): number {
+    return this.hls?.lowLatencyMode ? d.edge : d.fragmentEnd;
+  }
+
+  /** The furthest a jump can land inside the playlist and the video's duration. */
   private reach(d: LevelDetails): number {
-    return Math.min(d.fragmentEnd, this.video.duration) - JUMP_LANDING_S;
+    return Math.min(this.endOf(d), this.video.duration) - JUMP_LANDING_S;
   }
 
   private play() {
@@ -510,6 +574,11 @@ class LiveTile {
     this.h.blocked(on);
   }
 
+  private useWholeSegments() {
+    this.wholeSegments = true;
+    if (this.hls) this.hls.lowLatencyMode = false;
+  }
+
   private onWaiting = () => {
     if (this.parked) return;
     this.waiting = true;
@@ -517,13 +586,23 @@ class LiveTile {
     // longer passes for live
     this.waitTimer ??= setTimeout(() => {
       this.waitTimer = null;
-      if (this.waiting) this.h.stalled(true);
+      if (!this.waiting) return;
+      this.h.stalled(true);
+      // Exclude startup, seeks, backgrounding and instant replay. Two genuine
+      // playback stalls within 20 s lower the whole grid's request rate.
+      if (this.hasPlayed && this.hls?.lowLatencyMode && !this.h.rewound() &&
+          !this.video.seeking && !this.video.paused && !document.hidden && !this.resuming) {
+        const now = performance.now();
+        if (now - this.lastStall < 20_000) this.useWholeSegments();
+        this.lastStall = now;
+      }
     }, STALL_SHOW_MS);
   };
 
   private onPlaying = () => {
     // queued before a pause (the page's "Tap to start live" plays the hidden tiles for an instant): not live
     if (this.video.paused) return;
+    this.hasPlayed = true;
     this.clearWaiting();
     this.fails = 0;
     this.h.error(null);
@@ -597,7 +676,10 @@ class LiveTile {
   }
 
   private listedEnd(): number | null {
-    if (this.hls) return this.hls.latestLevelDetails?.fragmentEnd ?? null;
+    if (this.hls) {
+      const d = this.hls.latestLevelDetails;
+      return d ? this.endOf(d) : null;
+    }
     const r = this.video.seekable;
     return this.native && r.length ? r.end(r.length - 1) : null;
   }
@@ -609,6 +691,7 @@ export function HlsPlayer({
   src,
   active,
   delay,
+  rewound,
   kick,
   gone = false,
   className,
@@ -621,6 +704,8 @@ export function HlsPlayer({
   active: boolean;
   /** This tile's delay behind live now (s): where it starts, and where it rejoins live after being hidden. */
   delay: () => number;
+  /** Whether this tile is rewound in place now (hls.js then leaves the picture where the page put it). */
+  rewound?: () => boolean;
   /** Bumped by the page's "Tap to start live": a player whose play() was refused loads and plays again. */
   kick: number;
   /** The camera left the publishing list a moment ago: the tile stays a few seconds, reconnecting. */
@@ -639,9 +724,9 @@ export function HlsPlayer({
   const [playing, setPlaying] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const latest = useRef({ active, delay, onClock, onLive, onBlocked });
+  const latest = useRef({ active, delay, rewound, onClock, onLive, onBlocked });
   useEffect(() => {
-    latest.current = { active, delay, onClock, onLive, onBlocked };
+    latest.current = { active, delay, rewound, onClock, onLive, onBlocked };
   });
   const live = active && playing && !stalled && !err && !blocked;
   useEffect(() => {
@@ -663,6 +748,7 @@ export function HlsPlayer({
         setBlocked(on);
         latest.current.onBlocked?.(on);
       },
+      rewound: () => latest.current.rewound?.() ?? false,
     });
     tile.current = t;
     t.setActive(latest.current.active);
@@ -704,15 +790,14 @@ export function HlsPlayer({
   );
 }
 
-/** Same tiling as the replay page: two side by side (stacked in portrait),
- *  then 2 x 2, then 3 x 2. */
-function liveGridFor(n: number): string {
-  if (n <= 1) return "grid-cols-1 grid-rows-1";
-  if (n === 2) return "portrait:grid-rows-2 portrait:grid-cols-1 landscape:grid-cols-2 landscape:grid-rows-1";
-  if (n <= 4) return "grid-cols-2 grid-rows-2";
-  if (n <= 6) return "portrait:grid-cols-2 portrait:grid-rows-3 landscape:grid-cols-3 landscape:grid-rows-2";
-  // the club's two and up to seven high-speed cameras of the whole court
-  return "portrait:grid-cols-2 landscape:grid-cols-3 auto-rows-fr";
+function liveGridFor(n: number): CSSProperties {
+  const wide = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+  const tall = n <= 2 ? 1 : n <= 6 ? 2 : 3;
+  return {
+    "--ls-wide": wide, "--ls-tall": tall,
+    "--ls-wide-rows": Math.max(1, Math.ceil(n / wide)),
+    "--ls-tall-rows": Math.max(1, Math.ceil(n / tall)),
+  } as CSSProperties;
 }
 
 /** Focus, as on the replay page: "all", "group:<var|detector>", or one camera's path. */
@@ -722,27 +807,6 @@ function liveShown(focus: string, cam: CameraConfig): boolean {
 }
 
 const isClub = (c: CameraConfig) => (c.group ?? "var") === "var";
-
-type Plan = { common: number; delay: Record<string, number> };
-
-/** The delay behind live (s) of every camera on the page, so that all of them show the same moment of the court
- *  clock. A camera's Align offset is added to its times (a picture that arrives 1.4 s late has -1400): it needs that
- *  much less delay for the same moment. Each camera also has a floor, a whole segment plus the time to fetch the
- *  next one, and a ceiling, the playlist it can reach. The common delay is the least that gives every camera its
- *  floor: 2.5 s, or 3 s with a club camera and its 2 s segments; more when a club picture arrives late. Over every
- *  camera on the page, shown or not, so a camera shown again rejoins the same moment. `segs`: the segment lengths
- *  the players have read from their playlists. */
-function livePlan(cams: CameraConfig[], offsets: Record<string, number>, segs: Record<string, number>): Plan {
-  const need = cams.map((c) => {
-    const seg = Math.max(SEGMENT_S[c.group ?? "var"], segs[c.path] ?? 0);
-    const min = seg + FETCH_MARGIN_S;
-    return { path: c.path, off: (offsets[c.path] ?? 0) / 1000, min, max: Math.max(min, seg * (PLAYLIST_SEGMENTS - 1)) };
-  });
-  const common = Math.max(LIVE_DELAY_S, ...need.map((n) => n.min - n.off));
-  const delay: Record<string, number> = {};
-  for (const n of need) delay[n.path] = Math.min(n.max, Math.max(n.min, common + n.off));
-  return { common, delay };
-}
 
 /** Moves one playing tile toward its delay. `behind` (s): how much later than its target the picture is (negative:
  *  ahead of it). `jumped`: when each tile last jumped. */
@@ -784,6 +848,119 @@ function downloaded(v: HTMLVideoElement, t: number): boolean {
   return false;
 }
 
+/** One tile back where live sync wants it, `delay` s behind live, playing, with what live keeps behind the picture:
+ *  a seek inside its buffer (a tile of a rewind kept loading the live edge all along), else to a moment its playlist
+ *  lists (the steering's far jump, at once). Less than the steering's own jump (a tile a few hundred ms off) is left
+ *  to its rate nudges: a seek costs a decode from the keyframe. */
+function toLive(c: LiveClock, delay: number) {
+  c.setBackBuffer(BACK_BUFFER_S);
+  const v = c.video;
+  v.playbackRate = 1;
+  const latency = c.latency();
+  if (latency !== null) {
+    const to = v.currentTime + latency - delay;
+    if (Math.abs(to - v.currentTime) >= JUMP_IN_BUFFER_S && (downloaded(v, to) || to < (c.listedEnd() ?? -Infinity))) {
+      v.currentTime = to;
+    }
+  }
+  if (v.paused) v.play()?.catch(() => {});
+}
+
+/** The instant replay in place (2026-12-12, components/live-rewind.ts): the tiles shown back from live inside what
+ *  they hold. While it lasts the live steering stops (no 0.9-1.1x nudges, no jumps to the common delay): the tiles
+ *  play at 1x from where the rewind put them, a fixed distance behind live, and keep loading the live edge so LIVE
+ *  is a seek inside their buffers. */
+type Rewind = {
+  /** The tiles in it: on screen with a picture when it began. A tile whose player stops (hidden by full screen or
+   *  the camera choice, dropped and restarted) leaves it: a new player starts at live, with nothing of that moment.
+   *  So does one whose decoder hls.js rebuilds (its buffer goes with it), and one thrown ahead of the others that no
+   *  longer holds their moment (keepInStep). */
+  tiles: Set<string>;
+  /** Paused by the person. */
+  paused: boolean;
+};
+
+/** A tile of a rewind with a settled picture (not seeking, not waiting for data), as the sync loop read it. */
+type Settled = { path: string; clock: LiveClock; behind: number; delay: number };
+
+/** Keeps the tiles of a rewind on one moment (the sync loop, every SYNC_EVERY_MS). Nothing steers them while
+ *  rewound, but a tile can still fall out of step: a stall, a hole hls.js skipped, a decoder rebuilt. One that is
+ *  JUMP_IN_BUFFER_S or more off the moment most of them show (consensus) jumps to it when it holds it (a seek, no
+ *  download, at most every JUMP_GAP_MS, as live sync's own jumps); one thrown ahead that no longer holds it leaves
+ *  the rewind and goes back to live, where the page covers it ("Live picture, not in this replay"). Without this, such
+ *  a tile stayed seconds off beside the others, uncovered, until LIVE (review 2026-12-12). A tile waiting for data
+ *  is not in `settled` (as at live: it falls behind until it plays again, then jumps forward). */
+function keepInStep(rewind: Rewind, settled: Settled[], jumped: Map<HTMLVideoElement, number>, now: number) {
+  const ref = consensus(settled.map((s) => s.behind), JUMP_IN_BUFFER_S);
+  if (ref === null) return;
+  for (const s of settled) {
+    const v = s.clock.video;
+    const to = realign(spansOf(v.buffered), v.currentTime, s.behind - ref, JUMP_IN_BUFFER_S, JUMP_LANDING_S);
+    if (to === "drop") {
+      rewind.tiles.delete(s.path);
+      toLive(s.clock, s.delay);
+    } else if (to !== null && now - (jumped.get(v) ?? 0) > JUMP_GAP_MS) {
+      jumped.set(v, now);
+      // set before the seek, for where it lands: hls.js trims to it on the seek itself (LiveGrid move)
+      s.clock.setBackBuffer(keptBehind(ref));
+      v.currentTime = to;
+    }
+  }
+}
+
+/** What the instant-replay row shows while rewound. */
+type RewindUi = {
+  /** How far the pictures are behind LIVE (s, the lead tile's). */
+  depth: number;
+  /** How far back every tile in the rewind holds video (s behind LIVE). */
+  held: number;
+  paused: boolean;
+  tiles: string[];
+};
+
+/** The tiles in the rewind among `order` (the cameras on screen, in their order), with the lead first. */
+function rewindPaths(rewind: Rewind, order: string[], clocks: Record<string, LiveClock>): string[] {
+  return order.filter((p) => rewind.tiles.has(p) && clocks[p]);
+}
+
+/** The first of `paths` whose picture is dated: the tile the strip and the hand-off read. The camera in full screen,
+ *  else the first camera on screen (the club's angles come first, as the replay page's leader does). Every tile
+ *  keeps the same moment of the court clock within a few hundred ms, so any would do; one rule keeps it steady. */
+function leadOf(paths: string[], clocks: Record<string, LiveClock>): { path: string; clock: LiveClock; latency: number } | null {
+  for (const path of paths) {
+    const clock = clocks[path];
+    const latency = clock?.latency() ?? null;
+    if (clock && latency !== null) return { path, clock, latency };
+  }
+  return null;
+}
+
+/** Where the rewound tiles are, for the strip, or null while none of them has a dated picture (a moment: seeking). */
+function rewindReading(rewind: Rewind, order: string[], clocks: Record<string, LiveClock>, plan: Plan): RewindUi | null {
+  const paths = rewindPaths(rewind, order, clocks);
+  const lead = leadOf(paths, clocks);
+  if (!lead) return null;
+  const depth = depthOf(lead.latency, plan.delay[lead.path] ?? plan.common);
+  let held = Infinity;
+  for (const p of paths) {
+    const c = clocks[p];
+    const latency = c.latency();
+    if (latency === null) continue;
+    held = Math.min(held, depthOf(latency, plan.delay[p] ?? plan.common) + heldBehind(spansOf(c.video.buffered), c.video.currentTime));
+  }
+  // rounded, so the row re-renders only when what it shows changes
+  return {
+    depth: Math.round(depth * 10) / 10,
+    held: Math.round((Number.isFinite(held) ? held : depth) * 2) / 2,
+    paused: rewind.paused,
+    tiles: [...rewind.tiles],
+  };
+}
+
+const sameUi = (a: RewindUi | null, b: RewindUi | null) =>
+  a === b ||
+  (!!a && !!b && a.depth === b.depth && a.held === b.held && a.paused === b.paused && a.tiles.join() === b.tiles.join());
+
 /** A camera that left the publishing list, and where it was in the list. */
 type Leaving = { cam: CameraConfig; at: number };
 
@@ -818,6 +995,11 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   const [spread, setSpread] = useState<number | null>(null);
   const [detectorsGo, setDetectorsGo] = useState(false);
   const [leaving, setLeaving] = useState<Record<string, Leaving>>({});
+  /** The instant replay in place, or null at live (the players' hooks and the sync loop read the ref). */
+  const rewindRef = useRef<Rewind | null>(null);
+  const [rw, setRw] = useState<RewindUi | null>(null);
+  const [liveHeld, setLiveHeld] = useState(0);
+  const [gesture, setGesture] = useState<{ path: string; seconds: number; label: string; id: number } | null>(null);
 
   const cams = withLeaving(court.cameras, leaving);
   // what the sync loop, the camera poll and the players read between renders
@@ -825,7 +1007,15 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   const listedRef = useRef(court.cameras);
   const leavingRef = useRef(leaving);
   const offsetsRef = useRef(offsets);
-  const segsRef = useRef<Record<string, number>>({});
+  const segsRef = useRef<Record<string, Cadence>>({});
+  /** The cameras on screen now, in their order (the one in full screen alone): where the lead tile is chosen. */
+  const orderRef = useRef<string[]>([]);
+  /** The latest goLive / publishRewind / run-out hand-off, for the sync loop and the page's visibility handler. */
+  const goLiveRef = useRef<() => void>(() => {});
+  const publishRef = useRef<() => void>(() => {});
+  const runOutRef = useRef<() => void>(() => {});
+  /** The replay page has been asked for (the page is about to go): nothing hands off twice. */
+  const handedOff = useRef(false);
   const prefetched = useRef(false);
   useEffect(() => {
     camsRef.current = cams;
@@ -836,8 +1026,10 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     offsetsRef.current = offsets;
   }, [offsets]);
   /** A tile's delay behind live now (s). */
-  const delayOf = (path: string) =>
-    livePlan(camsRef.current, offsetsRef.current, segsRef.current).delay[path] ?? LIVE_DELAY_S;
+  const delayOf = (path: string) => {
+    const plan = livePlan(camsRef.current, offsetsRef.current, segsRef.current);
+    return plan.delay[path] ?? plan.common;
+  };
 
   useEffect(() => {
     // The cameras to show, and the Align offsets (they used to come from /api/replay/state every 30 s, which also
@@ -898,7 +1090,8 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
 
   useEffect(() => {
     // the detector tiles start after a second at the latest (a club camera that is down must not hold them)
-    const t = setTimeout(() => setDetectorsGo(true), DETECTOR_HEAD_START_MS);
+    // Start their own playlist handshake sooner over multiplexed HTTP.
+    const t = setTimeout(() => setDetectorsGo(true), preferParts() ? 250 : DETECTOR_HEAD_START_MS);
     return () => clearTimeout(t);
   }, []);
 
@@ -914,31 +1107,67 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
       const offs = offsetsRef.current;
       const tiles = Object.entries(clocks.current);
       for (const [path, c] of tiles) {
-        const s = c.segment();
+        const s = c.cadence();
         if (s) segsRef.current[path] = s;
       }
       const plan = livePlan(camsRef.current, offs, segsRef.current);
+      const rewind = rewindRef.current;
+      let runOut = false;
+      const settled: Settled[] = [];
       // the moment on screen of each tile that plays, on the court clock
       const at: number[] = [];
+      let held = REWIND_RANGE_S;
       for (const [path, c] of tiles) {
         const target = plan.delay[path] ?? plan.common;
-        c.setTarget(target);
+        c.setTarget(target, plan.parts);
         const v = c.video;
         const latency = c.latency();
+        if (rewind) {
+          // Rewound in place: no steering, the tiles play at 1x from where the rewind put them (keepInStep, below,
+          // only brings back one that fell out of step). The spread is still read, over the tiles in the rewind,
+          // paused ones too (a pause holds every tile on its frame).
+          if (latency === null || !rewind.tiles.has(path) || v.seeking || v.readyState < 2) continue;
+          at.push(now - latency * 1000 + (offs[path] ?? 0));
+          const depth = depthOf(latency, target);
+          // behind the picture only what the strip reaches (live-rewind keptBehind); LIVE puts BACK_BUFFER_S back
+          c.setBackBuffer(keptBehind(depth));
+          if (!rewind.paused && !v.paused && runningOut(spansOf(v.buffered), v.currentTime, depth)) runOut = true;
+          if (!c.stalled()) settled.push({ path, clock: c, behind: latency - target, delay: target });
+          continue;
+        }
         // a tile waiting for data, jumping, or not started yet is left out until it plays again
         if (latency === null || v.paused || v.seeking || v.readyState < 3 || c.stalled()) continue;
+        held = Math.min(held, c.native() ? 0 : heldBehind(spansOf(v.buffered), v.currentTime));
         at.push(now - latency * 1000 + (offs[path] ?? 0));
         steer(c, latency - target, jumped, now);
       }
+      if (rewind) keepInStep(rewind, settled, jumped, now);
+      else setLiveHeld(at.length ? Math.floor(held) : 0);
       // round, so the header re-renders only when the reading changes
       const worst = at.length > 1 ? Math.round((Math.max(...at) - Math.min(...at)) / 20) * 20 : null;
       setSpread((s) => (s === worst ? s : worst));
+      if (rewind) {
+        // every tile of the rewind lost its player (hidden, dropped): nothing is rewound any more
+        if (!rewind.tiles.size) goLiveRef.current();
+        else if (runOut) runOutRef.current();
+        else publishRef.current();
+      }
     }, SYNC_EVERY_MS);
     return () => clearInterval(sync);
   }, []);
 
+  useEffect(() => {
+    // A page hidden (another app, the screen off) leaves the rewind: in the background the browser pauses or slows the
+    // pictures, each its own way, and after AWAY_MS the players stop and start afresh, so the tiles could not come
+    // back on one moment. Back at live, the steering keeps them in step when the page is shown again.
+    const h = () => {
+      if (document.hidden && rewindRef.current) goLiveRef.current();
+    };
+    document.addEventListener("visibilitychange", h);
+    return () => document.removeEventListener("visibilitychange", h);
+  }, []);
+
   const groups = [...new Set(cams.map((c) => c.group ?? "var"))];
-  const highSpeed = cams.filter((c) => c.group === "detector").length;
   const focusNow = cams.some((c) => liveShown(focus, c)) ? focus : "all";
   const shownCams = cams.filter((c) => liveShown(focusNow, c));
   const fullShown = fullCam !== null && cams.some((c) => c.path === fullCam);
@@ -970,7 +1199,217 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     return () => clearTimeout(t);
   }, [anyLive, court.slug, router]);
 
+  useEffect(() => {
+    orderRef.current = onScreen.map((c) => c.path);
+  });
+
+  // ---- instant replay in place (components/live-rewind.ts) ----
+
+  /** The tiles that can join a rewind starting now: on screen, with a picture, not waiting for a tap. A camera that
+   *  is down or still connecting has nothing to rewind (and the replay page has nothing of that moment either). */
+  const rewindable = () =>
+    orderRef.current.filter((p) => {
+      const c = clocks.current[p];
+      return !!c && !blockedSet[p] && c.video.readyState >= 2 && c.latency() !== null;
+    });
+  /** The tiles a move acts on: the rewind's, or the ones that can start one. */
+  const moving = () => {
+    const rewind = rewindRef.current;
+    return rewind ? rewindPaths(rewind, orderRef.current, clocks.current) : rewindable();
+  };
+
+  const publishRewind = () => {
+    const rewind = rewindRef.current;
+    if (!rewind) return setRw(null);
+    const r = rewindReading(rewind, orderRef.current, clocks.current, livePlan(camsRef.current, offsetsRef.current, segsRef.current));
+    if (r) setRw((u) => (sameUi(u, r) ? u : r));
+  };
+
+  /** To the replay page, `back` s before the frame on the lead tile, paused there or playing. `ago` is resolved
+   *  there against the server's clock: a live frame is dated by its distance behind live, and a tablet's own clock
+   *  may be seconds off. With no tile to read: `back` s behind where live sync would be, or (for "Replay") the
+   *  replay's usual opening. */
+  const handOff = (paths: string[], back: number, paused: boolean) => {
+    const lead = leadOf(paths, clocks.current);
+    const common = livePlan(camsRef.current, offsetsRef.current, segsRef.current).common;
+    const ago = lead ? handoffAgo(lead.latency, offsetsRef.current[lead.path] ?? 0, back) : back > 0 ? handoffAgo(common, 0, back) : null;
+    handedOff.current = true;
+    router.push(replayHref(court.slug, ago, paused));
+  };
+  /** A rewound tile about to run out of what it can play (runningOut): the replay page plays on from the frame on
+   *  screen, once. */
+  const runOut = () => {
+    const rewind = rewindRef.current;
+    if (!rewind || handedOff.current) return;
+    handOff(rewindPaths(rewind, orderRef.current, clocks.current), 0, false);
+  };
+
+  /** How far a tile's picture is behind where live sync puts it (s, latency less its delay; negative: ahead of it),
+   *  or null without a dated picture. */
+  const behindOf = (path: string): number | null => {
+    const latency = clocks.current[path]?.latency() ?? null;
+    return latency === null ? null : latency - delayOf(path);
+  };
+
+  /** -10 s, -30 s and the strip: every tile of the rewind (the tiles on screen with a picture, when it starts) moves
+   *  to `toDepth(from)` s behind LIVE, `from` being where the pictures are now, inside what it holds -- a seek, nothing
+   *  to download -- and plays on at 1x (or stays paused). The tiles in step move by the same amount, so they stay as
+   *  close together as live sync had them (120-320 ms); one out of step (a stall, a jump live sync had not made yet:
+   *  up to 1-3 s) lands on the others' moment instead, rather than staying that far off beside them for the whole
+   *  rewind (review 2026-12-12). When any of them does not hold that moment, the replay page opens there instead,
+   *  paused if the rewind was (a referee stopped on a frame goes on looking from there): a tile left out would show
+   *  another moment beside the others. */
+  const move = (toDepth: (from: number) => number) => {
+    const rewind = rewindRef.current;
+    const paths = moving();
+    const behind: Record<string, number | null> = {};
+    for (const p of paths) behind[p] = behindOf(p);
+    // Where the pictures are: the moment most of them show, so that one tile out of step moves alone; at live
+    // without a majority, where live sync puts them; rewound without one (two tiles apart), the lead's.
+    const ref = consensus(paths.flatMap((p) => behind[p] ?? []), JUMP_IN_BUFFER_S) ?? (rewind ? null : 0);
+    const lead = leadOf(paths, clocks.current);
+    const leadBehind = lead ? (behind[lead.path] ?? 0) : 0;
+    const from = Math.max(0, ref ?? leadBehind);
+    const to = toDepth(from);
+    // forward to LIVE (or so close to it that it is LIVE)
+    if (rewind && to <= LIVE_SNAP_S) return goLive();
+    const by = to - from;
+    const tiles = paths.map((path) => {
+      const c = clocks.current[path];
+      const v = c.video;
+      return { path, now: v.currentTime, spans: spansOf(v.buffered), native: c.native(), by: landingBy(behind[path], ref, by, JUMP_IN_BUFFER_S) };
+    });
+    const plan = to <= MAX_DEPTH_S ? planRewind(tiles, by, JUMP_LANDING_S) : null;
+    // forward past what is downloaded is next to LIVE; back past it, the replay page (from the lead's frame to `to`)
+    if (!plan) return rewind && by < 0 ? goLive() : handOff(paths, to - leadBehind, rewind?.paused ?? false);
+    const next = rewind ?? { tiles: new Set(paths), paused: false };
+    rewindRef.current = next;
+    for (const t of tiles) {
+      const c = clocks.current[t.path];
+      const v = c.video;
+      // What hls.js keeps behind the picture, for where the tile lands, set BEFORE it moves: hls.js trims to it on
+      // the seek itself (FRAG_CHANGED on "seeked"), before the sync loop's next tick would set it. Set after, a move
+      // forward from 30 s back to 10 s back kept 5 s behind the picture instead of 25 -- the stretch the strip shows
+      // -- and the next -10 s went to the replay page (measured 2026-12-12, Chrome, hls.js 1.7.5).
+      c.setBackBuffer(keptBehind((behind[t.path] ?? from) + t.by));
+      v.playbackRate = 1;
+      v.currentTime = plan[t.path];
+      if (!next.paused && v.paused) v.play()?.catch(() => {});
+    }
+    publishRewind();
+  };
+  /** -10 s / -30 s (J): `by` s further back (negative: forward). */
+  const rewindBy = (by: number) => move((from) => from + by);
+
+  const skip = (seconds: number, path?: string) => {
+    // Forward from the live edge must never open the archive with a future date.
+    const atLive = seconds > 0 && !rewindRef.current;
+    if (!atLive) rewindBy(-seconds);
+    if (path) {
+      const label = seconds > 0 && !rewindRef.current ? "Live" : seconds > 0 ? "+3 s" : "−3 s";
+      setGesture(previous => ({ path, seconds, label, id: (previous?.id ?? 0) + 1 }));
+    }
+  };
+
+  /** A tap or a release on the strip, `depth` s behind LIVE. */
+  const seekDepth = (depth: number) => {
+    if (!leadOf(moving(), clocks.current) || depth < LIVE_SNAP_S) return goLive();
+    move(() => depth);
+  };
+
+  /** Play / Pause on the rewound tiles. A picture paused until it is MAX_DEPTH_S behind live cannot play on here (the
+   *  live playlist would no longer list what follows what the tiles hold): Play opens that frame on the replay page,
+   *  playing. */
+  const togglePause = () => {
+    const rewind = rewindRef.current;
+    if (!rewind) {
+      const paths = rewindable();
+      if (!paths.length) return;
+      // Native HLS has no reliable DVR buffer. The archive can hold this frame.
+      if (paths.some(p => clocks.current[p].native())) return openReplay();
+      rewindRef.current = { tiles: new Set(paths), paused: true };
+      for (const p of paths) clocks.current[p].video.pause();
+      publishRewind();
+      return;
+    }
+    const paths = rewindPaths(rewind, orderRef.current, clocks.current);
+    if (rewind.paused) {
+      const lead = leadOf(paths, clocks.current);
+      if (lead && depthOf(lead.latency, delayOf(lead.path)) <= LIVE_SNAP_S) return goLive();
+      if (lead && depthOf(lead.latency, delayOf(lead.path)) > MAX_DEPTH_S) return handOff(paths, 0, false);
+      for (const p of paths) {
+        const v = clocks.current[p].video;
+        v.playbackRate = 1;
+        v.play()?.catch(() => {});
+      }
+    } else {
+      for (const p of paths) clocks.current[p].video.pause();
+    }
+    rewindRef.current = { ...rewind, paused: !rewind.paused };
+    publishRewind();
+  };
+
+  /** LIVE: every tile back where live sync wants it (its delay behind live, toLive), the steering on again. A tile of
+   *  the rewind kept loading the live edge all along, so that moment is downloaded: a seek inside its buffer. */
+  const goLive = () => {
+    const rewind = rewindRef.current;
+    rewindRef.current = null;
+    setRw(null);
+    if (!rewind) return;
+    for (const [path, c] of Object.entries(clocks.current)) {
+      if (blockedSet[path]) {
+        c.setBackBuffer(BACK_BUFFER_S);
+        continue; // "Tap to start live" starts it
+      }
+      toLive(c, delayOf(path));
+    }
+  };
+
+  /** "Replay": the replay page, paused on the frame on screen. The tiles stop on that frame first (a paused rewind,
+   *  with LIVE and Play at hand), so the picture holds still while the replay page comes, and opens on it. */
+  const openReplay = () => {
+    const paths = moving();
+    const lead = leadOf(paths, clocks.current);
+    if (!lead) return router.push(`/courts/${court.slug}`);
+    const ago = handoffAgo(lead.latency, offsetsRef.current[lead.path] ?? 0);
+    rewindRef.current = { tiles: rewindRef.current?.tiles ?? new Set(paths), paused: true };
+    for (const p of paths) clocks.current[p].video.pause();
+    publishRewind();
+    handedOff.current = true;
+    router.push(replayHref(court.slug, ago, true));
+  };
+  /** The Replay links: a plain click opens the frame on screen; one that opens a new tab or window keeps the link's
+   *  own address (the replay's usual opening). */
+  const onReplayClick = (e: ReactMouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    openReplay();
+  };
+
+  /** The cameras on screen under a camera choice (all of them when it matches none). */
+  const shownFor = (f: string) => {
+    const choice = cams.some((c) => liveShown(f, c)) ? f : "all";
+    return cams.filter((c) => liveShown(choice, c)).map((c) => c.path);
+  };
+  /** Before cameras are shown: one not on screen now has nothing of the rewound moment (a hidden tile loads nothing,
+   *  and MediaMTX's live playlist lists only its last seconds), so the rewind ends and every tile goes back to LIVE.
+   *  Hiding cameras (full screen on one, fewer cameras) keeps it on the ones still shown. */
+  const showing = (next: string[]) => {
+    if (rewindRef.current && next.some((p) => !onScreenPaths.has(p))) goLive();
+  };
+  const chooseFocus = (f: string) => {
+    showing(shownFor(f));
+    setFocus(f);
+  };
+
+  useEffect(() => {
+    goLiveRef.current = goLive;
+    publishRef.current = publishRewind;
+    runOutRef.current = runOut;
+  });
+
   const startAll = () => {
+    if (rewindRef.current) goLive();
     // In the tap itself: one play() per video lets each of them play from now on (WebKit lifts its tap rule per
     // element); the hidden ones stop again at once. The tiles then load and play (kick).
     for (const v of pageRef.current?.querySelectorAll("video") ?? []) {
@@ -984,6 +1423,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   const leaveFull = () => {
     const doc = document as FsDoc;
     if (doc.fullscreenElement ?? doc.webkitFullscreenElement) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
+    showing(shownFor(focusBeforeFull.current ?? focus));
     setFullCam(null);
     if (focusBeforeFull.current !== null) setFocus(focusBeforeFull.current);
     focusBeforeFull.current = null;
@@ -1009,7 +1449,9 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   const switchFull = (dir: -1 | 1) => {
     const list = cams.map((c) => c.path);
     if (fullCam === null || list.length < 2) return;
-    setFullCam(list[(list.indexOf(fullCam) + dir + list.length) % list.length]);
+    const next = list[(list.indexOf(fullCam) + dir + list.length) % list.length];
+    showing([next]);
+    setFullCam(next);
   };
   useEffect(() => {
     const h = () => {
@@ -1023,7 +1465,8 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
       document.removeEventListener("webkitfullscreenchange", h);
     };
   }, []);
-  // keyboard: F full screen (the first camera on screen), , . other cameras, Esc leaves
+  // F toggles full screen, comma/period switch cameras, J rewinds 10 s,
+  // arrows move 3 s, K/space pause and End returns to live.
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -1034,6 +1477,15 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
         if (target) toggleFull(target);
       } else if (fullCam !== null && (k === "," || k === ".")) switchFull(k === "," ? -1 : 1);
       else if (e.key === "Escape" && fullCam !== null) leaveFull();
+      else if (k === "j") rewindBy(10);
+      else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        skip(e.key === "ArrowLeft" ? -3 : 3);
+      } else if ((e.code === "Space" && tag !== "BUTTON" && tag !== "A") || k === "k") {
+        // (or a focused button takes the space too)
+        e.preventDefault();
+        togglePause();
+      } else if (rewindRef.current && e.key === "End") goLive();
     };
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
@@ -1042,180 +1494,173 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   return (
     <div
       ref={pageRef}
-      className={`live-page flex flex-col overflow-y-auto fade ${fullShown ? "fixed inset-0 z-[60]" : ""}`}
-      style={{
-        height: fullShown ? "100dvh" : "calc(100dvh - var(--chrome-top))",
-        background: fullShown ? "var(--bg)" : undefined,
-        paddingTop: fullShown ? "env(safe-area-inset-top)" : undefined,
-      }}
+      className={`live-page live-station ${fullShown ? "ls-full" : ""}`}
+      style={{ height: fullShown ? "100dvh" : "calc(100dvh - var(--chrome-top))" }}
     >
-      <div
-        className={`shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
-        style={{ borderBottom: "1px solid var(--line)" }}
-      >
-        <Link
-          href="/courts"
-          prefetch={false}
-          className="grid place-items-center h-9 w-9 rounded-full muted hover:!text-[var(--accent)]"
-          aria-label="back to courts"
-        >
-          <ChevronLeft className="icon" aria-hidden />
-        </Link>
-        <h1 className="display text-2xl sm:text-[1.7rem] pt-0.5 truncate min-w-0">{court.name}</h1>
-        {/* what is really coming in: "Live" with a moving picture, else said plainly */}
-        <span
-          className={`pill tabular-nums ${liveCount > 0 ? "pill-live" : "pill-bad"}`}
-          title={`${liveCount} of the ${onScreen.length} cameras on screen streaming`}
-        >
-          {liveCount > 0 && <span className="dot live" />}
-          {liveCount > 0 ? (liveCount < onScreen.length ? `Live · ${liveCount}/${onScreen.length}` : "Live") : "No signal"}
-        </span>
-        {highSpeed > 0 && (
-          <span className="pill pill-quiet hidden sm:inline-flex" title="The in/out system's high-speed cameras, sent by the detector PC while it runs">
-            +{highSpeed} high-speed
-          </span>
-        )}
-        {spread !== null && (
-          <span
-            className={`pill tabular-nums ${spread <= SYNC_OK_MS ? "pill-ok" : "pill-quiet"}`}
-            title="The cameras are held on the same moment (the time each frame reached the server, with the Align offsets)"
-          >
-            {spread <= SYNC_OK_MS ? "In sync" : `Syncing ${(spread / 1000).toFixed(1)} s`}
-          </span>
-        )}
-        <Link href={`/courts/${court.slug}`} prefetch={false} className="btn btn-accent ml-auto !min-h-10 text-sm sm:order-last">
-          <History className="icon" aria-hidden />
-          <span className="hidden sm:inline">Replay</span>
-        </Link>
+      <div className="ls-bar">
+        <div className="ls-title">
+          <Link href="/courts" prefetch={false} aria-label="back to courts"><ArrowLeft aria-hidden /></Link>
+          <h1>{court.name}</h1>
+        </div>
         {cams.length > 1 && !fullShown && (
-          // which cameras: as on the replay page; a row of its own on a phone
-          <div className="flex gap-1 basis-full sm:basis-auto sm:ml-auto items-center" role="group" aria-label="cameras shown">
-            <button
-              className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap"
-              aria-pressed={focusNow === "all"}
-              onClick={() => setFocus("all")}
-            >
-              {cams.length === 2 ? "Both" : "All"}
+          <div className="ls-views" role="group" aria-label="cameras shown">
+            <button aria-pressed={focusNow === "all"} onClick={() => chooseFocus("all")}>
+              <Grid2X2 aria-hidden />{cams.length === 2 ? "Both" : "All"}
+              {cams.length > 2 && <span aria-hidden>{cams.length}</span>}
             </button>
-            {groups.length > 1 &&
-              groups.map((g) => (
-                <button
-                  key={g}
-                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap"
-                  aria-pressed={focusNow === `group:${g}`}
-                  onClick={() => setFocus(`group:${g}`)}
-                >
-                  {g === "var" ? "VAR" : "High-speed"}
-                </button>
-              ))}
-            <select
-              aria-label="show one camera"
-              className="!text-xs !min-h-8 px-1 flex-1 sm:flex-none min-w-0 rounded-lg"
-              style={
-                cams.some((c) => c.path === focusNow)
-                  ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
-                  : { background: "transparent" }
-              }
-              value={cams.some((c) => c.path === focusNow) ? focusNow : ""}
-              onChange={(e) => e.target.value && setFocus(e.target.value)}
-            >
-              <option value="">One camera…</option>
-              {cams.map((cam) => (
-                <option key={cam.path} value={cam.path}>
-                  {cam.label}
-                </option>
-              ))}
-            </select>
+            {groups.length > 1 && groups.map(g => (
+              <button key={g} aria-pressed={focusNow === `group:${g}`} onClick={() => chooseFocus(`group:${g}`)}>
+                {g === "var" ? <Columns2 aria-hidden /> : <Gauge aria-hidden />}
+                {g === "var" ? "VAR" : "High-speed"}
+              </button>
+            ))}
+            <label className="ls-focus" data-focus={cams.some(c => c.path === focusNow)}>
+              <Focus aria-hidden />
+              <span>{cams.find(c => c.path === focusNow)?.label ?? "Focus"}</span>
+              <ChevronDown aria-hidden />
+              <select
+                aria-label="show one camera"
+                value={cams.some(c => c.path === focusNow) ? focusNow : ""}
+                onChange={e => chooseFocus(e.target.value || "all")}
+              >
+                <option value="">All cameras</option>
+                {cams.map(c => <option key={c.path} value={c.path}>{c.label}</option>)}
+              </select>
+            </label>
           </div>
         )}
+        <div className="ls-status">
+          {spread !== null && (
+            <span className="ls-sync" title="Distance between synchronized camera clocks">
+              {spread <= SYNC_OK_MS ? "In sync" : `Syncing ${(spread / 1000).toFixed(1)} s`}
+            </span>
+          )}
+          {rw ? (
+            <span className="pill ls-delayed">
+              {rw.paused ? <Pause fill="currentColor" aria-hidden /> : <RotateCcw aria-hidden />}
+              {rw.paused ? "Paused" : "Replay"}{rw.depth >= .5 && ` · ${fmtDepth(rw.depth)}`}
+            </span>
+          ) : (
+            <span className={`pill ${liveCount ? "pill-live" : "pill-bad"}`} title={`${liveCount} of ${onScreen.length} cameras streaming`}>
+              {liveCount > 0 && <span className="dot live" />}
+              {liveCount ? (liveCount < onScreen.length ? `Live · ${liveCount}/${onScreen.length}` : "Live") : "No signal"}
+            </span>
+          )}
+        </div>
       </div>
-      <div
-        className={`tiles relative flex-1 grid gap-1 p-1 ${liveGridFor(onScreen.length)}`}
-        style={{ minHeight: "clamp(200px, 45dvh, 520px)" }}
-      >
-        {/* Every camera keeps its tile and player; the ones not on screen are hidden (no grid cell) and load
-            nothing. Leaving full screen or going back to All used to rebuild five players from nothing. */}
-        {cams.map((cam) => {
-          const shown = onScreenPaths.has(cam.path);
-          const club = isClub(cam);
-          return (
-            <div
-              key={cam.path}
-              hidden={!shown}
-              className="tile relative min-h-0 rounded-lg overflow-hidden"
-              style={{ background: "#000", border: fullShown ? "none" : "1px solid var(--line)" }}
-            >
-              <ZoomPan className="w-full h-full">
-                <HlsPlayer
-                  src={`/api/video/hls/${encodeURIComponent(cam.path)}/index.m3u8`}
-                  active={shown && (club || detectorsMayStart)}
-                  delay={() => delayOf(cam.path)}
-                  kick={kick}
-                  gone={cam.path in leaving}
-                  onClock={(c) => {
-                    if (c) clocks.current[cam.path] = c;
-                    else delete clocks.current[cam.path];
-                  }}
-                  onLive={(on) => tileLive(cam.path, club, on)}
-                  onBlocked={(on) => setBlockedSet((m) => (!!m[cam.path] === on ? m : { ...m, [cam.path]: on }))}
-                />
-              </ZoomPan>
-              {shown &&
-                (fullShown && cams.length > 1 ? (
-                  <div className="absolute left-2 top-2 z-10 flex items-center gap-1">
-                    <button className="zoom-btn !px-2" onClick={() => switchFull(-1)} aria-label="previous camera" title="Previous camera (,)">
-                      <ChevronLeft className="icon" aria-hidden />
-                    </button>
-                    <div className="tile-label pointer-events-none">{cam.label}</div>
-                    <button className="zoom-btn !px-2" onClick={() => switchFull(1)} aria-label="next camera" title="Next camera (.)">
-                      <ChevronRight className="icon" aria-hidden />
+      <div className="ls-view">
+        <div className="tiles ls-tiles" style={liveGridFor(onScreen.length)}>
+          {/* Keep every decoder mounted. The active flag gates the network for hidden tiles. */}
+          {cams.map((cam, i) => {
+            const shown = onScreenPaths.has(cam.path);
+            const club = isClub(cam);
+            return (
+              <div key={cam.path} hidden={!shown} className="tile ls-tile">
+                {shown && (
+                  <div className="ls-caption">
+                    {fullShown && cams.length > 1 && (
+                      <button onClick={() => switchFull(-1)} aria-label="previous camera" title="Previous camera (,)">
+                        <ChevronLeft aria-hidden />
+                      </button>
+                    )}
+                    <span className="ls-key" aria-hidden>{String.fromCharCode(65 + i)}</span>
+                    <span className="ls-name" title={cam.label}>{cam.label.replace(/^Detector\s*·\s*/, "")}</span>
+                    <span className="ls-fps">{cam.fps} fps</span>
+                    {fullShown && cams.length > 1 && (
+                      <button onClick={() => switchFull(1)} aria-label="next camera" title="Next camera (.)">
+                        <ChevronRight aria-hidden />
+                      </button>
+                    )}
+                    <button
+                      className="tile-full"
+                      aria-label={fullShown ? "leave full screen" : `${cam.label} full screen`}
+                      title={fullShown ? "Leave full screen (Esc or F)" : "Full screen (F)"}
+                      onClick={() => toggleFull(cam.path)}
+                    >
+                      {fullShown ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
                     </button>
                   </div>
-                ) : (
-                  <div className="absolute left-2 top-2 tile-label pointer-events-none">{cam.label}</div>
-                ))}
-              {shown && (
-                <button
-                  className="tile-full !min-h-9 !min-w-9 !px-2 absolute right-2 bottom-2 z-10 rounded-full glass inline-flex items-center justify-center"
-                  aria-label={fullShown ? "leave full screen" : `${cam.label} full screen`}
-                  title={fullShown ? "Leave full screen (Esc or F)" : "Full screen (F)"}
-                  onClick={() => toggleFull(cam.path)}
-                >
-                  {fullShown ? <Minimize2 className="icon" aria-hidden /> : <Maximize2 className="icon" aria-hidden />}
-                </button>
-              )}
-            </div>
-          );
-        })}
-        {blocked && (
-          // the browser will not start video without a tap (an iPad in Low Power Mode): one tap starts every tile
-          <button type="button" className="absolute inset-0 z-20 grid place-items-center bg-black/50" onClick={startAll}>
-            <span className="btn btn-accent pointer-events-none">
-              <Play className="icon" aria-hidden />
-              Tap to start live
-            </span>
-          </button>
-        )}
-      </div>
-      {/* instant replay: open the replay that far back, already playing */}
-      <div
-        className="shrink-0 px-2 sm:px-3 pt-2 space-y-1.5"
-        style={{
-          borderTop: "1px solid var(--line)",
-          background: "var(--panel)",
-          paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))",
-        }}
-      >
-        <div className="instant-row flex items-center gap-1.5">
-          <span className="eyebrow hidden sm:inline pr-1">Instant replay</span>
-          {[10, 30, 60].map((s) => (
-            <Link key={s} href={`/courts/${court.slug}?back=${s}`} prefetch={false} className="btn btn-accent flex-1 sm:flex-none !min-h-11">
-              <RotateCcw className="icon" aria-hidden />
-              {s} s
-            </Link>
-          ))}
+                )}
+                <ZoomPan className="ls-video" skip={seconds => skip(seconds, cam.path)}>
+                  <HlsPlayer
+                    src={`/api/video/hls/${encodeURIComponent(cam.path)}/index.m3u8`}
+                    active={shown && (club || detectorsMayStart)}
+                    delay={() => delayOf(cam.path)}
+                    rewound={() => !!rewindRef.current?.tiles.has(cam.path)}
+                    kick={kick}
+                    gone={cam.path in leaving}
+                    onClock={(c) => {
+                      if (c) clocks.current[cam.path] = c;
+                      else {
+                        delete clocks.current[cam.path];
+                        // its player stopped (hidden, dropped): whatever it starts again at is not the rewound moment
+                        rewindRef.current?.tiles.delete(cam.path);
+                      }
+                    }}
+                    onLive={(on) => tileLive(cam.path, club, on)}
+                    onBlocked={(on) => setBlockedSet((m) => (!!m[cam.path] === on ? m : { ...m, [cam.path]: on }))}
+                  />
+                </ZoomPan>
+                {shown && gesture?.path === cam.path && (
+                  <span key={gesture.id} className={`ls-gesture ${gesture.seconds > 0 ? "is-right" : ""}`} aria-hidden
+                    onAnimationEnd={() => setGesture(g => g?.id === gesture.id ? null : g)}>
+                    {gesture.seconds > 0 ? <RotateCw /> : <RotateCcw />}{gesture.label}
+                  </span>
+                )}
+                {shown && rw && !rw.tiles.includes(cam.path) && liveSet[cam.path] && (
+                  <div className="ls-excluded">
+                    <span>Live picture, not in this replay</span>
+                    <button onClick={goLive}>Back to live</button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          {blocked && (
+            <button type="button" className="ls-blocked" onClick={startAll}>
+              <span className="btn btn-accent"><Play aria-hidden />Tap to start live</span>
+            </button>
+          )}
         </div>
-        <p className="text-xs muted">Live runs a few seconds behind the court. For anything disputed, use replay.</p>
+      </div>
+      <div className="ls-deck">
+        <div className="ls-position">
+          <span className="ls-time">{rw ? fmtDepth(rw.depth) : `Last ${REWIND_RANGE_S} s`}</span>
+          <LiveRewindBar depth={rw?.depth ?? 0} held={rw?.held ?? liveHeld} onSeek={seekDepth} className="ls-rail" />
+          <button className="ls-return" onClick={goLive} title="Back to live (End)" aria-label="LIVE" disabled={!rw}>
+            <span className="dot live" aria-hidden />{rw ? "Back to live" : "Live"}
+          </button>
+        </div>
+        <div className="instant-row ls-actions">
+          <div className="ls-jumps">
+            <button className="ls-last" onClick={() => rewindBy(10)} title="Back 10 seconds on these pictures (J)" aria-label="−10 s">
+              <History aria-hidden /><span className="ls-wide">Replay last 10 s</span><span className="ls-short">−10 s</span>
+            </button>
+            <button onClick={() => rewindBy(30)} title="Back 30 seconds on these pictures">−30 s</button>
+          </div>
+          <div className="ls-transport" role="group" aria-label="Playback">
+            <button onClick={() => skip(-3)} aria-label="Back 3 seconds" title="Back 3 seconds (←)">
+              <RotateCcw aria-hidden /><span>3</span>
+            </button>
+            <button className="ls-play" onClick={togglePause} disabled={!rw && !anyLive} aria-label={rw?.paused ? "Play" : "Pause"}
+              title={rw?.paused ? "Play (K)" : "Pause (K)"}>
+              {rw?.paused ? <Play fill="currentColor" aria-hidden /> : <Pause fill="currentColor" aria-hidden />}
+            </button>
+            <button onClick={() => skip(3)} aria-label="Forward 3 seconds" title="Forward 3 seconds (→)" disabled={!rw}>
+              <RotateCw aria-hidden /><span>3</span>
+            </button>
+          </div>
+          <div className="ls-open">
+            <span className="ls-hint">Double-tap either side to skip 3 s</span>
+            <Link href={`/courts/${court.slug}`} prefetch={false} onClick={onReplayClick} aria-label="Replay"
+              title="Open this moment in the full replay">
+              <SlidersHorizontal aria-hidden /><span className="ls-wide">Full replay</span><span className="ls-short">Replay</span>
+            </Link>
+          </div>
+        </div>
+        {rw?.paused && rw.depth > MAX_DEPTH_S && (
+          <p className="ls-expired">Press Play to continue from this frame in the full replay.</p>
+        )}
       </div>
     </div>
   );

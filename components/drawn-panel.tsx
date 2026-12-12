@@ -8,11 +8,8 @@ import { fmtClock } from "@/lib/time";
 /**
  * DRAWN REPLAY (lib/drawn.ts): the detector cameras' recent minutes drawn
  * by the detector PC -- the wall, the box, the ball's trail, every IN / OUT
- * with its reason -- as 5-second pieces that arrive one by one. Opening the
- * replay page asks for the last two minutes (nothing is drawn unless someone
- * opens Replay; a drawing asked for in the last 2.5 minutes is reused only
- * while it still reaches within 20 s of the asked end, see lib/drawn.ts
- * createRequest); the pieces play in order as they arrive, the next one as
+ * with its reason -- as 5-second pieces that arrive one by one. Only a time-range button in the open panel can request a drawing.
+ * The pieces play in order as they arrive, the next one as
  * soon as it is there. Not live: the drawing needs the camera's recording.
  * Its progress is followed only while the panel is open.
  */
@@ -62,10 +59,11 @@ export function DrawnPanel({
   const [rate, setRate] = useState(1);
   const [pos, setPos] = useState(0);
   const video = useRef<HTMLVideoElement | null>(null);
-  const asked = useRef(false);
+  const [requesting, setRequesting] = useState(false);
 
   const ask = useCallback(
     async (seconds: number, to?: number) => {
+      setRequesting(true);
       setErr(null);
       try {
         const r = await fetch("/api/drawn", {
@@ -80,18 +78,12 @@ export function DrawnPanel({
         setPlaying(true);
       } catch (e) {
         setErr((e as Error).message);
+      } finally {
+        setRequesting(false);
       }
     },
     [court],
   );
-
-  // opening Replay asks for the last two minutes, once
-  useEffect(() => {
-    if (asked.current || cams.length === 0) return;
-    asked.current = true;
-    const t = setTimeout(() => void ask(DEFAULT_SECONDS), 0);
-    return () => clearTimeout(t);
-  }, [ask, cams.length]);
 
   // follow the drawing until it is done, while the panel is open: closed, nobody reads it (it was asked every
   // 1.5 s for the whole drawing on every replay open, readers 2026-12-10); opening it reads it at once
@@ -168,7 +160,7 @@ export function DrawnPanel({
   const status = err
     ? err
     : !req
-      ? "Asking the court computer to draw the last two minutes…"
+      ? requesting ? "Requesting video…" : "Choose a time range to draw."
       : req.state === "error"
         ? req.message ?? "The drawing failed."
         : req.state === "waiting" && !req.agentOnline
@@ -210,6 +202,7 @@ export function DrawnPanel({
             reused only when it reaches within 20 s of that end (lib/drawn.ts createRequest) */}
         <button
           className="!text-xs !min-h-8 px-2 inline-flex items-center gap-1"
+          disabled={requesting}
           onClick={() => void ask(DEFAULT_SECONDS, getNewest?.() ?? undefined)}
         >
           <RotateCcw className="icon" aria-hidden />
@@ -217,6 +210,7 @@ export function DrawnPanel({
         </button>
         <button
           className="!text-xs !min-h-8 px-2"
+          disabled={requesting}
           title="The 60 seconds before the moment the replay shows, and 30 after"
           onClick={() => {
             const w = getWall();
@@ -245,7 +239,7 @@ export function DrawnPanel({
           />
         ) : (
           <div className="absolute inset-0 grid place-items-center text-sm muted px-4 text-center">
-            {req?.state === "error" ? status : "The first 5 seconds appear here as soon as they are drawn."}
+            {!req || req.state === "error" ? status : "The first 5 seconds appear here as soon as they are drawn."}
           </div>
         )}
         {current && (

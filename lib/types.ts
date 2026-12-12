@@ -172,4 +172,4 @@ export type MarkPoint = {
 };
 export type Mark = MarkCall | MarkPoint;
 /** GET /api/overlay/marks?court=: each game (run) the court PC sent, with its side names. */
-export type CourtMarks = { run: string; sides: Record<string, string>; marks: Mark[] };
+export type CourtMarks = { run: string; start?: { t: number; cam: string }; sides: Record<string, string>; marks: Mark[] };

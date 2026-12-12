@@ -18,18 +18,26 @@ export type WallRange = [number, number];
 
 /** Seconds of video downloaded ahead of the playhead (hls.js maxBufferLength). The console picks one per camera
  *  from what it is doing (components/replay-console.tsx, applyBudgets): six full-rate cameras share one line, and
- *  every byte fetched ahead competes with the picture someone is waiting for (readers 2026-12-10). */
+ *  every byte fetched ahead competes with the picture someone is waiting for (readers 2026-12-10).
+ *  Never 0: hls.js loads nothing at all with a budget of 0 (not even the segment holding the playhead). */
 export const AHEAD = {
   /** playing: the camera the clock follows, and every camera while one or two are shown */
   playing: 10,
   /** playing with more than two cameras shown: the others (six cameras need ~20 Mbit/s at 1x) */
   follower: 4,
-  /** paused: the next segment only once the playhead is within a second of the end of the one it is in. A VAR
-   *  user jumps around: with 4 s a paused jump moved ~15 MB for six cameras to show 5 MB (readers 2026-12-10) */
+  /** paused, the camera the clock follows (a maximized camera is that camera): the next segment only once the
+   *  playhead is within a second of the end of the one it is in. A VAR user jumps around: with 4 s a paused jump
+   *  moved ~15 MB for six cameras to show 5 MB (readers 2026-12-10) */
   paused: 1,
+  /** paused, the other cameras: only the segment holding the frame they show. With 1 s each of them fetched its
+   *  next segment after nearly every paused jump (2026-12-12 plan: ~1-2 MB a jump nobody looked at); the console
+   *  raises it to `paused` once frame steps bring a camera near the end of its segment */
+  pausedFollower: 0.05,
   /** a jump or the opening, until every shown camera shows its picture there: only the segment holding the
-   *  moment, so nobody's lookahead queues ahead of another camera's first picture */
-  first: 0.5,
+   *  moment, so nobody's lookahead queues ahead of another camera's first picture. It was 0.5 s, which also
+   *  fetched the next segment whenever the moment lay in the last half second of its own (about half the
+   *  detector jumps, a quarter of the club ones: ~1.2 MB more per six-camera jump, 2026-12-12 plan) */
+  first: 0.05,
 } as const;
 
 /** Seconds kept behind the playhead (hls.js backBufferLength): −10 and a replay of the last 30 s stay downloaded
@@ -39,6 +47,30 @@ export const BEHIND = { leader: 30, follower: 20 } as const;
 
 export function playlistUrl(camera: string, epoch: string) {
   return `/api/replay/${encodeURIComponent(camera)}/index.m3u8?e=${encodeURIComponent(epoch)}`;
+}
+
+/** The keyframe thumbnail of the segment at `segUrl` (as the playlist names it: `seg/<file>/<from>-<to>.m4s`, or
+ *  that resolved to a full URL): `/api/replay/<camera>/thumb/<file>/<from>.jpg`, the same <file> and <from> -- the
+ *  segment is one GOP and <from> the frame number of its keyframe in that recording file. ~400 px wide, cached for
+ *  good; 404 when the server has none (then nothing is shown). Null for a URL of any other shape. */
+export function thumbUrlFor(camera: string, segUrl: string): string | null {
+  const m = /(?:^|\/)seg\/([^/?#]+)\/(\d+)-(\d+)\.m4s(?:[?#]|$)/.exec(segUrl);
+  return m ? `/api/replay/${encodeURIComponent(camera)}/thumb/${m[1]}/${m[2]}.jpg` : null;
+}
+
+/** The server's new index epoch from the body of a 410 on the playlist (`{"epoch": "..."}`,
+ *  app/api/replay/[camera]/index.m3u8/route.ts), or undefined. `details` is hls.js's `networkDetails` of the error:
+ *  the XMLHttpRequest its playlist loader used (reading `responseText` of an XHR that is not a text request
+ *  throws, hence the try). */
+export function epochFrom410(details: unknown): string | undefined {
+  try {
+    const text = (details as { responseText?: unknown } | null | undefined)?.responseText;
+    if (typeof text !== "string") return undefined;
+    const epoch = (JSON.parse(text) as { epoch?: unknown } | null)?.epoch;
+    return typeof epoch === "string" && epoch ? epoch : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 // hls.js starts downloading as soon as this module runs in the browser (with the console's own code, during
@@ -58,10 +90,14 @@ export async function pickEngine(): Promise<Engine | null> {
 export type PlayerCallbacks = {
   /** The playlist changed (new segments at the live edge, or the first load). */
   onUpdate: () => void;
-  /** Unrecoverable: the console starts a fresh player at the same moment. */
-  onFatal: (why: string) => void;
+  /** Unrecoverable: the console starts a fresh player at the same moment. `epoch`: the server restarted and its
+   *  410 named the new index epoch, so the fresh player can start at once (no back-off, no state poll first). */
+  onFatal: (why: string, epoch?: string) => void;
   /** A segment arrived, [start, end) in video time: the console lets the cameras that wait for this one go. */
   onFragLoaded?: (start: number, end: number) => void;
+  /** A frame was presented (requestVideoFrameCallback; `mediaTime` its video time): the console takes a tile's
+   *  preview away the moment the real frame is there. Called on every frame: keep it cheap. */
+  onFrame?: (mediaTime: number) => void;
 };
 
 /** Index of the last element for which `ok` holds, in an array sorted so
@@ -92,6 +128,8 @@ export class CameraPlayer {
    *  player starts never downloads (that wish used to be dropped while hls.js was still loading, and every
    *  restarted hidden camera fetched its playlist, a segment and its lookahead anyway, readers 2026-12-10). */
   private loading = true;
+  /** Hidden (`park`): no segments, but the playlist is still reloaded. Excludes `loading`. */
+  private parked = false;
   /** The first playlist arrived and the opening position was decided: hls.js may be told to load. (A load asked
    *  for before that would start at hls.js's own default, the live edge.) */
   private started = false;
@@ -169,7 +207,9 @@ export class CameraPlayer {
       backBufferLength: this.behind,
       maxBufferLength: this.ahead,
       maxMaxBufferLength: 40,
-      maxBufferSize: 60 * 1000 * 1000,
+      // The byte-based minimum overrides maxBufferLength if the stream
+      // declares a bitrate. Use the per-camera time budgets even then.
+      maxBufferSize: 0,
       // a replay tool never speeds up to catch the live edge (and hls.js's
       // default liveMaxLatencyDurationCount, Infinity, never jumps there)
       maxLiveSyncPlaybackRate: 1,
@@ -194,6 +234,7 @@ export class CameraPlayer {
         this.resumeAt = null;
         this.openAt = at >= 0 ? at : null;
         if (this.loading) hls.startLoad(at);
+        else if (this.parked) this.playlistOnly(hls, at);
       }
       this.cb.onUpdate();
     };
@@ -201,7 +242,9 @@ export class CameraPlayer {
     hls.on(H.Events.LEVEL_UPDATED, onDetails);
     hls.on(H.Events.FRAG_LOADED, (_e, data: FragLoadedData) => {
       const f = data.frag;
-      if (this.disposed || data.part || String(f.type) !== "main") return;
+      // EXT-X-MAP is a decoder header. Its short transfer should neither
+      // release waiting cameras nor skew the segment-time estimator.
+      if (this.disposed || data.part || f.sn === "initSegment" || String(f.type) !== "main") return;
       // how long its segments take to arrive now (the line is shared with the other cameras)
       const sec = (f.stats.loading.end - f.stats.loading.start) / 1000;
       if (sec > 0) this.loadEwma = this.loadEwma === null ? sec : this.loadEwma * 0.5 + sec * 0.5;
@@ -234,8 +277,9 @@ export class CameraPlayer {
     if (this.disposed) return;
     const code = (data.response as { code?: number } | undefined)?.code;
     if (code === 410) {
-      // the server restarted and renumbered its segments
-      this.cb.onFatal("restarted");
+      // the server restarted and renumbered its segments; its answer names the new epoch, so the console starts
+      // this camera again at once (it waited 2-30 s of back-off and a state poll for it)
+      this.cb.onFatal("restarted", epochFrom410(data.networkDetails));
       return;
     }
     if (!data.fatal) return;
@@ -391,6 +435,36 @@ export class CameraPlayer {
     return false;
   }
 
+  /** The playlist's segment holding video time `t`, or null (before the playlist, or past its end). */
+  private segmentAt(t: number): Fragment | null {
+    const fs = this.fragments();
+    const i = lastWhere(fs, (f) => f.start <= t + 1e-4);
+    if (i < 0) return null;
+    const f = fs[i];
+    return t <= f.start + f.duration + 1e-4 ? f : null;
+  }
+
+  /** Seconds from video time `t` to the end of the segment holding it, or null. */
+  segmentLeft(t: number): number | null {
+    const f = this.segmentAt(t);
+    return f ? Math.max(0, f.start + f.duration - t) : null;
+  }
+
+  /** The keyframe thumbnail of the segment (= one GOP) holding wall-clock moment `wall` (ms, court clock): its URL
+   *  (thumbUrlFor) and the keyframe's own moment, which is up to a GOP -- 1 s on a detector camera, 2 s on a club
+   *  camera -- before `wall`. A preview to look at while the real frame loads, never a frame to judge. Null when
+   *  this camera recorded nothing then, before its playlist is in, and with the browser's own HLS (no segment
+   *  list to read). */
+  thumbAt(wall: number): { url: string; wall: number } | null {
+    if (this.engine !== "hls") return null;
+    const t = this.timeAt(wall);
+    const f = t === null ? null : this.segmentAt(t);
+    const url = f ? thumbUrlFor(this.camera, f.relurl ?? f.url) : null;
+    if (!f || !url) return null;
+    const at = this.wallAt(f.start);
+    return { url, wall: at ?? wall };
+  }
+
   /** Seconds this camera's segments took to download lately, or null before the first one. */
   loadSec(): number | null {
     return this.loadEwma;
@@ -415,8 +489,14 @@ export class CameraPlayer {
     // (a follower catching up passes abort=false: dropping its own download
     // every time it falls behind would keep it behind for ever)
     if (abort && this.hls && this.started && this.loading && !this.isBuffered(t)) {
-      this.hls.stopLoad();
-      this.hls.startLoad(t);
+      // Another scrub or frame step may land in the GOP already on the wire.
+      // Keep that transfer, but still seek the decoder to the newest frame.
+      const active = this.hls.inFlightFragments.main;
+      const f = active?.frag;
+      if (active?.state !== "FRAG_LOADING" || !f || f.sn === "initSegment" || t < f.start || t >= f.start + f.duration) {
+        this.hls.stopLoad();
+        this.hls.startLoad(t);
+      }
     }
     v.currentTime = t;
   }
@@ -441,21 +521,63 @@ export class CameraPlayer {
     if (c.backBufferLength !== behind) c.backBufferLength = behind;
   }
 
-  /** Stops / resumes downloading (hidden tile, background tab, a follower
-   *  waiting for the leading camera). `at` = where to resume. Before the
-   *  player has started this only records the wish: the start honours it. */
+  /** Stops / resumes downloading: a follower waiting for the leading camera's segment (its download is dropped at
+   *  once), a background tab (its playlist stops too). `at` = where to resume; resuming a parked camera (`park`)
+   *  goes the same way. Before the player has started this only records the wish: the start honours it. */
   setLoading(on: boolean, at?: number) {
-    if (on === this.loading) return;
+    if (on === this.loading && !this.parked) return;
     this.loading = on;
+    this.parked = false;
     if (!this.hls || !this.started) {
       this.resumeAt = on && at !== undefined ? at : null;
       return;
     }
+    // (startLoad also resumes a paused buffering: hls.js's startLoad calls resumeBuffering first)
     if (on) this.hls.startLoad(at ?? (this.video.currentTime || -1));
     else this.hls.stopLoad();
   }
 
-  /** Whether the console wants this camera downloading (also before hls.js has started). */
+  /** A hidden camera (another camera maximized or chosen): it fetches no more segments, but hls.js keeps reloading
+   *  its playlist (pauseBuffering; a ~1.4 KB delta every ~2 s). It used to stop with stopLoad(), which froze the
+   *  playlist too: shown again after the moment had moved on, it was rebuilt from nothing -- a black tile, the
+   *  whole 4 h playlist, a new MediaSource (console `refreshStale`). Now it needs the one segment it shows. A
+   *  segment already on its way still arrives (pauseBuffering lets it finish). setLoading(true) resumes it. */
+  park() {
+    if (this.parked) return;
+    const was = this.loading;
+    this.parked = true;
+    this.loading = false;
+    const hls = this.hls;
+    if (!hls || !this.started) {
+      this.resumeAt = null; // the start honours it (playlistOnly)
+      return;
+    }
+    if (was && hls.loadingEnabled) hls.pauseBuffering();
+    else this.playlistOnly(hls, this.video.currentTime || -1);
+  }
+
+  /** Whether this camera is parked (hidden: playlist only). */
+  isParked(): boolean {
+    return this.parked;
+  }
+
+  /** Starts hls.js's playlist reloads without fetching a segment (a parked camera that was stopped, or one that
+   *  starts hidden). hls.js has no call for that: startLoad() resumes buffering and looks for a segment to fetch
+   *  at once, in the same call, so the lookahead is 0 for that one look -- the only place a budget of 0 is wanted
+   *  (with 0 hls.js fetches nothing) -- and buffering is paused before any later look. */
+  private playlistOnly(hls: Hls, at: number) {
+    const c = hls.config as HlsConfig;
+    const keep = c.maxBufferLength;
+    c.maxBufferLength = 0;
+    try {
+      hls.startLoad(at);
+    } finally {
+      c.maxBufferLength = keep;
+    }
+    hls.pauseBuffering();
+  }
+
+  /** Whether the console wants this camera downloading (also before hls.js has started). A parked camera is not. */
   isLoading(): boolean {
     return this.loading;
   }
@@ -487,6 +609,8 @@ export class CameraPlayer {
       if (this.disposed) return;
       this.frameTime = meta.mediaTime;
       v.requestVideoFrameCallback!(loop);
+      // (after asking for the next frame: a throwing callback must not end the loop)
+      this.cb.onFrame?.(meta.mediaTime);
     };
     v.requestVideoFrameCallback(loop);
   }

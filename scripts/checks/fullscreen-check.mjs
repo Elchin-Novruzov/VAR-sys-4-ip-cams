@@ -30,6 +30,12 @@ try {
   const ctx = await browser.newContext(DEV ?? { viewport: { width: W, height: H }, hasTouch: W < 1000 });
   const page = await ctx.newPage();
   const errors = [];
+  // Opening, jumping, changing angles and stepping must never enqueue computer vision work.
+  const unwanted = [];
+  await page.route(/\/(?:api\/(?:drawn|overlay\/available)|court\/(?:api\/calls\/3d|static\/(?:sync3d|court3d)\.js))(?:\?|$)/, (route) => {
+    unwanted.push(new URL(route.request().url()).pathname);
+    return route.abort();
+  });
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
   await page.fill('input[name="email"]', "dev@local");
@@ -45,7 +51,11 @@ try {
   console.log(`tiles before: ${before}`);
   await page.screenshot({ path: `${OUT}/fs_${W}x${H}_1_grid.png` });
 
-  const fullBtn = page.locator('button[aria-label$=" full screen"]').first();
+  // FULL_CAM: a camera whose name holds it (e.g. "local"), for footage where the first camera has no video (the
+  // court PC's simulation: the club cameras send nothing there, and a camera with nothing recorded has no controls)
+  const fullBtn = (process.env.FULL_CAM
+    ? page.locator(`button[aria-label$=" full screen"][aria-label*="${process.env.FULL_CAM}"]`)
+    : page.locator('button[aria-label$=" full screen"]')).first();
   const camName = (await fullBtn.getAttribute("aria-label")).replace(/ full screen$/, "");
   await fullBtn.click();
   await page.waitForTimeout(800);
@@ -98,6 +108,7 @@ try {
   await page.waitForTimeout(600);
   ok((await visibleTiles()) === before, `left full screen: ${before} tiles again`);
   await page.screenshot({ path: `${OUT}/fs_${W}x${H}_4_back.png` });
+  ok(!unwanted.length, `plain replay made no drawing or model requests (${unwanted.join(", ") || "none"})`);
   ok(errors.length === 0, `no page errors${errors.length ? ": " + errors.join(" | ").slice(0, 300) : ""}`);
 } finally {
   await browser.close();

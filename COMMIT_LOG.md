@@ -5,6 +5,21 @@ as `padel_analytics/inout/COMMIT_LOG.md`.
 
 ---
 
+## 2026-12-13 — Courtside replay, lower live delay and on-demand drawings
+
+The owner requested commit, push and deployment. This release includes the 12 Dec keyframe previews
+(authenticated thumbnail route and ffmpeg in the web image). Players can seek by match time, compare
+cameras, zoom to 10×, step, annotate, check the score and open a call in 3D. Plain replay and navigation
+request neither overlays nor drawn clips. Drawing a full-court flight and viewing it in 3D reuse the same
+calculation. The court PC serves the viewer under the court prefix.
+
+The six-camera Chrome simulation measured 1.40–1.59 s behind the stream edge with parts, previously
+2.96–3.04 s on whole segments. This excludes camera uplink delay. First-frame time can vary. HTTP/1,
+data-saver and fallback paths keep whole segments. Transport tests, type check, ESLint, production build
+and browser checks passed. Club cameras were offline during testing.
+
+---
+
 ## 2026-12-11 (2) — Deployed: live and replay fast with six cameras (public 26eaed6 = padel-full f84e5ac)
 
 The owner: "Push and deploy". padel-full pushed (`eb24a3f..f84e5ac`); exported on top of public `01853a7`, which held

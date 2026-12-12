@@ -1,6 +1,8 @@
 // Media auth check (2026-12-10). Since then proxy.ts leaves the video routes out of the Auth.js middleware and
 // each of them checks the session itself (lib/media-auth.ts): the live HLS proxy (/api/video/hls/...) and the
-// replay playlist, init sections and segments (/api/replay/<camera>/...). This asks a running site, without a
+// replay playlist, init sections, segments and (since 2026-12-12) keyframe thumbnails (/api/replay/<camera>/...;
+// a thumbnail's .jpg is also outside the middleware by the static-file rule, so the route's own check is all
+// that keeps a recorded moment private). This asks a running site, without a
 // browser, that every one of them still refuses whoever is not signed in (no cookie, garbage, another secret,
 // expired, the other cookie name, tampered), accepts a signed-in cookie (also split in two, as Auth.js splits a
 // big one) and sends no new session cookie back, while a page API still rolls the session. It also checks the
@@ -21,8 +23,9 @@
 //   COURT        court slug for the page API that must still roll the session (default court1)
 //   LIVE_CAM     a camera publishing now (default court1-north)
 //   REPLAY_CAM   a camera with recordings (default court1-north)
+//   THUMBS       0 when the site under test runs with THUMBS=0 (its thumbnails then answer 404 signed in)
 // Prints OK / FAIL per step, SKIP where the site has nothing to ask for (a camera not streaming, an empty
-// buffer); exit code 1 on any FAIL. Light: about 120 small requests.
+// buffer); exit code 1 on any FAIL. Light: about 140 small requests.
 import { randomUUID } from "node:crypto";
 import { encode } from "next-auth/jwt";
 
@@ -39,6 +42,7 @@ const OTHER = COOKIE === SECURE ? PLAIN : SECURE;
 const COURT = process.env.COURT ?? "court1";
 const LIVE_CAM = process.env.LIVE_CAM ?? "court1-north";
 const REPLAY_CAM = process.env.REPLAY_CAM ?? "court1-north";
+const THUMB_WANT = /^(0|off|false|no)$/i.test((process.env.THUMBS ?? "").trim()) ? 404 : 200;
 
 const fails = [];
 const say = (state, what, detail = "") => {
@@ -110,12 +114,25 @@ if (initUri && segUri) {
   check(/immutable/.test(init.headers.get("cache-control") ?? ""), "replay init: still immutable", init.headers.get("cache-control"));
   const seg = await gate("replay segment", new URL(segUri, replayBase).href, 200);
   check(/immutable/.test(seg.headers.get("cache-control") ?? ""), "replay segment: still immutable", seg.headers.get("cache-control"));
+  // that segment's keyframe thumbnail (lib/thumbs.ts): seg/<file>/<from>-<to>.m4s -> thumb/<file>/<from>.jpg. Made
+  // on request if the background job has not reached it yet (~0.1 s); a 404 signed in means thumbnails are off
+  // (THUMBS=0 here too) or ffmpeg is missing or failing on the site
+  const m = /(?:^|\/)seg\/([^/]+)\/(\d+)-\d+\.m4s$/.exec(segUri);
+  if (m) {
+    const thumb = await gate("replay thumbnail", new URL(`thumb/${m[1]}/${m[2]}.jpg`, replayBase).href, THUMB_WANT);
+    if (thumb.status === 200) {
+      check(thumb.headers.get("content-type") === "image/jpeg", "replay thumbnail: a JPEG", thumb.headers.get("content-type"));
+      check(/immutable/.test(thumb.headers.get("cache-control") ?? ""), "replay thumbnail: immutable", thumb.headers.get("cache-control"));
+    }
+  } else say("SKIP", `replay thumbnail: the segment URL has another shape (${segUri})`);
 } else {
   // an empty buffer: made-up names still reach the handlers -- 401 without a session, 404 with one
   say("SKIP", `replay init/segment from the playlist: ${REPLAY_CAM} has no segments; made-up names instead`);
   await gate("replay init (made up)", `${replayBase}init/0000000000000000.mp4`, 404);
   await gate("replay segment (made up)", `${replayBase}seg/2000-01-01_00-00-00-000000/0-1.m4s`, 404);
 }
+// a thumbnail of no recording: refused before anything is looked up (the session check comes first), 404 signed in
+await gate("replay thumbnail (made up)", `${replayBase}thumb/2000-01-01_00-00-00-000000/0.jpg`, 404);
 if (pl.status === 200) {
   const ms = [];
   for (let i = 0; i < 20; i++) ms.push((await get(`${replayBase}index.m3u8?_HLS_skip=YES`, SIGNED_IN)).ms);

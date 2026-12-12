@@ -6,7 +6,7 @@ import {
   ArrowLeftRight,
   BookmarkPlus,
   ChartGantt,
-  ChartNoAxesColumnIncreasing,
+  Box, Crosshair, Eye, Focus, Grid3x2, PanelsTopLeft, Scan, Activity,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -23,7 +23,7 @@ import {
   Square,
   StepBack,
   StepForward,
-  VectorSquare,
+
   X,
 } from "lucide-react";
 import type { CameraConfig, CourtConfig, CourtMarks, OverlayAvailability, SerializedClip } from "@/lib/types";
@@ -49,7 +49,10 @@ import { DrawnPanel } from "./drawn-panel";
 import { OverlayCanvas } from "./overlay-canvas";
 import { HiFpsLayer, type HiFpsStatus } from "./hifps-layer";
 
-const SPEEDS = [1, 0.5, 0.25, 0.1] as const;
+import { AnalysisPane, Flight, Ink, MatchRail, useCallReview } from "./review-desk";
+import "./review-desk.css";
+
+const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
 /** Opening the page plays from this many seconds before the newest moment
  *  (the live page's instant-replay buttons open it with ?back=<seconds>). */
 const OPEN_LEAD_SEC = 30;
@@ -81,11 +84,29 @@ const GATE_MS = 1500;
 /** The jump's "first pictures first" phase (lookahead AHEAD.first) ends after this long whatever happens. */
 const JUMP_MAX_MS = 8000;
 /** Frame steps, ±1 s, dragging inside downloaded video and Rock's walk back with three or more cameras shown:
- *  the leading camera moves at once, the others follow this long after the input settles (Rock: at most this
- *  often). Every seek decodes from the previous keyframe -- ~210 Mpx for six cameras, 0.3-0.5 s on an iPad,
- *  readers 2026-12-10 -- while one or two cameras step together as before (16 ms measured). */
+ *  the leading camera moves at once; the others that have the moment downloaded move with it on the first press
+ *  and then at most every FOLLOW_EVERY_MS while presses repeat, and all of them land on the exact frame this long
+ *  after the input settles (Rock: the others at most this often). Every seek decodes from the previous keyframe --
+ *  ~210 Mpx for six cameras, 0.3-0.5 s on an iPad, readers 2026-12-10 -- so a held-down arrow must not seek six
+ *  cameras 30 times a second; one or two cameras step together as before (16 ms measured). */
 const SETTLE_MS = 250;
 const LAZY_FROM_CAMERAS = 3;
+/** See SETTLE_MS. Until 2026-12-12 the others waited SETTLE_MS after every press, even a single one, though the
+ *  frame was downloaded on them: a frame step took 0.36-0.55 s to reach every camera (measured that night). */
+const FOLLOW_EVERY_MS = 100;
+/** Paused, a camera the clock does not follow loads only the segment holding its frame (AHEAD.pausedFollower);
+ *  once frame steps bring it this close to that segment's end it fetches the next one, so stepping on across the
+ *  keyframe does not wait for a download (2026-12-12 plan, #4). */
+const STEP_PREFETCH_SEC = 0.3;
+/** `?ago=` and `?at=` reach at most this far back (the buffer keeps 4 h). */
+const MAX_BACK_MS = 6 * 3600_000;
+/** A paused opening at a moment not recorded yet moves there once it is, for this long after the page opened
+ *  (`openExact`). */
+const OPEN_EXACT_MS = 15_000;
+/** `seekWall` keeps every move at least this far before the newest moment the cameras on screen recorded. The paused
+ *  opening's catch-up (`openExact`) therefore waits until a camera on screen has recorded this far past its moment:
+ *  sooner, that limit held the move a few frames short and the catch-up was over (review 2026-12-12). */
+const EDGE_KEEP_MS = 300;
 /** A frame step from a camera whose picture is behind the clock (`step`) finds that camera's frame at the clock's
  *  moment on the grid through the frame it shows (frames 1/fps apart: the copies' times are whole milliseconds of
  *  a fixed rate, the club cameras' 40 ms) when that frame is this close; farther, a restart of the stream can lie
@@ -98,8 +119,7 @@ const INITIAL_FRESH_MS = 10_000;
 const EDGE_REDRAW_MS = 1000;
 /** Which cameras have the court PC's drawings (lib/overlay.ts): asked this often. */
 const OVERLAY_EVERY_MS = 10_000;
-/** The viewer's Drawings / Analytics choice, kept in this browser. */
-const OVERLAY_PREF_KEY = "var.overlays";
+
 /** The 120 fps view of a maximized detector camera: on unless the viewer turned it off (components/hifps-layer.tsx). */
 const HIFPS_PREF_KEY = "var.hifps";
 /** Incidents marked on this court, kept in this browser so a reload (or the page reopened from the live
@@ -120,7 +140,17 @@ type CamInfo = {
   fps?: number | null;
 };
 
-type Tile = { kind: "none" | "loading" | "ok" | "gap" | "error"; msg?: string; waiting?: boolean };
+/** A tile's keyframe preview: the thumbnail URL, `id` = the preview's run (a new run is a new <img>: one URL after
+ *  another within a run swaps on the same image, which keeps the old picture until the new one is in), `ahead` =
+ *  how far (s, tenths) the keyframe is before the moment it stands for. */
+type TilePreview = { url: string; id: number; ahead: number };
+
+type Tile = { kind: "none" | "loading" | "ok" | "gap" | "error"; msg?: string; waiting?: boolean; preview?: TilePreview };
+
+/** Per camera, the moment a tile's preview stands for (court clock) and why: "jump" -- a jump, the opening, a
+ *  camera shown again --, kept until that camera shows its own picture; "drag" -- the moment under a finger
+ *  dragging the bar --, kept while the drag lasts. `id`: TilePreview.id. */
+type Preview = { wall: number; kind: "jump" | "drag"; id: number };
 
 type Ui = {
   wall: number | null;
@@ -139,6 +169,51 @@ const EMPTY_UI: Ui = { wall: null, playing: false, from: null, until: null, rang
  *  (browsers cannot play video in reverse), then forward again. */
 type Review = { mark: number; mode: "loop" | "rock"; phase: "fwd" | "back"; target: number };
 
+/** Where the page opens, from its address (court clock, ms):
+ *  - `?at=<epoch ms>`: that moment (the court website's point page);
+ *  - `?ago=<seconds, may be fractional>`: that long before `serverNow`, the server's clock when the page was
+ *    rendered (the state rendered with it, `initialState.now`). The live page's "Replay" and its rewinds deeper
+ *    than its own buffer open the frame its leading tile showed this way (that tile's distance behind live plus
+ *    the rewind). The server's clock, never the tablet's: a tablet's clock can be seconds off, and the live tiles
+ *    date their frames by their distance behind live. Without `serverNow` (no state with the page) `at` stays
+ *    null and `ago` waits for the first state poll's clock;
+ *  - `?back=<seconds>`: that long before the newest moment the cameras have (the instant-replay buttons);
+ *  - `&paused=1` (with any of them): open paused on that frame.
+ *  `now` is this browser's clock (only to keep `?at` within the buffer); `anyAge` lets `?at` name any moment (a
+ *  development build's old test recordings). */
+export function openingFromQuery(
+  search: string,
+  serverNow: number | null,
+  now: number,
+  anyAge = false,
+): { at: number | null; ago: number | null; back: number | null; paused: boolean } {
+  const q = new URLSearchParams(search);
+  const paused = q.get("paused") === "1";
+  const num = (key: string) => {
+    const s = q.get(key);
+    return s === null || s.trim() === "" ? NaN : Number(s);
+  };
+  const at = num("at");
+  if (at > (anyAge ? 1.6e12 : now - MAX_BACK_MS) && at < now + 60_000) return { at, ago: null, back: null, paused };
+  const ago = num("ago");
+  if (ago >= 0 && ago * 1000 <= MAX_BACK_MS) {
+    return { at: serverNow !== null ? serverNow - ago * 1000 : null, ago, back: null, paused };
+  }
+  const back = num("back");
+  if (back >= 2 && back <= 3600) return { at: null, ago: null, back, paused };
+  return { at: null, ago: null, back: null, paused };
+}
+
+/** Whether the cameras the clock does not follow move now when the picture moves to a moment they have
+ *  downloaded (`seekWall`): on a jump, and with one or two cameras shown, always; on a small move with three or
+ *  more shown ("settle": a frame step, ±1 s, a drag inside downloaded video) on the first press and then at most
+ *  every FOLLOW_EVERY_MS while the presses repeat; on Rock's walk back ("throttle") never (the tick moves them
+ *  every SETTLE_MS). `lastFollow`: when they last moved this way (performance.now()). */
+export function followsNow(lazy: "settle" | "throttle" | undefined, shown: number, now: number, lastFollow: number): boolean {
+  if (lazy === undefined || shown < LAZY_FROM_CAMERAS) return true;
+  return lazy === "settle" && now - lastFollow >= FOLLOW_EVERY_MS;
+}
+
 /** "−0:42" behind the newest moment. */
 function fmtBehind(ms: number): string {
   const s = Math.max(0, Math.round(ms / 1000));
@@ -155,6 +230,7 @@ function centis(ms: number): string {
 /** Focus: "all", "group:<var|detector>", or one camera's path. */
 function shownIn(focus: string, cam: CameraConfig): boolean {
   if (focus === "all" || focus === cam.path) return true;
+  if (focus.startsWith("pair:")) return focus.slice(5).split(",").includes(cam.path);
   return focus.startsWith("group:") && (cam.group ?? "var") === focus.slice(6);
 }
 
@@ -190,10 +266,21 @@ function sameRanges(a: WallRange[], b: WallRange[]): boolean {
   return a === b || (a.length === b.length && a.every((r, i) => r[0] === b[i][0] && r[1] === b[i][1]));
 }
 
+function samePreview(a: TilePreview | undefined, b: TilePreview | undefined): boolean {
+  return a === b || (!!a && !!b && a.url === b.url && a.id === b.id && a.ahead === b.ahead);
+}
+
 function sameTiles(a: Record<string, Tile>, b: Record<string, Tile>): boolean {
   const ka = Object.keys(a);
   if (ka.length !== Object.keys(b).length) return false;
-  return ka.every((k) => b[k] && a[k].kind === b[k].kind && a[k].msg === b[k].msg && !!a[k].waiting === !!b[k].waiting);
+  return ka.every(
+    (k) =>
+      b[k] &&
+      a[k].kind === b[k].kind &&
+      a[k].msg === b[k].msg &&
+      !!a[k].waiting === !!b[k].waiting &&
+      samePreview(a[k].preview, b[k].preview),
+  );
 }
 
 /** The clock on screen shows hundredths: a move under 10 ms is no change. */
@@ -213,9 +300,68 @@ function catchUpLead(p: CameraPlayer): number {
   return Math.min(CATCH_UP_LEAD_SEC.max, Math.max(CATCH_UP_LEAD_SEC.min, p.loadSec() ?? CATCH_UP_LEAD_SEC.unknown));
 }
 
-/** Whether the camera recorded court-clock moment `ms` (its spans from the state). */
-function covers(ci: CamInfo | undefined, ms: number): boolean {
-  return !!ci && ci.ranges.some(([a, b]) => a <= ms && ms <= b);
+/** How far ahead (s of video) follower `p` is sent to meet the playing camera the clock follows, so that it is there
+ *  when its own picture is: a decode when it has video time `t` downloaded, else its own download time of late. */
+function meetLead(p: CameraPlayer, t: number): number {
+  return p.isBuffered(t) ? 0.05 : catchUpLead(p);
+}
+
+/** Where a camera waiting for the camera the clock follows (`held`) is let go once that one shows its picture at
+ *  court-clock moment `mw`: there while the picture stands still; while it plays (`running`, at `rate`), where it
+ *  will be by the time this camera's picture is there (meetLead). That is a camera shown again (leaving full screen,
+ *  All after one camera): sent to where the other is now, it would be behind again at once and seek a second time.
+ *  Sent its whole download time ahead although it still had the moment downloaded (a quick round trip), it either
+ *  skipped past what it had and fetched a segment, its old picture showing meanwhile, or landed up to a second ahead
+ *  and was seeked back (review 2026-12-12). */
+export function releaseAt(p: CameraPlayer, mw: number, running: boolean, rate: number): number {
+  const here = running ? followerTime(p, mw) : null;
+  return here === null ? mw : mw + meetLead(p, here) * rate * 1000;
+}
+
+/** Whether the paused opening's catch-up (`openExact`) can move to court-clock moment `target` now: a camera on
+ *  screen has recorded EDGE_KEEP_MS past it (`edges`: their newest moments), so seekWall's limit cannot hold the move
+ *  short of it. Any camera on screen counts, not only the one the clock follows: that one may have stopped
+ *  streaming, and its playlist never grows. */
+export function exactReachable(edges: (number | null)[], target: number): boolean {
+  let newest = -Infinity;
+  for (const e of edges) if (e !== null && e > newest) newest = e;
+  return newest - EDGE_KEEP_MS >= target;
+}
+
+/** How far from court-clock moment `ms` a camera with these recorded spans (the state's, oldest first) opens when
+ *  asked for it, placed the way CameraPlayer.start places it (timeAt with snap): on `ms` inside a span (0); in a gap
+ *  or before its oldest moment, on the next span's start; past its newest moment, on that. Infinity with nothing
+ *  recorded. */
+function openingDistance(ranges: WallRange[], ms: number): number {
+  for (const [a, b] of ranges) if (ms <= b) return Math.max(0, a - ms);
+  const last = ranges[ranges.length - 1];
+  return last ? ms - last[1] : Infinity;
+}
+
+/** The camera an opening at court-clock moment `wall` follows -- it downloads first, and the others keep to its
+ *  clock -- among `shown` (config order): the first that recorded `wall`, else the one whose recordings come nearest
+ *  it, so it opens as close to the moment as any camera can. The live page's Replay asks for the frame it showed,
+ *  which the newest recordings trail by 2-5 s, so often no camera has it yet. The first camera with any recording
+ *  led then: a club camera whose relay had stopped an hour earlier opened on its last frame, and every other camera
+ *  followed it an hour back (review 2026-12-12). */
+export function openingLeader(
+  shown: string[],
+  info: Record<string, { ranges: WallRange[]; segments: number } | undefined>,
+  wall: number,
+): string | null {
+  let best: string | null = null;
+  let bestDistance = Infinity;
+  for (const path of shown) {
+    const ci = info[path];
+    if (!ci || ci.segments === 0) continue;
+    const d = openingDistance(ci.ranges, wall);
+    if (d === 0) return path;
+    if (best === null || d < bestDistance) {
+      best = path;
+      bestDistance = d;
+    }
+  }
+  return best;
 }
 
 /** The ONE moment a fresh page opens on (court clock), so every camera starts on the segment the others show:
@@ -313,6 +459,12 @@ export function ReplayConsole({
   const [overlays, setOverlays] = useState<{ drawings: boolean; analytics: boolean }>({ drawings: false, analytics: false });
   /** The court PC's line calls and points, per game (lib/marks.ts), on each mark's camera clock. */
   const [markGames, setMarkGames] = useState<CourtMarks[]>([]);
+  const tracker = useCallReview();
+  const [modelOpen,setModelOpen] = useState(false);
+  const [detail,setDetail] = useState(false);
+  const [writing,setWriting] = useState(false);
+  const [stats,setStats] = useState(false);
+  const [callList,setCallList] = useState(false);
   const [scrubVisible, setScrubVisible] = useState(true);
   const [save, setSave] = useState<{ status: "idle" | "saving" | "done" | "error"; msg?: string; clip?: SerializedClip }>({
     status: "idle",
@@ -332,16 +484,27 @@ export function ReplayConsole({
   const stingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [flashKey, setFlashKey] = useState(0);
   const openLead = useRef(OPEN_LEAD_SEC);
+  /** `?ago=` waiting for a server clock (no state came with the page): the first state poll's clock resolves it. */
+  const pendingAgo = useRef<number | null>(null);
+  /** A paused opening at an exact moment (?at=, ?ago=) the recordings may not reach yet: the live page's Replay asks
+   *  for the frame it showed, ~3 s behind live, while the newest recorded segment trails arrival by 2-5 s, so the
+   *  players open on the newest frame they have. Once the playlist reaches the moment (within `until`), the tick
+   *  moves there; any move of the user's drops it. */
+  const openExact = useRef<{ wall: number; until: number } | null>(null);
+  /** The browser refused to start the video without a tap (an iPad in Low Power Mode): "Tap to play" shows. */
+  const [blocked, setBlocked] = useState(false);
   /** The latest action functions, for the interval tick, the players' callbacks and mount effects
    *  (their closures would otherwise keep the first render's copies). */
   const act = useRef<{
     seekWall: (ms: number, play?: boolean, lazy?: "settle" | "throttle") => void;
     showStinger: (title: string, sub?: string) => void;
     onFragLoaded: (p: CameraPlayer, start: number, end: number) => void;
+    onFrame: (p: CameraPlayer, mediaTime: number) => void;
   }>({
     seekWall: () => {},
     showStinger: () => {},
     onFragLoaded: () => {},
+    onFrame: () => {},
   });
   /** Align panel: which camera is being lined up, its unsaved offset, status. */
   const [align, setAlign] = useState<{ open: boolean; camera: string; msg?: string; busy?: boolean }>({
@@ -379,8 +542,28 @@ export function ReplayConsole({
    *  (GATE_MS) so the cameras start together instead of chasing the leading one (readers 2026-12-10). */
   const jump = useRef<{ wall: number; since: number; leaderAt: number | null } | null>(null);
   /** After a small move with three or more cameras shown (frame step, ±1 s, a drag in downloaded video, Rock's
-   *  walk back), when the others follow the leading camera (performance.now()); null when nothing waits. */
+   *  walk back), when the others land on the leading camera's exact frame (performance.now()); null when nothing
+   *  waits. */
   const followAt = useRef<number | null>(null);
+  /** When the others last moved with a small move (followsNow, FOLLOW_EVERY_MS). */
+  const lastFollow = useRef(-Infinity);
+  /** Frame steps (or ±1 s) under way since the last jump or play: a paused camera near the end of its segment
+   *  then fetches the next one (STEP_PREFETCH_SEC). */
+  const stepping = useRef(false);
+  /** The keyframe previews over the tiles (Preview): per camera; the tick turns them into URLs, and they never
+   *  show during frame steps or moves inside downloaded video (a referee judges the real frame, never a
+   *  keyframe up to 2 s away from it). */
+  const previews = useRef<Record<string, Preview>>({});
+  const previewSeq = useRef(0);
+  /** The preview run whose thumbnail has loaded, per camera: until then the <img> is see-through (no black tile
+   *  while the ~20 KB thumbnail comes, and nothing at all when there is none). */
+  const [thumbOn, setThumbOn] = useState<Record<string, number>>({});
+  /** Thumbnails that failed in a row per camera (404: none made, or a server without the route): after three, none
+   *  is asked for that camera for a minute (a drag would otherwise ask for one every tenth of a second). */
+  const thumbFail = useRef<Record<string, { n: number; until: number }>>({});
+  /** The view half of the clock's tick (the moment shown, the bar, the tiles), also run at once when a frame
+   *  replaces a preview (onFrame). */
+  const viewRef = useRef<(() => void) | null>(null);
   /** What the screen shows (the `ui` state): the tick publishes only what changed. */
   const uiRef = useRef<Ui>(EMPTY_UI);
   const publishedAt = useRef(0);
@@ -406,20 +589,36 @@ export function ReplayConsole({
     };
   }, []);
 
-  // opened from the live page's instant replay (?back=10): start that far
-  // back instead of OPEN_LEAD_SEC, with the replay banner. Opened at a moment
-  // (?at=<epoch ms>, the court website's point page): start there.
+  // the state rendered with the page, kept as it came (a later render's props must not restart the polls)
+  const initialRef = useRef(initialState);
+  // where it opens (openingFromQuery): at a moment (?at=<epoch ms>, the court website's point page), that long
+  // before the server's clock when the page was rendered (?ago=<s>, the live page's Replay: the frame it showed),
+  // or that far back from the newest moment (?back=10, the live page's instant replay) instead of OPEN_LEAD_SEC,
+  // with the replay banner; &paused=1 opens paused on that frame. (Before the players exist: they start there.)
   useEffect(() => {
-    const at = Number(new URLSearchParams(window.location.search).get("at"));
-    // within the recordings the server keeps (4 h; a development build: any moment, for old test recordings)
-    const oldest = process.env.NODE_ENV !== "production" ? 1.6e12 : Date.now() - 6 * 3600_000;
-    if (at > oldest && at < Date.now() + 60_000) {
+    const init = initialRef.current;
+    const o = openingFromQuery(
+      window.location.search,
+      typeof init?.now === "number" ? init.now : null,
+      Date.now(),
+      // a development build: any moment, for old test recordings
+      process.env.NODE_ENV !== "production",
+    );
+    if (o.paused) wantPlay.current = false;
+    if (o.at !== null) {
+      const at = o.at;
       lastWall.current = at;
+      if (o.paused) openExact.current = { wall: at, until: performance.now() + OPEN_EXACT_MS };
       const t = setTimeout(() => act.current.showStinger("Replay", fmtClock(at)), 0);
       return () => clearTimeout(t);
     }
-    const back = Number(new URLSearchParams(window.location.search).get("back"));
-    if (!(back >= 2 && back <= 3600)) return;
+    if (o.ago !== null) {
+      // no state came with the page: the first poll's clock places it (the players wait for that poll anyway)
+      pendingAgo.current = o.ago;
+      return;
+    }
+    if (o.back === null) return;
+    const back = o.back;
     openLead.current = back;
     const t = setTimeout(() => act.current.showStinger("Replay", `last ${back} s`), 0);
     return () => clearTimeout(t);
@@ -429,7 +628,17 @@ export function ReplayConsole({
     try {
       const res = await fetch(`/api/replay/state?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { cameras: Record<string, CamInfo> };
+      const data = (await res.json()) as { now?: number; cameras: Record<string, CamInfo> };
+      // ?ago= without a state rendered with the page: this answer's clock is the server's (lib/replay-state.ts)
+      if (pendingAgo.current !== null && typeof data.now === "number") {
+        const at = data.now - pendingAgo.current * 1000;
+        pendingAgo.current = null;
+        if (Object.keys(players.current).length === 0) {
+          lastWall.current = at;
+          if (!wantPlay.current) openExact.current = { wall: at, until: performance.now() + OPEN_EXACT_MS };
+          act.current.showStinger("Replay", fmtClock(at));
+        }
+      }
       // a camera that stopped streaming has a closed playlist; when it records
       // again its player starts over at the moment on screen
       let restart = false;
@@ -462,8 +671,6 @@ export function ReplayConsole({
     }
   }, [court.slug]);
 
-  // the state rendered with the page, kept as it came (a later render's props must not restart the polls)
-  const initialRef = useRef(initialState);
   useEffect(() => {
     // the server's state starts the players at hydration, one round trip and the state's work earlier (readers
     // 2026-12-10); one the browser's history kept (the back button restoring an old page) is too old to open on,
@@ -547,6 +754,7 @@ export function ReplayConsole({
     };
   }, [court.slug]);
   useEffect(() => {
+    if (!overlays.drawings && !overlays.analytics) return;
     let live = true;
     let last: string | null = null;
     let etag: string | null = null;
@@ -575,18 +783,7 @@ export function ReplayConsole({
       clearTimeout(first);
       clearInterval(every);
     };
-  }, [court.slug]);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      try {
-        const saved = JSON.parse(localStorage.getItem(OVERLAY_PREF_KEY) ?? "null") as { drawings?: unknown; analytics?: unknown } | null;
-        if (saved) setOverlays({ drawings: saved.drawings === true, analytics: saved.analytics === true });
-      } catch {
-        // private mode, blocked storage: both stay off
-      }
-    }, 0);
-    return () => clearTimeout(t);
-  }, []);
+  }, [court.slug,overlays.drawings,overlays.analytics]);
   useEffect(() => {
     const t = setTimeout(() => {
       try {
@@ -609,30 +806,40 @@ export function ReplayConsole({
     });
   };
   const toggleOverlay = (which: "drawings" | "analytics") => {
-    setOverlays((o) => {
-      const next = { ...o, [which]: !o[which] };
-      try {
-        localStorage.setItem(OVERLAY_PREF_KEY, JSON.stringify(next));
-      } catch {
-        // not remembered, still switched
-      }
-      return next;
-    });
+    setOverlays(o=>({...o,[which]:!o[which]}));
   };
 
   /** How far each camera downloads ahead and keeps behind (lib/replay-player.ts AHEAD, BEHIND), from what it is
-   *  doing: nobody prefetches while a jump's first pictures are still coming; paused, about a second; playing,
-   *  the camera the clock follows 10 s and -- with more than two shown -- the others 4 s (six full-rate cameras
-   *  share a line that barely carries them at 1x). Cheap: run on every tick and every move. */
+   *  doing: nobody prefetches while a jump's first pictures are still coming; paused, about a second for the
+   *  camera the clock follows (a maximized camera is that camera) and only the segment holding the frame for the
+   *  others -- unless frame steps brought one near that segment's end (STEP_PREFETCH_SEC); playing, the camera the
+   *  clock follows 10 s and -- with more than two shown -- the others 4 s (six full-rate cameras share a line that
+   *  barely carries them at 1x). Cheap: run on every tick and every move. */
   const applyBudgets = useCallback(() => {
     const crowded = visiblePaths().length > 2;
     const m = masterPlayer();
     for (const p of Object.values(players.current)) {
       const lead = p === m || !crowded;
-      const ahead = jump.current ? AHEAD.first : !wantPlay.current ? AHEAD.paused : lead ? AHEAD.playing : AHEAD.follower;
+      let ahead: number;
+      if (jump.current) ahead = AHEAD.first;
+      else if (wantPlay.current) ahead = lead ? AHEAD.playing : AHEAD.follower;
+      else if (p === m) ahead = AHEAD.paused;
+      else {
+        const t = stepping.current ? p.target() : null;
+        const left = t !== null ? p.segmentLeft(t) : null;
+        ahead = left !== null && left < STEP_PREFETCH_SEC ? AHEAD.paused : AHEAD.pausedFollower;
+      }
       p.setBudget(ahead, lead ? BEHIND.leader : BEHIND.follower);
     }
   }, [masterPlayer, visiblePaths]);
+
+  /** Puts a preview on camera `path`'s tile: the keyframe of moment `wall` (court clock), turned into a URL by the
+   *  tick once the camera's playlist names that segment. A preview already there keeps its run, so its picture
+   *  changes without going blank. Never for a frame step or a move inside downloaded video (seekWall, step). */
+  const setPreview = useCallback((path: string, wall: number, kind: Preview["kind"]) => {
+    const cur = previews.current[path];
+    previews.current[path] = { wall, kind, id: cur?.id ?? ++previewSeq.current };
+  }, []);
 
   // ---- one player per camera that has recordings ----
   useEffect(() => {
@@ -651,8 +858,13 @@ export function ReplayConsole({
     const startWall = lastWall.current;
     let leader: string | null = null;
     if (opening && startWall !== null) {
-      const recorded = cams.filter((c) => shownIn(focusRef.current, c) && (info[c.path]?.segments ?? 0) > 0);
-      leader = (recorded.find((c) => covers(info[c.path], startWall)) ?? recorded[0])?.path ?? null;
+      // (the moment can lie past every camera's recordings: a paused ?ago / ?at opening then moves there once a
+      // camera has it, openExact)
+      leader = openingLeader(
+        cams.filter((c) => shownIn(focusRef.current, c)).map((c) => c.path),
+        info,
+        startWall,
+      );
       if (leader) master.current = leader;
     }
     let created = false;
@@ -674,11 +886,22 @@ export function ReplayConsole({
       delete failures.current[cam.path];
       const p = new CameraPlayer(cam.path, inf.epoch, video, engine, {
         onUpdate: () => {},
-        onFatal: (why) => {
+        onFatal: (why, epoch) => {
           if (players.current[cam.path] !== p) return;
           p.destroy();
           delete players.current[cam.path];
           failures.current[cam.path] = why;
+          if (epoch) {
+            // the server restarted and named its new index epoch (a 410): start again at once on the new
+            // numbering, no back-off (it is no fault of the camera's) and no state poll first
+            const ci = infoRef.current[cam.path];
+            if (ci && ci.epoch !== epoch) {
+              infoRef.current = { ...infoRef.current, [cam.path]: { ...ci, epoch } };
+              setInfo(infoRef.current);
+            }
+            setGen((g) => g + 1);
+            return;
+          }
           const n = (restarts.current[cam.path] ?? 0) + 1;
           restarts.current[cam.path] = n;
           setTimeout(() => {
@@ -686,34 +909,40 @@ export function ReplayConsole({
           }, Math.min(30_000, 1000 * 2 ** Math.min(n, 5)));
         },
         onFragLoaded: (start, end) => act.current.onFragLoaded(p, start, end),
+        onFrame: (mediaTime) => act.current.onFrame(p, mediaTime),
       });
       players.current[cam.path] = p;
       p.setOffset(drafts.current[cam.path] ?? inf.offsetMs ?? 0);
       p.video.muted = true;
       p.video.playbackRate = rateRef.current;
-      // a hidden camera never downloads (it starts when shown, at the moment on screen); at the opening the
-      // others wait for the leading camera's segment
+      // a hidden camera never downloads, but keeps its playlist current (it starts when shown, at the moment on
+      // screen); at the opening the others wait for the leading camera's segment
       const shown = shownIn(focusRef.current, cam);
       const wait = shown && leader !== null && cam.path !== leader;
       held.current[cam.path] = wait;
-      if (!shown || wait) p.setLoading(false);
+      if (!shown) p.park();
+      else if (wait) p.setLoading(false);
+      // its keyframe at the moment it opens on, as soon as its playlist names it (the tick): a picture of the
+      // right second within a round trip or two, then the sharp frame
+      if (shown && startWall !== null) setPreview(cam.path, startWall, "jump");
       void p.start(startWall, openLead.current);
       created = true;
     }
     if (opening && created && startWall !== null) jump.current = { wall: startWall, since: performance.now(), leaderAt: null };
     // (before hls.js exists the player keeps these for its first config)
     if (created) applyBudgets();
-  }, [engine, info, cams, gen, refreshInfo, applyBudgets]);
+  }, [engine, info, cams, gen, refreshInfo, applyBudgets, setPreview]);
 
   useEffect(() => {
     const ps = players.current;
     // browser tests (and ?debug on any build) can read the players' timelines,
     // and which camera leads / which followers are held back (__replayState;
     // `jump` = a jump's first pictures still coming, `followAt` = the others
-    // following the leading camera after a small move)
+    // following the leading camera after a small move, `previews` = the
+    // keyframe previews waiting for their camera's real frame)
     if (process.env.NODE_ENV !== "production" || new URLSearchParams(window.location.search).has("debug")) {
       (window as unknown as { __replay: unknown }).__replay = ps;
-      (window as unknown as { __replayState: unknown }).__replayState = { held, master, focus: focusRef, gaps, jump, followAt };
+      (window as unknown as { __replayState: unknown }).__replayState = { held, master, focus: focusRef, gaps, jump, followAt, previews };
     }
     return () => {
       for (const k of Object.keys(ps)) {
@@ -815,8 +1044,11 @@ export function ReplayConsole({
         if (wantPlay.current && !scrub.current && !gating) {
           if (mv.paused && mv.readyState >= 1) {
             void mv.play().catch((e: Error) => {
-              // autoplay refused (iOS low-power mode): wait for a tap on Play
-              if (e.name === "NotAllowedError") wantPlay.current = false;
+              // autoplay refused (an iPad in Low Power Mode): it sat paused with nothing saying why; now "Tap to
+              // play" shows (the tap plays every camera from inside the tap, which the browser allows)
+              if (e.name !== "NotAllowedError") return;
+              wantPlay.current = false;
+              setBlocked(true);
             });
           }
         } else if (!mv.paused) mv.pause();
@@ -837,19 +1069,27 @@ export function ReplayConsole({
           if (held.current[path]) {
             // after a jump the leading camera downloads first: two cameras splitting the line both showed their
             // picture late. Its segment arriving normally lets this one go (onFragLoaded); here once the leading
-            // camera shows the moment, or when the wait is too long
+            // camera shows the moment (a camera shown again while it plays on: ahead of it, releaseAt), or when
+            // the wait is too long
             const jw = jump.current;
             const ready = mw !== null && !mv.seeking && mv.readyState >= 2;
-            const at = ready ? mw : jw !== null && now - jw.since > HOLD_MAX_MS ? jw.wall : null;
+            const at = ready ? releaseAt(p, mw, running, rateRef.current) : jw !== null && now - jw.since > HOLD_MAX_MS ? jw.wall : null;
             if (at === null || refreshStale(p, at)) continue;
             const st = followerTime(p, at);
             gaps.current[path] = st === null && p.liveEdge() !== null;
             if (st === null) continue;
+            const inBuffer = p.isBuffered(st);
             // position first, then resume: resuming first makes hls.js fetch
             // the segment at the old position before it sees the seek
             held.current[path] = false;
             p.seek(st, false);
             p.setLoading(true, st);
+            // its preview stands for where it really goes. A camera shown again that must download that moment gets
+            // one now (setFocus gave it one only if the moment on screen then was not downloaded): its own picture
+            // is of the moment it was hidden at
+            const pv = previews.current[path];
+            if (pv) pv.wall = p.wallAt(st) ?? at;
+            else if (!inBuffer) setPreview(path, p.wallAt(st) ?? at, "jump");
             continue;
           }
           if (mw === null) continue;
@@ -882,8 +1122,7 @@ export function ReplayConsole({
               const last = lastCatchUp.current[path] ?? 0;
               if (now - last > CATCH_UP_EVERY_MS || Math.abs(drift) > 5) {
                 lastCatchUp.current[path] = now;
-                const lead = p.isBuffered(st) ? 0.05 : catchUpLead(p);
-                p.seek(st + lead * rateRef.current, false);
+                p.seek(st + meetLead(p, st) * rateRef.current, false);
               }
             } else {
               const k = Math.abs(drift) < 0.03 ? 1 : Math.min(1.25, Math.max(0.8, 1 - drift * 0.8));
@@ -895,13 +1134,29 @@ export function ReplayConsole({
         }
       }
 
-      // what the screen shows: paused, the time of the frame actually on
-      // screen (a pause can stop between two frames)
-      let wall = m?.wallNow() ?? null;
-      if (m && m.video.paused && !m.video.seeking && m.frameTime !== null && Math.abs(m.frameTime - m.video.currentTime) < 1 / fpsOf(m.camera)) {
-        wall = m.wallAt(m.frameTime) ?? wall;
-      }
+      const wall = shownWall(m);
       if (wall !== null) lastWall.current = wall;
+
+      // a paused opening at a moment the recordings had not reached yet: there once a camera on screen has
+      // recorded it (openExact, exactReachable)
+      const ox = openExact.current;
+      if (ox && m && !document.hidden) {
+        const frame = 1000 / fpsOf(m.camera);
+        if (now > ox.until || wantPlay.current || (wall !== null && Math.abs(wall - ox.wall) <= frame)) openExact.current = null;
+        else if (
+          !jump.current &&
+          !scrub.current &&
+          !m.video.seeking &&
+          wall !== null &&
+          wall < ox.wall - frame &&
+          exactReachable(
+            vis.map((path) => players.current[path]?.liveEdge() ?? null),
+            ox.wall,
+          )
+        ) {
+          act.current.seekWall(ox.wall);
+        }
+      }
 
       // a VAR review drives the clock itself: back to the start of the
       // window at its end (loop), or walk back over it at the chosen speed
@@ -931,6 +1186,27 @@ export function ReplayConsole({
         }
       }
 
+      view();
+    };
+
+    /** What the screen shows: paused, the time of the frame actually on screen (a pause can stop between two
+     *  frames). */
+    const shownWall = (m: CameraPlayer | null): number | null => {
+      let wall = m?.wallNow() ?? null;
+      if (m && m.video.paused && !m.video.seeking && m.frameTime !== null && Math.abs(m.frameTime - m.video.currentTime) < 1 / fpsOf(m.camera)) {
+        wall = m.wallAt(m.frameTime) ?? wall;
+      }
+      return wall;
+    };
+
+    /** The view half: the moment shown, the bar, the tiles (and their previews), the fetch budgets. Every tick,
+     *  and at once when a camera's real frame replaces its preview (onFrame). */
+    const view = () => {
+      const vis = visiblePaths();
+      const m = masterPlayer();
+      const now = performance.now();
+      const wall = shownWall(m);
+      if (wall !== null) lastWall.current = wall;
       const inf = infoRef.current;
       const camRanges = cams.map((c) => {
         const p = players.current[c.path];
@@ -949,6 +1225,29 @@ export function ReplayConsole({
       const edges = cams
         .map((c) => players.current[c.path]?.liveEdge() ?? inf[c.path]?.until ?? null)
         .filter((x): x is number => x !== null);
+      /** A tile's keyframe preview (Preview): a "jump" one until the camera shows its own picture -- it waits no
+       *  more: not held for the leading camera, not seeking, a frame in, placed --, a "drag" one while the finger
+       *  drags the bar (or until the camera shows the moment under it); its URL once the camera's playlist names
+       *  that segment. */
+      const previewOf = (c: CameraConfig, p: CameraPlayer | undefined): TilePreview | undefined => {
+        const pv = previews.current[c.path];
+        if (!pv) return undefined;
+        if (!p || !vis.includes(c.path) || gaps.current[c.path]) {
+          delete previews.current[c.path];
+          return undefined;
+        }
+        const v = p.video;
+        const at = !held.current[c.path] && !v.seeking && v.readyState >= 2 ? p.wallNow() : null;
+        const done = pv.kind === "jump" ? at !== null : !scrub.current || (at !== null && Math.abs(at - pv.wall) <= 500 / fpsOf(c.path));
+        if (done) {
+          delete previews.current[c.path];
+          return undefined;
+        }
+        const f = thumbFail.current[c.path];
+        if (f && f.n >= 3 && now < f.until) return undefined;
+        const th = p.thumbAt(pv.wall);
+        return th ? { url: th.url, id: pv.id, ahead: Math.round(Math.max(0, pv.wall - th.wall) / 100) / 10 } : undefined;
+      };
       const tiles: Record<string, Tile> = {};
       for (const c of cams) {
         const p = players.current[c.path];
@@ -962,15 +1261,21 @@ export function ReplayConsole({
         else if (gaps.current[c.path] && vis.includes(c.path)) t = { kind: "gap", msg: "no recording at this moment" };
         else {
           const v = p.video;
-          if (v.readyState >= 2) shownFrame.current[c.path] = p;
-          // after the first frame a wait is a spinner over the last picture (also while it waits for the leading
-          // camera's segment: that picture is of the moment before the jump)
+          if (v.readyState >= 2 && shownFrame.current[c.path] !== p) {
+            shownFrame.current[c.path] = p;
+            // it plays again: a later failure starts from the shortest wait (the back-off only ever grew, so late
+            // in a session every failure meant 30 s of "reconnecting…")
+            delete restarts.current[c.path];
+          }
+          // after the first frame a wait is a spinner over the last picture (or over its preview)
           const waitingNow = held.current[c.path] || v.seeking || v.readyState < 2 || (!v.paused && v.readyState < 3);
           if (waitingNow) waitingSince.current[c.path] ??= now;
           else delete waitingSince.current[c.path];
           const since = waitingSince.current[c.path];
           t = { kind: "ok", waiting: since !== undefined && now - since > SPINNER_AFTER_MS };
         }
+        const preview = previewOf(c, p);
+        if (preview && (t.kind === "ok" || t.kind === "loading")) t.preview = preview;
         tiles[c.path] = t;
       }
       publish({
@@ -988,9 +1293,13 @@ export function ReplayConsole({
       });
       applyBudgets();
     };
+    viewRef.current = view;
     const id = setInterval(tick, TICK_MS);
-    return () => clearInterval(id);
-  }, [cams, fpsOf, masterPlayer, visiblePaths, publish, applyBudgets, refreshStale]);
+    return () => {
+      clearInterval(id);
+      if (viewRef.current === view) viewRef.current = null;
+    };
+  }, [cams, fpsOf, masterPlayer, visiblePaths, publish, applyBudgets, refreshStale, setPreview]);
 
   // ---- moving around ----
   const limits = () => {
@@ -1005,15 +1314,26 @@ export function ReplayConsole({
   /** Show wall-clock moment `ms` on every visible camera. `play` sets the
    *  play state; leaving it out keeps whatever the user had. `lazy`, a small
    *  move ("settle": frame step, ±1 s, a drag inside downloaded video;
-   *  "throttle": Rock's walk back): with three or more cameras shown only the
-   *  leading camera seeks now, and the others that have the moment downloaded
-   *  follow from the tick, on the exact frame, once the input settles (or at
-   *  most every SETTLE_MS). */
+   *  "throttle": Rock's walk back): with three or more cameras shown the
+   *  leading camera seeks now, the others that have the moment downloaded on
+   *  the first press and then at most every FOLLOW_EVERY_MS (followsNow; Rock:
+   *  from the tick, every SETTLE_MS), and all of them land on the exact frame
+   *  once the input settles. A jump (no `lazy`) puts a keyframe preview on
+   *  every camera that must download the moment; a small move takes every
+   *  preview away (a referee steps through real frames only). */
   const seekWall = (ms: number, play?: boolean, lazy?: "settle" | "throttle") => {
     const { ps, from, until } = limits();
     if (!ps.length || from === null || until === null) return;
-    ms = Math.min(Math.max(ms, from), until - 300);
+    ms = Math.min(Math.max(ms, from), until - EDGE_KEEP_MS);
+    const now = performance.now();
     const later = lazy !== undefined && ps.length >= LAZY_FROM_CAMERAS;
+    const followNow = followsNow(lazy, ps.length, now, lastFollow.current);
+    // (a drag keeps its previews: onScrub puts them on the cameras whose picture does not follow the finger, and
+    // clearing them here would start a new <img> on every pointer move)
+    if (lazy !== undefined && !scrub.current) previews.current = {};
+    if (lazy === undefined) stepping.current = false;
+    // (a move of the user's, or the opening's own catch-up: nothing left to catch up with)
+    openExact.current = null;
     // the clock follows the first camera that recorded that moment -- on a small move with the others following
     // later, the camera it follows now (a frame step picks the fastest camera, whose frame the step is)
     let m =
@@ -1036,25 +1356,36 @@ export function ReplayConsole({
     // some camera must download the moment: a jump (`jump`)
     let download = false;
     for (const p of ps) {
-      // (a camera stopped long enough for its playlist to end before the moment starts afresh there)
+      // (a camera stopped long enough for its playlist to end before the moment starts afresh there; the new
+      // player brings its own preview)
       if (p !== m && refreshStale(p, ms)) continue;
       const t = p.timeAt(ms, true);
-      if (t === null) continue;
+      if (t === null) {
+        delete previews.current[p.camera];
+        continue;
+      }
       const inBuffer = p.isBuffered(t);
+      // a jump: until its own picture of the moment is in, a camera shows its keyframe there instead of the
+      // moment before the jump under a spinner (2026-12-12 plan, #2); one that has it downloaded shows the real
+      // frame within a decode, no preview
+      if (lazy === undefined) {
+        if (inBuffer) delete previews.current[p.camera];
+        else setPreview(p.camera, p.wallAt(t) ?? ms, "jump");
+      }
       if (p === m || inBuffer) {
         if (!inBuffer) download = true;
         if (held.current[p.camera]) {
           held.current[p.camera] = false;
           p.seek(t, false);
           p.setLoading(true, t);
-        } else if (p === m || !later) {
+        } else if (p === m || followNow) {
           // already fetching the segment holding the moment (the drag's last rest, a second press): retarget
           // without dropping that download (dropping it fetched the same segment again). Only a seek under way
           // counts: before its first picture hls.js puts the element back on its own start position.
           const to = p.seekingTo();
           p.seek(t, !(to !== null && p.sameSegment(to, t)));
         }
-        // (else it follows the leading camera from the tick once the input settles)
+        // (else it lands on the leading camera's frame from the tick once the input settles)
       } else if (held.current[p.camera]) {
         // already waiting for the leader: it will be aligned from the tick
         download = true;
@@ -1075,15 +1406,15 @@ export function ReplayConsole({
         }
       }
     }
-    const now = performance.now();
     if (download) {
       // every shown camera fetches only the segment holding the moment until all show it, and a playing replay
       // waits on that picture so they start together (the tick ends it)
       jump.current = { wall: ms, since: now, leaderAt: null };
       for (const p of ps) if (!p.video.paused) p.video.pause();
     } else jump.current = null;
-    // the others follow once the input settles ("settle": each input pushes it back) or at most every SETTLE_MS
-    // ("throttle": Rock walking back)
+    if (later && followNow) lastFollow.current = now;
+    // all of them on the exact frame once the input settles ("settle": each input pushes it back), or the others
+    // at most every SETTLE_MS ("throttle": Rock walking back)
     if (later) {
       if (lazy === "settle" || followAt.current === null) followAt.current = now + SETTLE_MS;
     } else followAt.current = null;
@@ -1115,7 +1446,58 @@ export function ReplayConsole({
       held.current[path] = false;
       f.seek(st, false);
       f.setLoading(true, st);
+      const pv = previews.current[path];
+      if (pv) pv.wall = f.wallAt(st) ?? j.wall;
     }
+  };
+
+  /** A camera presented a frame (requestVideoFrameCallback): when it is the frame of the moment its preview stands
+   *  for (the frame holding it, at most a frame before), the preview goes at once instead of on the next tick, so
+   *  the real picture is never hidden under its keyframe. Cheap when no preview waits: every frame of every camera
+   *  comes here. Called by the players (through `act`). */
+  const onFrame = (p: CameraPlayer, mediaTime: number) => {
+    const pv = previews.current[p.camera];
+    if (!pv || players.current[p.camera] !== p || held.current[p.camera]) return;
+    const w = p.wallAt(mediaTime);
+    const fps = fpsOf(p.camera);
+    if (w === null || w > pv.wall + 500 / fps || w < pv.wall - 1500 / fps) return;
+    delete previews.current[p.camera];
+    viewRef.current?.();
+  };
+
+  /** Keyframe thumbnails: a loaded one shows its run's <img> (see `thumbOn`) and clears the camera's failures; a
+   *  failed one (404) counts, and three in a row stop the thumbnails of that camera for a minute. */
+  const thumbLoaded = (path: string, id: number) => {
+    delete thumbFail.current[path];
+    setThumbOn((s) => (s[path] === id ? s : { ...s, [path]: id }));
+  };
+  const countThumbFailure = (path: string) => {
+    const f = (thumbFail.current[path] ??= { n: 0, until: 0 });
+    f.n += 1;
+    if (f.n >= 3) f.until = performance.now() + 60_000;
+  };
+  const thumbFailed = (path: string) => {
+    countThumbFailure(path);
+    setThumbOn((s) => {
+      if (!(path in s)) return s;
+      const next = { ...s };
+      delete next[path];
+      return next;
+    });
+  };
+  /** The bar's time bubble: the keyframe thumbnail of the moment under the finger (or the mouse) on the camera the
+   *  clock follows, with the keyframe's own moment (the bubble marks how far before the finger's moment it is), or
+   *  null. */
+  const thumbForBar = (ms: number): { url: string; wall: number } | null => {
+    const m = masterPlayer();
+    if (!m) return null;
+    const f = thumbFail.current[m.camera];
+    if (f && f.n >= 3 && performance.now() < f.until) return null;
+    return m.thumbAt(ms);
+  };
+  const barThumbFailed = (url: string) => {
+    const cam = /\/api\/replay\/([^/]+)\/thumb\//.exec(url)?.[1];
+    if (cam) countThumbFailure(decodeURIComponent(cam));
   };
 
   const currentWall = () => masterPlayer()?.wallNow() ?? lastWall.current;
@@ -1124,6 +1506,14 @@ export function ReplayConsole({
     const m = masterPlayer();
     const until = limits().until;
     wantPlay.current = true;
+    stepping.current = false;
+    if (blocked) {
+      // the browser wanted a tap before any video plays (an iPad in Low Power Mode): this is the tap. Every shown
+      // camera starts inside it -- an element started in a tap may play from then on -- and the tick holds them
+      // on one clock as always
+      setBlocked(false);
+      for (const path of visiblePaths()) void players.current[path]?.video.play().catch(() => {});
+    }
     applyBudgets();
     // pressing play at the newest moment: start a few seconds back
     const w = currentWall();
@@ -1131,6 +1521,8 @@ export function ReplayConsole({
   };
   const pause = () => {
     wantPlay.current = false;
+    // (paused by choice: "Tap to play" has nothing left to ask)
+    if (blocked) setBlocked(false);
     for (const p of Object.values(players.current)) p.video.pause();
     applyBudgets();
   };
@@ -1148,8 +1540,11 @@ export function ReplayConsole({
   const nudge = (sec: number) => {
     endReview();
     const w = currentWall();
-    // ±1 s is a small move (seekWall `lazy`), ±10 s a jump
-    if (w !== null) seekWall(w + sec * 1000, undefined, Math.abs(sec) < 2 ? "settle" : undefined);
+    // ±1 s is a small move (seekWall `lazy`, and like a frame step it lets a camera near the end of its segment
+    // fetch the next one), ±10 s a jump
+    const small = Math.abs(sec) < 2;
+    if (small) stepping.current = true;
+    if (w !== null) seekWall(w + sec * 1000, undefined, small ? "settle" : undefined);
   };
 
   /** One frame forward or back (paused), from the frame actually on screen.
@@ -1171,6 +1566,8 @@ export function ReplayConsole({
     if (!m) return;
     master.current = m.camera;
     const fps = fpsOf(m.camera);
+    // (a camera stepped near the end of its segment fetches the next one: applyBudgets)
+    stepping.current = true;
     pause();
     const v = m.video;
     // A camera the clock does not follow can still show an older frame than the clock: with three or more cameras
@@ -1293,6 +1690,7 @@ export function ReplayConsole({
   };
 
   const setFocus = (f: string) => {
+    const before = masterPlayer();
     focusRef.current = f;
     setFocusState(f);
     const w = currentWall();
@@ -1301,18 +1699,30 @@ export function ReplayConsole({
       if (!p) continue;
       const shown = shownIn(f, cam);
       if (!shown) {
-        // a hidden camera stops downloading and decoding
+        // a hidden camera stops downloading and decoding, but keeps its playlist current (park): shown again it
+        // needs the one segment it shows, never a rebuild
         held.current[cam.path] = false;
-        p.setLoading(false);
+        delete previews.current[cam.path];
+        p.park();
         p.video.pause();
       } else if (!p.isLoading()) {
         // back in view: aligned to the moment on screen before it downloads
-        // again (resuming first would fetch where it stopped)
+        // again (resuming first would fetch where it stopped). Its old picture is of the moment it was hidden
+        // at, possibly minutes ago: its keyframe at the moment on screen shows meanwhile
         held.current[cam.path] = true;
+        if (w !== null) {
+          const t = p.timeAt(w);
+          if (t !== null && !p.isBuffered(t)) setPreview(cam.path, w, "jump");
+        }
       }
     }
     if (cams.some((c) => c.path === f)) master.current = f;
-    if (w !== null) seekWall(w);
+    // the camera the clock follows stays on screen with its picture (leaving full screen, All after one camera):
+    // nothing to jump to. It plays on and the cameras shown again join it from the tick; the jump this used to be
+    // paused every picture until they had theirs, up to 1.5 s, on every exit from full screen
+    const m = masterPlayer();
+    const keeps = m !== null && m === before && !held.current[m.camera] && !m.video.seeking && m.wallNow() !== null;
+    if (w !== null && !keeps) seekWall(w);
   };
 
   // ---- Align: line one camera up with the others ----
@@ -1375,6 +1785,7 @@ export function ReplayConsole({
   // ---- the bar ----
   const onScrubStart = () => {
     endReview();
+    stepping.current = false;
     scrub.current = { wasPlaying: wantPlay.current, timer: null };
     for (const p of Object.values(players.current)) p.video.pause();
   };
@@ -1384,11 +1795,22 @@ export function ReplayConsole({
     if (s.timer) clearTimeout(s.timer);
     const m = masterPlayer();
     const t = m?.timeAt(ms);
-    if (m && t !== null && t !== undefined && m.isBuffered(t)) {
+    const follows = !!m && t !== null && t !== undefined && m.isBuffered(t);
+    if (follows) {
       seekWall(ms, undefined, "settle"); // already downloaded: the picture follows the finger
     } else {
       // not downloaded yet: fetch where the finger rests, not every pixel
       s.timer = setTimeout(() => seekWall(ms), 200);
+    }
+    // every tile whose own picture does not follow the finger shows its keyframe of the moment under it (the
+    // tick changes them at most every tenth of a second; ~20 KB each, kept by the browser); the pictures that
+    // follow it -- the moment downloaded on them, the camera the clock follows too -- show their real frames
+    for (const path of visiblePaths()) {
+      const p = players.current[path];
+      if (!p) continue;
+      const tp = p.timeAt(ms);
+      if (follows && tp !== null && p.isBuffered(tp)) delete previews.current[path];
+      else setPreview(path, ms, "drag");
     }
   };
   const onCommit = (ms: number) => {
@@ -1403,7 +1825,7 @@ export function ReplayConsole({
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || sheet) return;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.querySelector("dialog[open]") || sheet) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (k === "m") markNow();
@@ -1456,9 +1878,10 @@ export function ReplayConsole({
     return () => window.removeEventListener("keydown", h);
   });
 
-  // a background tab stops downloading; coming back resumes where it was (a camera waiting for the leading one
-  // stays stopped: the tick lets it go at the moment on screen, resuming it here fetched its old position) and
-  // asks for the state at once (the poll skips background tabs)
+  // a background tab stops downloading, its playlists too; coming back resumes where it was (a camera waiting
+  // for the leading one stays stopped: the tick lets it go at the moment on screen, resuming it here fetched its
+  // old position; a hidden camera goes back to reloading its playlist only) and asks for the state at once (the
+  // poll skips background tabs)
   useEffect(() => {
     const h = () => {
       for (const cam of cams) {
@@ -1467,7 +1890,8 @@ export function ReplayConsole({
         if (document.hidden) {
           p.setLoading(false);
           p.video.pause();
-        } else if (shownIn(focusRef.current, cam) && !held.current[cam.path]) p.setLoading(true);
+        } else if (!shownIn(focusRef.current, cam)) p.park();
+        else if (!held.current[cam.path]) p.setLoading(true);
       }
       if (!document.hidden) void refreshInfo();
     };
@@ -1526,7 +1950,7 @@ export function ReplayConsole({
 
   // the interval tick, the players' callbacks and the mount effects call the latest actions
   useEffect(() => {
-    act.current = { seekWall, showStinger, onFragLoaded };
+    act.current = { seekWall, showStinger, onFragLoaded, onFrame };
   });
 
   type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
@@ -1604,7 +2028,7 @@ export function ReplayConsole({
         if (m.type !== "call") continue;
         const at = m.t + off(m.cam);
         callAt.set(m.key, at);
-        calls.push({ ...m, at, sideName: sideLabel(g.sides, m.side) });
+        calls.push({ ...m, at, run:g.run, sideName: sideLabel(g.sides, m.side) });
       }
       for (const m of g.marks) {
         if (m.type !== "point") continue;
@@ -1709,11 +2133,54 @@ export function ReplayConsole({
   const alignFps = shownFps(align.camera);
   const alignOff = align.camera && draftTick >= 0 ? currentOffset(align.camera) : 0;
   const alignUnsaved = align.camera ? drafts.current[align.camera] !== undefined : false;
+  const nearestCall = barCalls.reduce<CourtCall|undefined>((best,c)=>
+    wall!==null && (!best || Math.abs(c.at-wall)<Math.abs(best.at-wall)) ? c : best, undefined);
+  const currentCall = nearestCall && wall!==null && wall>=nearestCall.at-4000 && wall<=nearestCall.at+1500 ? nearestCall : undefined;
+  const activeGame = markGames.map(g=>({g,start:g.start ? g.start.t+currentOffset(g.start.cam) : g.marks[0]?.t}))
+    .filter(x=>x.start!=null && wall!==null && x.start<=wall+300).sort((a,b)=>b.start-a.start)[0];
+  const gameStart = activeGame?.g.start ? Math.max(ui.from??0,activeGame.start) : ui.from;
+  const gamePoints = activeGame ? barPoints.filter(p=>p.run===activeGame.g.run) : barPoints;
+  const single = shownCams.length===1;
+  const colorSeen = shownCams.some(c=>c.group!=="detector" && info[c.path]?.segments);
+  const view = tracker.review;
+  const flightTime = view && wall!=null ? Number(view.call.key.split(":").at(-1))+(wall-view.call.at)/1000 : null;
+  const visibleFlight = view && flightTime!=null && flightTime>=view.scene.t0 && flightTime<=view.scene.t1;
+  const choose = (f:string,zoom=false) => {
+    if(fullShown)leaveFull();
+    setModelOpen(false); setStats(false); setDetail(zoom);setCallList(false);setDrawnOpen(false);
+    setFocus(f);
+  };
+  const open3d = (c=currentCall) => {
+    if(!c){setCallList(true);setStats(false);return;}
+    if(fullShown)leaveFull();
+    endReview();pause();setCallList(false);setDrawnOpen(false);setStats(false);
+    setDetail(false);setModelOpen(true);
+    const cam = shownCams.find(v=>v.group!=="detector" && info[v.path]?.segments)||shownCams.find(v=>info[v.path]?.segments)||shownCams[0];
+    if(cam) setFocus(cam.path);
+    void tracker.request(c,true);
+  };
+  const drawings = () => {
+    if(overlays.drawings){
+      setOverlays({drawings:false,analytics:false});setWriting(false);
+      if(!modelOpen)tracker.clear();
+      return;
+    }
+    setOverlays({drawings:true,analytics:true});
+    if(colorSeen && currentCall && !visibleFlight && !tracker.busy && !modelOpen)void tracker.request(currentCall,false);
+  };
+  const changeEnd = () => {
+    if(here.length)setFocus(here[(here.findIndex(c=>c.path===focusNow)+1)%here.length].path);
+  };
+  const watchContact = (call:CourtCall) => { endReview();seekWall(call.at,false);setCallList(false); };
+  const pairs = [here.filter(c=>c.group!=="detector"),...detectorHere.filter((_,n)=>n%2===0).map((_,n)=>detectorHere.slice(2*n,2*n+2))].filter(a=>a.length>=2);
+  const pairKey=(n:number)=>"pair:"+pairs[n].slice(0,2).map(c=>c.path).join(",");
+  const cyclePair=()=>{if(pairs.length)choose(pairKey((pairs.findIndex((_,n)=>pairKey(n)===focusNow)+1)%pairs.length));};
+  const modelClock=()=>{const p=masterPlayer();return p?.frameTime!=null?p.wallAt(p.frameTime):p?.wallNow()??null;};
 
   return (
     <div
       ref={consoleRef}
-      className={`console flex flex-col overflow-y-auto select-none ${fullShown ? "fixed inset-0 z-[60]" : ""}`}
+      className={`console rd-console ${modelOpen?"rd-has-model":""} flex flex-col overflow-y-auto select-none ${fullShown ? "fixed inset-0 z-[60]" : ""}`}
       style={{
         height: fullShown ? "100dvh" : "calc(100dvh - var(--chrome-top))",
         background: fullShown ? "var(--bg)" : undefined,
@@ -1723,7 +2190,7 @@ export function ReplayConsole({
       {/* top strip: name, clock and status on one row; on narrow screens the
           camera switch wraps to its own full-width row with equal buttons */}
       <div
-        className={`shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
+        className={`rd-top shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
         style={{ borderBottom: "1px solid var(--line)" }}
       >
         <Link href="/courts" className="grid place-items-center h-8 w-8 -ml-1 rounded-full muted hover:!text-[var(--accent)]" aria-label="back to courts">
@@ -1758,59 +2225,22 @@ export function ReplayConsole({
             "no recording"
           )}
         </span>
-        {/* a 320 px phone: the camera menu starts the second row, with the drawing icons beside it */}
-        {here.length > 1 && <div className="hidden max-[359px]:block basis-full h-0" aria-hidden />}
-        {here.length > 1 && (
-          <div className="flex gap-1 basis-full max-[359px]:basis-0 max-[359px]:grow max-[359px]:min-w-0 sm:basis-auto sm:ml-auto items-center">
-            <button
-              className="seg !text-xs !min-h-8 px-2 flex-1 max-[359px]:flex-none sm:flex-none whitespace-nowrap"
-              aria-pressed={focusNow === "all"}
-              onClick={() => setFocus("all")}
-            >
-              {here.length === 2 ? "Both" : "All"}
-            </button>
-            {groups.length > 1 &&
-              groups.map((g) => (
-                <button
-                  key={g}
-                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap max-[359px]:!hidden"
-                  aria-pressed={focus === `group:${g}`}
-                  onClick={() => setFocus(`group:${g}`)}
-                >
-                  {g === "var" ? "VAR" : "Detector"}
-                </button>
-              ))}
-            {here.length === 2 ? (
-              here.map((cam) => (
-                <button
-                  key={cam.path}
-                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none min-w-0 truncate"
-                  aria-pressed={focus === cam.path}
-                  onClick={() => setFocus(cam.path)}
-                >
-                  {cam.label}
-                </button>
-              ))
-            ) : (
-              <select
-                aria-label="show one camera"
-                className="!text-xs !min-h-8 px-1 flex-1 sm:flex-none min-w-0 max-[359px]:min-w-[6rem] short:max-w-[8.5rem] rounded-lg"
-                style={
-                  here.some((c) => c.path === focus)
-                    ? { background: "var(--accent)", color: "var(--on-accent)", borderColor: "transparent" }
-                    : { background: "transparent" }
-                }
-                value={here.some((c) => c.path === focus) ? focus : ""}
-                onChange={(e) => e.target.value && setFocus(e.target.value)}
-              >
-                <option value="">One camera…</option>
-                {here.map((cam) => (
-                  <option key={cam.path} value={cam.path}>
-                    {cam.label}
-                  </option>
-                ))}
-              </select>
-            )}
+        <div className="rd-tabs" aria-label="Camera layout">
+          <button aria-pressed={focusNow==="all"&&!modelOpen&&!stats} onClick={()=>choose("all")}><Grid3x2/>All {here.length}</button>
+          {pairs.length>0&&<button aria-pressed={focusNow.startsWith("pair:")&&!modelOpen} onClick={cyclePair}><PanelsTopLeft/>Compare</button>}
+          <button aria-pressed={single&&!detail&&!modelOpen&&!stats} onClick={()=>choose(shownCams[0]?.path??"all")}><Focus/>Focus</button>
+          <button aria-pressed={detail} onClick={()=>choose(shownCams[0]?.path??"all",true)}><Scan/>Detail</button>
+          <button aria-pressed={modelOpen} onClick={()=>{if(modelOpen){setModelOpen(false);if(!overlays.drawings)tracker.clear();}else open3d();}}><Box/>3D</button>
+          <button aria-pressed={stats} onClick={()=>{setModelOpen(false);setStats(!stats);setCallList(false);}}><Activity/>Stats</button>
+        </div>
+        <div className="rd-extras">
+            {single && here.length>1 && <button onClick={changeEnd} aria-label="Change camera" title="Change camera"><ArrowLeftRight size={16}/></button>}
+            <select aria-label="Choose camera" value={focusNow} onChange={e=>choose(e.target.value)}>
+              <option value="all">All cameras</option>
+              {groups.length>1 && groups.map(g=><option key={g} value={"group:"+g}>{g==="var"?"Full court":"In / out"}</option>)}
+              {pairs.map((pair,n)=><option key={pairKey(n)} value={pairKey(n)}>{pair.map(c=>c.label).join(" + ")}</option>)}
+              {here.map(c=><option key={c.path} value={c.path}>{c.label}</option>)}
+            </select>
             <button
               className="seg !text-xs !min-h-8 px-2 whitespace-nowrap max-[399px]:!hidden short:!hidden"
               aria-pressed={align.open}
@@ -1820,58 +2250,23 @@ export function ReplayConsole({
               Align
             </button>
           </div>
-        )}
-        {/* what the court computer drew: always named (an icon alone read as nothing to the owner, 2026-12-07);
-            a row of its own on a phone, the end of the strip from 640 px; icons only on a phone on its side,
-            where a third row left the pictures 110 px tall, and on a 320 px phone beside the camera menu
-            (Drawn video, a desk task, not on those two) */}
-        {(overlayHere || detectorHere.length > 0) && (
-          <div
-            className="flex gap-1 items-center basis-full max-[359px]:basis-auto sm:basis-auto order-last"
-            role="group"
-            aria-label="What the court computer drew"
-          >
-            {overlayHere && (
-              <>
-                <button
-                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1"
-                  aria-pressed={overlays.drawings}
-                  aria-label="Drawings"
-                  onClick={() => toggleOverlay("drawings")}
-                  title="Drawings: the wall and the box, the ball and every IN / OUT call (and on the club cameras the court lines and the players), drawn over the pictures"
-                >
-                  <VectorSquare className="icon" aria-hidden />
-                  <span className="short:hidden max-[359px]:hidden">Drawings</span>
-                </button>
-                <button
-                  className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1"
-                  aria-pressed={overlays.analytics}
-                  aria-label="Analytics"
-                  onClick={() => toggleOverlay("analytics")}
-                  title="Analytics: the last call on the high-speed cameras; on the club cameras the court from above, the rally, the last shot and the distances"
-                >
-                  <ChartNoAxesColumnIncreasing className="icon" aria-hidden />
-                  <span className="short:hidden max-[359px]:hidden">Analytics</span>
-                </button>
-              </>
-            )}
-            {detectorHere.length > 0 && (
-              <button
-                className="seg !text-xs !min-h-8 px-2 flex-1 sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-1 short:!hidden max-[359px]:!hidden"
-                aria-pressed={drawnOpen}
-                aria-label="Drawn video"
-                onClick={() => setDrawnOpen((o) => !o)}
-                title="Drawn video: the court computer renders the high-speed cameras with the wall, the ball and every call burned in (slower: only when the court computer is on and free)"
-              >
-                <Pencil className="icon" aria-hidden />
-                <span className="short:hidden max-[359px]:hidden">Drawn video</span>
-              </button>
-            )}
-          </div>
-        )}
       </div>
-
-      {overlayNote && noteClosed !== overlayNote.key && !drawnOpen && (
+      {callList && <div className="rd-calls">
+        <button aria-label="Close calls" onClick={()=>setCallList(false)}>×</button>
+        {barCalls.length===0 ? <span>No calls in this recording. 3D needs a call and both end cameras.</span> :
+          [...barCalls].reverse().map(c=><div key={c.run+c.key}><button onClick={()=>watchContact(c)}>{fmtClock(c.at)} · {c.sideName} · {c.call}</button>
+            <button onClick={()=>{watchContact(c);open3d(c);}}><Box size={14}/>3D</button></div>)}
+      </div>}
+      {stats && <div className="rd-stats">
+        <b>Match stats</b><span>{gamePoints.length} points</span>
+        <span>{barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length} calls</span>
+        {gamePoints.filter(p=>wall!==null && p.at<=wall).slice(-1).map(p=><span key={p.n}>After point {p.n} · {p.score}</span>)}
+        {activeGame ? <a href={"/court/#/game/"+encodeURIComponent(activeGame.g.run)}>Players &amp; match report ↗</a>:<a href="/court/#/games">Recorded games ↗</a>}
+        <button aria-pressed={overlays.analytics} onClick={()=>toggleOverlay("analytics")}>Analytics</button>
+        {!!detectorHere.length && <button aria-pressed={drawnOpen} onClick={()=>setDrawnOpen(v=>!v)}>Drawn video</button>}
+      </div>}
+      {!modelOpen && tracker.message && <div className="rd-status" role="status">{tracker.message}<button onClick={tracker.clear}>Dismiss</button></div>}
+      {overlayHere && !tracker.busy && !visibleFlight && overlayNote && noteClosed !== overlayNote.key && !drawnOpen && (
         <div
           className="shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1 text-xs"
           style={{ borderBottom: "1px solid var(--line)", background: "var(--panel)" }}
@@ -1963,7 +2358,7 @@ export function ReplayConsole({
         />
       )}
       <div
-        className={`tiles relative flex-1 grid gap-1 p-1 ${gridClass} ${drawnOpen && detectorHere.length > 0 ? "hidden" : ""}`}
+        className={`tiles relative flex-1 grid gap-1 p-1 ${modelOpen&&!fullShown?"rd-side":""} ${gridClass} ${drawnOpen && detectorHere.length > 0 ? "hidden" : ""}`}
         style={{ minHeight: "var(--tiles-min)" }}
       >
         {/* broadcast overlays: out of the grid flow (absolute), never in the way of a finger */}
@@ -1977,7 +2372,7 @@ export function ReplayConsole({
             </div>
           </div>
         )}
-        {verdictNow && !ui.playing && (
+        {verdictNow && !ui.playing && !modelOpen && !overlays.drawings && (
           // the in/out system's call of the contact on screen, while paused there (components/points-strip.tsx)
           <div className="verdict-card" role="status" aria-live="polite">
             <span className="verdict-label">In/out system</span>
@@ -1991,6 +2386,18 @@ export function ReplayConsole({
           </div>
         )}
         {flashKey > 0 && <div key={flashKey} className="shutter-flash" aria-hidden />}
+        {blocked && (
+          // the browser will not start the video without a tap (an iPad in Low Power Mode): one tap plays every
+          // camera. A button alone, not a cover: the pictures stay visible and zoomable while paused
+          <button
+            type="button"
+            className="btn btn-accent !absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-20"
+            onClick={play}
+          >
+            <Play className="icon" aria-hidden fill="currentColor" />
+            Tap to play
+          </button>
+        )}
         {save.status === "done" && save.clip && (
           <div className="toast glass" role="status">
             <span className="toast-check">
@@ -2013,7 +2420,10 @@ export function ReplayConsole({
           </div>
         )}
         {cams.map((cam) => {
-          const t = ui.tiles[cam.path] ?? { kind: "loading" };
+          const t: Tile = ui.tiles[cam.path] ?? { kind: "loading" };
+          // its keyframe preview, and whether that run's thumbnail has loaded (until then: see-through, no badge)
+          const pv = t.preview;
+          const previewOn = !!pv && thumbOn[cam.path] === pv.id;
           const isFull = fullCam === cam.path;
           const shown = shownIn(focusNow, cam) && isHere(cam, info);
           const ov = shown ? overlayOf(cam.path) : undefined;
@@ -2027,7 +2437,7 @@ export function ReplayConsole({
               className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
               style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)" }}
             >
-              <ZoomPan className="w-full h-full">
+              <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail}>
                 {/* the player attaches the stream itself (hls.js or the
                     browser's HLS); React never sets src */}
                 <video
@@ -2051,9 +2461,31 @@ export function ReplayConsole({
                 )}
                 {/* Drawings: inside the zoomed element, so they move with the picture */}
                 {ov && overlays.drawings && <OverlayCanvas camera={cam.path} layer="scene" getPlayer={getPlayer} avail={ov} />}
+                {shown && !previewOn && cam.group!=="detector" && overlays.drawings && visibleFlight && view &&
+                  <Flight review={view} path={cam.path} player={getPlayer}/>}
+                {wall!==null && <Ink wall={wall} fps={shownFps(cam.path)} enabled={writing} visible={shown && overlays.drawings && !previewOn}/>}
+                {/* the keyframe of the moment this camera is loading (a jump, the opening, a camera shown again, the
+                    bar under a finger), over its old picture -- of another moment -- and the drawings: zoomed with
+                    the picture, see-through until it has loaded, gone the moment the camera shows its own frame
+                    there, never during frame steps (seekWall). Marked "Preview" (the badge below) */}
+                {pv && (
+                  // eslint-disable-next-line @next/next/no-img-element -- a session-checked thumbnail from our API, sized by the tile like the video
+                  <img
+                    key={pv.id}
+                    src={pv.url}
+                    alt=""
+                    aria-hidden
+                    draggable={false}
+                    decoding="async"
+                    data-preview={previewOn ? "shown" : "loading"}
+                    className={`absolute inset-0 w-full h-full object-contain pointer-events-none ${previewOn ? "bg-black" : "opacity-0"}`}
+                    onLoad={() => thumbLoaded(cam.path, pv.id)}
+                    onError={() => thumbFailed(cam.path)}
+                  />
+                )}
               </ZoomPan>
-              {/* Analytics: the tile's corner, not zoomed */}
-              {ov && overlays.analytics && <OverlayCanvas camera={cam.path} layer="hud" getPlayer={getPlayer} avail={ov} />}
+              {/* Analytics: the tile's corner, not zoomed (not over a preview: it is of the frame under it) */}
+              {ov && overlays.analytics && !previewOn && <OverlayCanvas camera={cam.path} layer="hud" getPlayer={getPlayer} avail={ov} />}
               {isFull && here.length > 1 ? (
                 // full screen: the other angles one tap away, on the same moment (, and . on a keyboard)
                 <div className="absolute left-2 top-2 z-10 flex items-center gap-1">
@@ -2087,16 +2519,23 @@ export function ReplayConsole({
                 {isFull ? <Minimize2 className="icon" aria-hidden /> : <Maximize2 className="icon" aria-hidden />}
               </button>
               {/* a maximized camera keeps the whole control bar below it (the console is what is full screen) */}
-              {t.kind === "ok" && (
-                <div className={`tile-badge ${reviewMode ? "is-review" : atLive ? "is-live" : ""}`} aria-hidden>
-                  {atLive && !reviewMode && <span className="dot live" />}
-                  {reviewMode === "rock" && <ArrowLeftRight className="h-3 w-3" />}
-                  {reviewMode === "loop" && <Repeat className="h-3 w-3" />}
-                  {badge}
-                  {rate < 1 ? ` · ${rate}×` : ""}
+              {previewOn ? (
+                // a preview is never a frame to judge: it says so, and how far before the moment its keyframe is
+                <div className="tile-badge" data-preview aria-hidden>
+                  Preview{pv.ahead >= 0.1 ? ` −${pv.ahead.toFixed(1)} s` : ""}
                 </div>
+              ) : (
+                t.kind === "ok" && (
+                  <div className={`tile-badge ${reviewMode ? "is-review" : atLive ? "is-live" : ""}`} aria-hidden>
+                    {atLive && !reviewMode && <span className="dot live" />}
+                    {reviewMode === "rock" && <ArrowLeftRight className="h-3 w-3" />}
+                    {reviewMode === "loop" && <Repeat className="h-3 w-3" />}
+                    {badge}
+                    {rate < 1 ? ` · ${rate}×` : ""}
+                  </div>
+                )
               )}
-              {t.kind !== "ok" ? (
+              {t.kind !== "ok" && !(previewOn && t.kind === "loading") ? (
                 <div
                   className="absolute inset-0 grid place-items-center text-sm pointer-events-none px-6 text-center"
                   style={{ color: "var(--muted)", background: t.kind === "gap" ? "rgba(0,0,0,0.55)" : undefined }}
@@ -2104,7 +2543,8 @@ export function ReplayConsole({
                   {t.kind === "loading" ? "Loading…" : t.msg}
                 </div>
               ) : (
-                t.waiting && (
+                // (a first picture still coming under its preview: the spinner instead of "Loading…")
+                (t.waiting || t.kind === "loading") && (
                   <div className="absolute inset-0 grid place-items-center pointer-events-none">
                     <span
                       className="w-9 h-9 rounded-full border-[3px] animate-spin"
@@ -2117,17 +2557,29 @@ export function ReplayConsole({
             </div>
           );
         })}
+        {modelOpen&&!fullShown&&<AnalysisPane message={tracker.message} busy={tracker.busy} review={view} clock={modelClock}
+          close={()=>{setModelOpen(false);if(!overlays.drawings)tracker.clear();}} retry={()=>open3d()} back={()=>view&&watchContact(view.call)}/>}
       </div>
 
       {/* bottom bar */}
       <div
-        className="shrink-0 px-2 sm:px-3 pt-1.5 sm:pt-2 space-y-1.5 sm:space-y-2"
+        className="rd-controls shrink-0 px-2 sm:px-3 pt-1.5 sm:pt-2 space-y-1.5 sm:space-y-2"
         style={{
           borderTop: "1px solid var(--line)",
           background: "var(--panel)",
           paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))",
         }}
       >
+        <div className="rd-actions">
+          <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);}}><Crosshair/>Calls</button>
+          <button aria-pressed={overlays.drawings} onClick={drawings} title="Show or hide ball trajectory and shot data"><Eye/>Drawings<i/></button>
+          <button aria-pressed={writing} disabled={!ready} onClick={()=>{pause();setWriting(!writing);if(!writing)setOverlays(o=>({...o,drawings:true}));}}><Pencil/>{writing?"Done":"Annotate"}</button>
+          {colorSeen && overlays.drawings && !visibleFlight && !tracker.busy && barCalls.length>0 &&
+            <button onClick={()=>{const c=currentCall??nearestCall;if(c){watchContact(c);void tracker.request(c,modelOpen);}}}>Track {currentCall?"shot":"nearest call"}</button>}
+          {single && here.length>1 && <button className="rd-next" onClick={changeEnd}><ArrowLeftRight/>Change end</button>}
+        </div>
+        {gameStart!=null && ui.until!=null && ui.until>gameStart && wall!=null && scrubVisible &&
+          <MatchRail from={gameStart} wall={wall} to={ui.until} match={!!activeGame?.g.start} points={gamePoints} seek={ms=>{endReview();seekWall(ms,false);}}/>}
         {(barPoints.length > 0 || barCalls.length > 0) && (
           // the points strip: the court PC's points and calls (previous / next point, the verdict, the contact)
           <PointsStrip
@@ -2214,6 +2666,9 @@ export function ReplayConsole({
             onScrubStart={onScrubStart}
             onScrub={onScrub}
             onCommit={onCommit}
+            thumbAt={thumbForBar}
+            filmCamera={!ui.playing && !drawnOpen && wall!==null ? focusNow : ""}
+            onThumbError={barThumbFailed}
           />
         )}
 
@@ -2340,12 +2795,13 @@ export function ReplayConsole({
             Could not save: {save.msg}
           </div>
         )}
-        <p className="text-xs hidden md:desk:block short:!hidden" style={{ color: "var(--muted)" }}>
+        <details className="rd-help hidden md:desk:block short:!hidden"><summary aria-label="Replay controls"><Info size={16}/></summary>
+        <p className="text-xs" style={{ color: "var(--muted)" }}>
           Drag the bar to any moment (All / 30m / 5m / 1m zooms it) · Space or K: play or pause · J / L: ten
           seconds · ← →: one frame · Shift + ← →: one second · M: mark an incident · O: loop it · R: rock it back and
           forth · [ ]: previous / next incident · P / N: previous / next point · C: the contact · S: save · F: full screen (, . other cameras) · Ctrl + scroll, pinch
-          or the + − buttons to zoom · drag to pan · double-click to zoom or reset.
-        </p>
+          or the + − buttons to zoom · drag to pan · double-tap the left or right edge to skip 3 seconds, or the center to zoom or reset.
+        </p></details>
       </div>
 
       {sheet && (

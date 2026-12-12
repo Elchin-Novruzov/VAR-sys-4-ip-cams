@@ -105,7 +105,10 @@ Invariants that span files:
   its `PUBLIC_PREFIXES` (login, share pages, shared-clip files,
   `/api/version`, manifest).
 - **The media GETs are left out of `proxy.ts`'s matcher** (since 2026-12-11):
-  `/api/video/hls/**` and `/api/replay/<camera>/index.m3u8 | init/… | seg/…`.
+  `/api/video/hls/**` and `/api/replay/<camera>/index.m3u8 | init/… | seg/… |
+  thumb/<file>/<from>.jpg` (the keyframe previews since 2026-12-12; a `.jpg`
+  is also skipped by the matcher's static-file rule, so the route's own
+  check is all that keeps it private).
   The proxy decrypted, re-encrypted and re-sent the session cookie on every
   one of them (~30 requests a second with six cameras). Each of those routes
   calls `mediaAuthorized(req)` (`lib/media-auth.ts`: verifies the cookie,
@@ -188,8 +191,9 @@ Invariants that span files:
   without writes, never between two files); the page restarts its player
   when the camera records again.
 - `lib/recordings.ts` keeps its index on `globalThis` (the dev server
-  gives each route its own module copy): **restart the dev server after
-  editing it**, a hot reload keeps the old instance.
+  gives each route its own module copy), and `lib/thumbs.ts` its job,
+  queue and breaker (`__padelThumbsV1`): **restart the dev server after
+  editing either**, a hot reload keeps the old instance.
 - A deploy that changes `infra/mediamtx.yml` needs `up -d --force-recreate
   mediamtx` on the server: the config is a single-file bind mount into a
   prebuilt image, `up -d --build` leaves the old container (and the old

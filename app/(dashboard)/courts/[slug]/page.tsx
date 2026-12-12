@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { preload } from "react-dom";
 import { getCourt } from "@/lib/courts";
 import { courtState } from "@/lib/replay-state";
 import { ReplayConsole } from "@/components/replay-console";
@@ -13,5 +14,16 @@ export default async function CourtReplayPage({ params }: { params: Promise<{ sl
   // functions to client components): the console creates its players at hydration instead of after a first poll,
   // one round trip and the state's work earlier (readers 2026-12-10). Failing here, the console asks as before.
   const initialState = await courtState(court).catch(() => null);
+  // An immutable MP4 header per camera (~1 KB), downloaded beside hydration. hls.js
+  // otherwise serializes this request behind the playlist and, on a follower,
+  // the leader's entire first segment. The playlist still selects the real init
+  // (a replay across a codec change may need an older one). Never guess the GOP.
+  if (initialState) {
+    for (const [camera, { initKey }] of Object.entries(initialState.cameras)) {
+      if (initKey) preload(`/api/replay/${encodeURIComponent(camera)}/init/${initKey}.mp4`, {
+        as: "fetch", crossOrigin: "anonymous",
+      });
+    }
+  }
   return <ReplayConsole court={court} initialState={initialState} />;
 }

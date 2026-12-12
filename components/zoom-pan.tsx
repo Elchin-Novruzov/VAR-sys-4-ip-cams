@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 
 type T = { s: number; x: number; y: number };
-const MAX = 8;
+const MAX = 10;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 30;
 
@@ -14,7 +14,9 @@ const DOUBLE_TAP_PX = 30;
  *  Touch behaviour: while unzoomed, a single finger is left to the page (so
  *  a stacked layout on a phone can still scroll) and two fingers pinch; once
  *  zoomed, a single finger pans the picture. */
-export function ZoomPan({ children, className = "" }: { children: ReactNode; className?: string }) {
+export function ZoomPan({ children, className = "", skip, detail = false }: {
+  children: ReactNode; className?: string; skip?: (seconds: number) => void; detail?: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [t, setT] = useState<T>({ s: 1, x: 0, y: 0 });
   // Pointer handlers need the latest transform without re-binding on every
@@ -79,6 +81,23 @@ export function ZoomPan({ children, className = "" }: { children: ReactNode; cla
     zoomAt(factor, el.clientWidth / 2, el.clientHeight / 2);
   };
 
+  const doubleTap = (x: number, y: number) => {
+    const width = box.current?.clientWidth || 1;
+    if (skip && (x < width * .35 || x > width * .65)) skip(x < width / 2 ? -3 : 3);
+    else toggleZoomAt(x,y);
+  };
+
+  const lastDetail = useRef(false);
+  useEffect(() => {
+    if (detail === lastDetail.current) return;
+    lastDetail.current = detail;
+    const id = requestAnimationFrame(() => {
+      const el = box.current;
+      if (el) setT(detail ? { s: 2, x: -el.clientWidth/2, y: -el.clientHeight/2 } : { s: 1, x: 0, y: 0 });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [detail]);
+
   const onPointerDown = (e: ReactPointerEvent) => {
     const p = local(e);
 
@@ -89,7 +108,7 @@ export function ZoomPan({ children, className = "" }: { children: ReactNode; cla
       if (last && now - last.at < DOUBLE_TAP_MS && Math.hypot(p.x - last.x, p.y - last.y) < DOUBLE_TAP_PX) {
         lastTap.current = null;
         touchDoubleAt.current = now;
-        toggleZoomAt(p.x, p.y);
+        doubleTap(p.x, p.y);
         return;
       }
       lastTap.current = { at: now, x: p.x, y: p.y };
@@ -143,7 +162,7 @@ export function ZoomPan({ children, className = "" }: { children: ReactNode; cla
     // a touch double-tap was already handled in onPointerDown
     if (performance.now() - touchDoubleAt.current < 600) return;
     const { x, y } = local(e);
-    toggleZoomAt(x, y);
+    doubleTap(x, y);
   };
 
   return (

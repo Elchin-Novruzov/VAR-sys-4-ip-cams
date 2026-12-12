@@ -6,7 +6,7 @@ import type { MarkCall, MarkPoint } from "@/lib/types";
 /** A call or a point of the court PC's marks (lib/marks.ts) on the console's court clock: `at` = its time on
  *  its camera's recording clock + that camera's Align offset. A point's `start` is where its replay begins:
  *  LEAD_MS before the call that decided it (a tapped point: before its last call, else 6 s before the tap). */
-export type CourtCall = MarkCall & { at: number; sideName: string };
+export type CourtCall = MarkCall & { at: number; sideName: string; run?: string };
 /** `run`: the court PC's game the point belongs to (its point page is /court/#/game/<run>/point/<n>). */
 export type CourtPoint = MarkPoint & { at: number; start: number; contact: number | null; sideName: string; run: string };
 

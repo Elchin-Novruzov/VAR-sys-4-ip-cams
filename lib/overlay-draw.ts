@@ -279,6 +279,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, a: SceneArgs) {
       ctx.stroke();
     }
     for (const g of st.polygons) {
+      if (g.role === "wall" && st.kind !== "detector") continue;
       if (g.points.length < 2) continue;
       ctx.beginPath();
       g.points.forEach(([x, y], i) => (i ? ctx.lineTo(X(x), Y(y)) : ctx.moveTo(X(x), Y(y))));
@@ -295,7 +296,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, a: SceneArgs) {
       ctx.setLineDash(g.role === "box" ? [7 * u, 5 * u] : []);
       ctx.stroke();
       ctx.setLineDash([]);
-      if (g.label && g.role !== "court") {
+      if (g.label && g.role === "box") {
         const xs = g.points.map((p) => X(p[0]));
         const ys = g.points.map((p) => Y(p[1]));
         chip(ctx, g.label, Math.min(...xs) + 3 * u, Math.min(...ys) + 19 * u, u, col, c.ink, small);

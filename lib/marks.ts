@@ -89,6 +89,11 @@ function normMarks(body: unknown, court: string, run: string): CourtMarks {
   const sides: Record<string, string> = {};
   if (isObj(b.sides)) for (const k of ["1", "2"]) sides[k] = str(b.sides[k], 30);
   const marks = list.map((m, i) => normMark(m, i, court)).sort((a, z) => a.t - z.t);
+  const start = b.start;
+  if (isObj(start) && typeof start.t === "number" && Number.isSafeInteger(start.t) &&
+      typeof start.cam === "string" && OVERLAY_CAM_RE.test(start.cam) && start.cam.startsWith(court + "-")) {
+    return { run, sides, marks, start: { t: start.t, cam: start.cam } };
+  }
   return { run, sides, marks };
 }
 

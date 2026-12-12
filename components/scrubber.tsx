@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { fmtClock } from "@/lib/time";
 
 type Range = [number, number];
+/** A keyframe thumbnail: its URL and the keyframe's moment (wall ms). */
+type Thumb = { url: string; wall: number };
 
 /** Zoom levels of the bar. "All" is the whole buffer (four hours: ~40 s per
  *  pixel on a phone); the others follow the playhead so a finger can land on
@@ -13,6 +15,7 @@ const SPANS: { label: string; ms: number | null }[] = [
   { label: "30m", ms: 30 * 60_000 },
   { label: "5m", ms: 5 * 60_000 },
   { label: "1m", ms: 60_000 },
+  { label: "30s", ms: 30_000 },
 ];
 
 function tickStep(span: number): number {
@@ -26,7 +29,9 @@ function tickStep(span: number): number {
 
 /** The replay timeline, YouTube style: the whole recording on one bar, drag
  *  to look around (the video follows), release to stay there. Green =
- *  recorded, pale = already downloaded. */
+ *  recorded, pale = already downloaded. While a finger drags it (or a mouse
+ *  hovers it) the time bubble shows the keyframe of the moment under it, as
+ *  YouTube's storyboard does. */
 export function Scrubber({
   from,
   to,
@@ -40,6 +45,9 @@ export function Scrubber({
   onScrubStart,
   onScrub,
   onCommit,
+  thumbAt,
+  filmCamera = "",
+  onThumbError,
 }: {
   from: number;
   to: number;
@@ -56,14 +64,23 @@ export function Scrubber({
   onScrubStart: () => void;
   onScrub: (ms: number) => void;
   onCommit: (ms: number) => void;
+  /** The keyframe thumbnail of moment `ms` on the camera the clock follows -- its URL and the keyframe's own moment,
+   *  up to a GOP (1-2 s) before `ms` -- or null (none, or not known). */
+  filmCamera?: string;
+  thumbAt?: (ms: number) => Thumb | null;
+  /** A thumbnail from thumbAt failed to load (the console stops asking for a while after a few). */
+  onThumbError?: (url: string) => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
-  const [span, setSpan] = useState<number | null>(null);
+  const [span, setSpan] = useState<number | null>(30_000);
   /** Start of the zoomed view, set when zooming or after a drag; playback
    *  pages it along in quarter steps so the playhead never runs off. */
   const [anchor, setAnchor] = useState<number | null>(null);
-  const [drag, setDrag] = useState<{ ms: number; vFrom: number; vTo: number } | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
+  // (each with the keyframe thumbnail of its moment, looked up in the pointer handler, not while rendering)
+  const [drag, setDrag] = useState<{ ms: number; vFrom: number; vTo: number; thumb: Thumb | null } | null>(null);
+  const [hover, setHover] = useState<{ ms: number; thumb: Thumb | null } | null>(null);
+  /** The last thumbnail that failed: not shown again (a broken image), the next moment's is. */
+  const [badThumb, setBadThumb] = useState<string | null>(null);
 
   const full = Math.max(1, to - from);
   const s = span !== null && span < full ? span : full;
@@ -82,6 +99,20 @@ export function Scrubber({
     return [v, v + s];
   };
   const [vFrom, vTo] = drag ? [drag.vFrom, drag.vTo] : viewFor(current, anchor);
+  // A short strip on the paused camera only. Give full-resolution seeks and frame stepping priority.
+  const thumbReader = useRef(thumbAt);
+  useEffect(()=>{thumbReader.current=thumbAt;},[thumbAt]);
+  const stripKey = filmCamera && !drag && s<=60_000 ? [filmCamera,vFrom,vTo].join("/") : "";
+  const [strip,setStrip]=useState<{key:string;urls:string[]}>({key:"",urls:[]});
+  useEffect(()=>{
+    if(!stripKey || (navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData)return;
+    const timer=setTimeout(()=>{
+      const n=Math.min(14,Math.max(4,Math.floor((track.current?.clientWidth||400)/90)));
+      const urls=Array.from({length:n},(_,i)=>thumbReader.current?.(vFrom+(vTo-vFrom)*(i+.5)/n)?.url||"");
+      if(urls.some(Boolean))setStrip({key:stripKey,urls});
+    },380);
+    return ()=>clearTimeout(timer);
+  },[stripKey,vFrom,vTo]);
   const vSpan = Math.max(1, vTo - vFrom);
   const pct = (ms: number) => ((ms - vFrom) / vSpan) * 100;
 
@@ -99,17 +130,18 @@ export function Scrubber({
     track.current?.setPointerCapture(e.pointerId);
     dragBox.current = track.current?.getBoundingClientRect() ?? null;
     const ms = msAt(e.clientX);
-    setDrag({ ms, vFrom, vTo });
+    setDrag({ ms, vFrom, vTo, thumb: thumbAt?.(ms) ?? null });
     onScrubStart();
     onScrub(ms);
   };
   const move = (e: PointerEvent) => {
     if (drag) {
       const ms = msAt(e.clientX, drag.vFrom, drag.vTo);
-      setDrag({ ...drag, ms });
+      setDrag({ ...drag, ms, thumb: thumbAt?.(ms) ?? null });
       onScrub(ms);
     } else if (e.pointerType === "mouse") {
-      setHover(msAt(e.clientX));
+      const ms = msAt(e.clientX);
+      setHover({ ms, thumb: thumbAt?.(ms) ?? null });
     }
   };
   const end = (e: PointerEvent) => {
@@ -146,7 +178,13 @@ export function Scrubber({
     [events, vFrom, vTo, vSpan],
   );
 
-  const shown = drag?.ms ?? hover;
+  const shown = drag?.ms ?? hover?.ms ?? null;
+  const thumb = (drag ? drag.thumb : hover?.thumb) ?? null;
+  const showThumb = thumb !== null && thumb.url !== badThumb;
+  // how far (s, tenths) its keyframe is before the moment under the finger, as the tiles' previews say it
+  const thumbAhead = thumb !== null && shown !== null ? Math.round(Math.max(0, shown - thumb.wall) / 100) / 10 : 0;
+  // the bubble stays on the bar: half its width from either end (wider with a thumbnail, w-40)
+  const half = showThumb ? "5rem" : "2.2rem";
   const head = drag?.ms ?? current;
   const clip = (r: Range) => [Math.max(r[0], vFrom), Math.min(r[1], vTo)] as const;
   const bars = (list: Range[], key: string, background: string, opacity: number) =>
@@ -198,17 +236,46 @@ export function Scrubber({
 
       <div className="relative">
         {shown !== null && (
-          // the time under the finger, above the bar so the finger does not hide it
+          // the time under the finger, above the bar so the finger does not hide it, and the keyframe of that
+          // moment on the camera the clock follows (a preview: up to a GOP before it, 1-2 s)
           <div
-            className="absolute -top-7 z-10 px-2 py-0.5 rounded text-xs font-semibold tabular-nums pointer-events-none whitespace-nowrap"
+            className="absolute z-10 flex flex-col items-center gap-1 pointer-events-none"
             style={{
-              left: `min(max(${pct(shown)}%, 2.2rem), calc(100% - 2.2rem))`,
+              bottom: "calc(100% + 0.5rem)",
+              left: `min(max(${pct(shown)}%, ${half}), calc(100% - ${half}))`,
               transform: "translateX(-50%)",
-              background: "var(--accent)",
-              color: "var(--on-accent)",
             }}
           >
-            {fmtClock(shown)}
+            {showThumb && (
+              // marked like the tiles' previews: the time below is the finger's, the picture is its keyframe up to a
+              // GOP earlier, and a referee hunting a bounce must not take one for the other (review 2026-12-12).
+              // (Clipped: until the first thumbnail is in, the image has no height and the label stays hidden.)
+              <div className="relative overflow-hidden rounded-md">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a session-checked thumbnail from our API; one <img> whose src follows the finger keeps the last picture until the next one is in */}
+                <img
+                  src={thumb.url}
+                  alt=""
+                  aria-hidden
+                  draggable={false}
+                  decoding="async"
+                  className="block w-40 h-auto rounded-md bg-black"
+                  style={{ border: "1px solid var(--accent)" }}
+                  onError={() => {
+                    setBadThumb(thumb.url);
+                    onThumbError?.(thumb.url);
+                  }}
+                />
+                <div className="tile-badge" data-bar-preview aria-hidden>
+                  Preview{thumbAhead >= 0.1 ? ` −${thumbAhead.toFixed(1)} s` : ""}
+                </div>
+              </div>
+            )}
+            <div
+              className="px-2 py-0.5 rounded text-xs font-semibold tabular-nums whitespace-nowrap"
+              style={{ background: "var(--accent)", color: "var(--on-accent)" }}
+            >
+              {fmtClock(shown)}
+            </div>
           </div>
         )}
         <div
@@ -227,6 +294,13 @@ export function Scrubber({
           onPointerCancel={end}
           onPointerLeave={() => !drag && setHover(null)}
         >
+          {stripKey && stripKey===strip.key && <div className="rd-film" aria-hidden>
+            {strip.urls.map((url,i)=><div key={i}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- authenticated keyframes with immutable URLs */}
+              {url && <img key={url} alt="" src={url} decoding="async" fetchPriority="low"
+                onError={e=>{e.currentTarget.hidden=true;onThumbError?.(url);}}/>}
+            </div>)}
+          </div>}
           {/* recorded: the club's green; downloaded: lime over it */}
           {bars(ranges, "r", "#2f7a47", 0.75)}
           {bars(buffered, "b", "var(--accent)", 0.35)}
@@ -258,7 +332,7 @@ export function Scrubber({
               <div key={m} className={`mark-flag ${m === activeMark ? "is-active" : ""}`} style={{ left: `${pct(m)}%` }} />
             ))}
           {hover !== null && !drag && (
-            <div className="absolute top-0 bottom-0 w-px" style={{ left: `${pct(hover)}%`, background: "#fff", opacity: 0.6 }} />
+            <div className="absolute top-0 bottom-0 w-px" style={{ left: `${pct(hover.ms)}%`, background: "#fff", opacity: 0.6 }} />
           )}
         </div>
       </div>

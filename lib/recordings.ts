@@ -840,6 +840,9 @@ export class CameraIndex {
       from: ranges.length ? ranges[0][0] : null,
       until: ranges.length ? ranges[ranges.length - 1][1] : null,
       segments: this.chunks.length,
+      // The same content-addressed init as EXT-X-MAP. The opening page can ask for
+      // these tiny headers while its scripts load, before the first playlists.
+      initKey: this.chunks.at(-1)?.run.initKey ?? null,
       targetDuration: this.targetDuration,
       ended: this.ended(),
       fps: this.fps(),

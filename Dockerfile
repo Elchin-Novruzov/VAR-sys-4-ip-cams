@@ -14,6 +14,10 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm build
 
 FROM node:22-alpine AS run
+# ffmpeg makes the replay's keyframe thumbnails (lib/thumbs.ts: only the keyframes are decoded, one thread, lowest
+# priority; THUMBS=request in .env makes them only when asked, THUMBS=0 not at all). Alpine's ffmpeg decodes H.264
+# and H.265 itself; the options used need ffmpeg 5.1 or newer (-fps_mode).
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
 ENV NODE_ENV=production PORT=3000 HOSTNAME=0.0.0.0 NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app/.next/standalone ./

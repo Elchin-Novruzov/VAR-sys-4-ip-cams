@@ -52,11 +52,14 @@ export const config = {
   // too (the host Caddy's question for /court, closed to the public there).
   // The video routes stay outside since 2026-12-10 and check the session THEMSELVES (lib/media-auth.ts
   // mediaAuthorized, first thing in each handler, 401 without it): the live HLS proxy /api/video/hls/<camera>/...
-  // and the replay /api/replay/<camera>/index.m3u8, init/<key>, seg/<file>/<range> -- exactly those shapes, not
-  // /api/replay/state or /offset. Here every one of them decrypted, re-encrypted and re-sent the session cookie:
-  // 1-3 ms each on the one Node thread, 30-60 requests a second per live viewer. Pages and every other API keep
-  // the rolling session. Anything new under those paths must call mediaAuthorized, or it is public.
+  // and the replay /api/replay/<camera>/index.m3u8, init/<key>, seg/<file>/<range>, and since 2026-12-12
+  // thumb/<file>/<from>.jpg (the keyframe previews, lib/thumbs.ts: a drag asks for one per camera every few
+  // pixels) -- exactly those shapes, not /api/replay/state or /offset. Here every one of them decrypted,
+  // re-encrypted and re-sent the session cookie: 1-3 ms each on the one Node thread, 30-60 requests a second per
+  // live viewer. Pages and every other API keep the rolling session. Anything new under those paths must call
+  // mediaAuthorized, or it is public. (The static-file rule at the end would already leave a thumbnail's .jpg
+  // out; it is listed with the media routes so the rule holds even if that one changes.)
   matcher: [
-    "/((?!api/auth|api/health|api/court-gate|api/video/hls/[^/]+/|api/replay/[^/]+/(?:index\\.m3u8|init/[^/]+|seg/[^/]+/[^/]+)$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|ico)$).*)",
+    "/((?!api/auth|api/health|api/court-gate|api/video/hls/[^/]+/|api/replay/[^/]+/(?:index\\.m3u8|init/[^/]+|seg/[^/]+/[^/]+|thumb/[^/]+/[^/]+)$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|ico)$).*)",
   ],
 };
