@@ -49,7 +49,7 @@ import { DrawnPanel } from "./drawn-panel";
 import { OverlayCanvas } from "./overlay-canvas";
 import { HiFpsLayer, type HiFpsStatus } from "./hifps-layer";
 
-import { AnalysisPane, Flight, Ink, MatchRail, useCallReview } from "./review-desk";
+import { AnalysisPane, Flight, FlightWait, Ink, MatchRail, useCallReview } from "./review-desk";
 import "./review-desk.css";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
@@ -2287,7 +2287,10 @@ export function ReplayConsole({
         <button aria-pressed={overlays.analytics} onClick={()=>toggleOverlay("analytics")}>Analytics</button>
         {!!detectorHere.length && <button aria-pressed={drawnOpen} onClick={()=>setDrawnOpen(v=>!v)}>Drawn video</button>}
       </div>}
-      {!modelOpen && tracker.message && <div className="rd-status" role="status">{tracker.message}<button onClick={tracker.clear}>Dismiss</button></div>}
+      {!modelOpen && tracker.message && <div className="rd-status">
+        {tracker.busy ? <FlightWait compact message={tracker.message}/> : <span role="status">{tracker.message}</span>}
+        <button onClick={tracker.clear}>Dismiss</button>
+      </div>}
       {overlayHere && !tracker.busy && !visibleFlight && overlayNote && noteClosed !== overlayNote.key && !drawnOpen && (
         <div
           className="shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1 text-xs"

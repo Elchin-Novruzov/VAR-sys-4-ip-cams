@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 176" width="320" height="176" fill="none">
+  <title>Ball flight over a padel court</title>
+  <defs>
+    <linearGradient id="turf" x2=".8" y2="1">
+      <stop stop-color="#142437"/><stop offset="1" stop-color="#243e4a"/>
+    </linearGradient>
+    <linearGradient id="glass" x2="0" y2="1">
+      <stop stop-color="#93cfed" stop-opacity=".14"/><stop offset="1" stop-color="#5889a6" stop-opacity=".04"/>
+    </linearGradient>
+    <radialGradient id="aura">
+      <stop stop-color="#d9fb46" stop-opacity=".56"/><stop offset="1" stop-color="#d9fb46" stop-opacity="0"/>
+    </radialGradient>
+    <path id="flight" d="M70 98 Q154 -31 246 75" pathLength="100"/>
+    <path id="rail" d="M0 0V-24H96V0M19.2 0V-24M38.4 0V-24M57.6 0V-24M76.8 0V-24"/>
+    <style>
+      .ball{transform:translate(194px,31px)}
+      .trail{stroke-dasharray:62 100;stroke-dashoffset:-6}
+      .bounce{opacity:0}
+      .shadow{transform:translate(188px,88px)}
+      @media (max-width:115px){
+        .detail{display:none}
+        .lines{stroke-width:3}
+        .trail{stroke-width:5}
+        .ball circle:last-child{r:9px}
+      }
+    </style>
+  </defs>
+
+  <!-- Glass and posts. The two 10 m end walls have five 2 m panels each. -->
+  <g stroke="#6890a4" stroke-width=".85" stroke-linejoin="round">
+    <path fill="url(#glass)" d="M16 115V91L54.4 74V80L169.6 29V23L208 6V30Z"/>
+    <path class="detail" opacity=".7" d="M35.2 106.5V82.5M54.4 98V80M73.6 89.5V71.5M92.8 81V63M112 72.5V54.5M131.2 64V46M150.4 55.5V37.5M169.6 47V29M188.8 38.5V14.5"/>
+    <use href="#rail" fill="url(#glass)" transform="matrix(1 .442708 0 1 208 30)"/>
+  </g>
+
+  <!-- Orthographic projection. The service lines sit 3 m from each end. -->
+  <path fill="#0a1722" stroke="#425b69" stroke-width=".8" d="M16 115V119L112 161.5 304 76.5V72.5Z"/>
+  <path fill="url(#turf)" d="M16 115L208 30 304 72.5 112 157.5Z"/>
+  <path fill="#6494b0" opacity=".09" d="M44.8 102.25L112 72.5 208 115 140.8 144.75Z"/>
+  <g class="lines" stroke="#d9eef8" stroke-width="1.12" stroke-linejoin="round">
+    <path d="M16 115L208 30 304 72.5 112 157.5Z"/>
+    <path d="M44.8 102.25L140.8 144.75M179.2 42.75L275.2 85.25M91 124.3L229 63.2"/>
+  </g>
+  <g class="detail" stroke="#8cb4cb" stroke-width=".75" opacity=".67">
+    <path fill="url(#glass)" d="M112 157.5V133.5L150.4 116.5V122.5L169.6 114V132ZM246.4 98V80L265.6 71.5V65.5L304 48.5V72.5Z"/>
+    <path d="M131.2 149V125M150.4 140.5V122.5M265.6 89.5V71.5M284.8 81V57"/>
+    <use href="#rail" fill="url(#glass)" transform="matrix(1 .442708 0 1 16 115)"/>
+  </g>
+  <path d="M112 64.5Q160 87.25 208 107V115L112 72.5Z" fill="#63d5ef" opacity=".26"/>
+  <path d="M112 64.5Q160 87.25 208 107" stroke="#77e0fc" stroke-width="1.65"/>
+  <path d="M112 72.5V63M208 115V105.5" stroke="#c1effa" stroke-width="2" stroke-linecap="round"/>
+
+  <ellipse class="shadow" rx="4.6" ry="2.2" fill="#050b11"/>
+  <g transform="translate(246 75)">
+    <ellipse rx="6" ry="2.7" stroke="#e5f755" opacity=".56"/>
+    <ellipse class="bounce" rx="25" ry="11.07" stroke="#e5f755" stroke-width="2"/>
+  </g>
+  <use href="#flight" stroke="#e1f55a" stroke-width="1.1" stroke-dasharray="1.2 2.2" opacity=".46"/>
+  <use href="#flight" class="trail" stroke="#e5f755" stroke-width="2.05" stroke-linecap="round"/>
+  <g class="ball">
+    <circle r="13" fill="url(#aura)"/>
+    <circle r="4.35" fill="#e4fa3c" stroke="#fcffd7" stroke-width=".95"/>
+  </g>
+</svg>

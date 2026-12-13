@@ -11,7 +11,7 @@ type Scene = {
   t0: number; t1: number; shots?: Shot[]; projections?: { A?: Sample[]; B?: Sample[] };
   people?: unknown[]; contacts?: unknown[]; flights?: unknown[];
 };
-type Job = { state: string; scene?: Scene; error?: string; elapsed?: number; expect?: number; ahead?: number };
+type Job = { state: string; scene?: Scene; error?: string; elapsed?: number; ahead?: number; watch?: boolean };
 export type Review = { call: CourtCall; scene: Scene };
 type Model = { seek: (seconds: number) => void; destroy: () => void };
 declare global {
@@ -20,15 +20,22 @@ declare global {
 let loadingModel: Promise<void> | undefined;
 function loadModel() {
   if (!loadingModel) loadingModel = new Promise<void>((resolve,reject) => {
+    // sync3d imports the renderer. Fetch both in the same round trip,
+    // only after an explicit request to show the 3D court.
+    const renderer = document.createElement("link");
+    renderer.rel="modulepreload"; renderer.href="/court/static/court3d.js";
     const script = document.createElement("script");
     script.type="module"; script.src="/court/static/sync3d.js";
     script.onload=()=>resolve();
-    script.onerror=()=>{ loadingModel=undefined; script.remove(); reject(Error("Court computer unavailable")); };
-    document.head.append(script);
+    script.onerror=()=>{ loadingModel=undefined; renderer.remove(); script.remove(); reject(Error("Court computer unavailable")); };
+    document.head.append(renderer,script);
   });
   return loadingModel;
 }
-const stage: Record<string,string> = { queued:"Queued", starting:"Loading models", waiting:"Waiting for footage", fetching:"Getting both camera angles", analysing:"Tracking players and ball" };
+const stage: Record<string,string> = {
+  queued:"Call queued", starting:"Preparing tracking", waiting:"Waiting for the court computer",
+  fetching:"Loading both camera angles", analysing:"Tracking players and ball", finishing:"Opening 3D replay",
+};
 const id = (call: CourtCall) => call.run+"/"+call.key;
 const sourceTime = (call: CourtCall, wall: number) => Number(call.key.split(":").at(-1)) + (wall-call.at)/1000;
 
@@ -37,29 +44,33 @@ export function useCallReview() {
   const [review,setReview] = useState<Review|null>(null);
   const [message,setMessage] = useState("");
   const [busy,setBusy] = useState(false);
-  const work = useRef<AbortController|null>(null);
+  const work = useRef<{key:string; ctrl:AbortController}|null>(null);
   const cache = useRef(new Map<string,Scene>());
-  useEffect(()=>()=>{ work.current?.abort(); },[]);
+  useEffect(()=>()=>{ work.current?.ctrl.abort(); },[]);
   function clear(){
-    work.current?.abort(); work.current=null;
+    work.current?.ctrl.abort(); work.current=null;
     setMessage(""); setBusy(false); setReview(null);
   }
   async function request(call: CourtCall | undefined, model: boolean) {
-    if(model) void loadModel().catch(()=>{});
     if(!call?.run){clear();setMessage("Select a recorded call to review its flight.");return;}
+    if(model) void loadModel().catch(()=>{});
     const key=id(call);
+    // Opening the 3D pane during tracking reuses the same job and subscription.
+    if(work.current?.key===key)return;
     const saved=cache.current.get(key);
     if(saved){clear();setReview({scene:saved,call});return;}
     clear();
     const ctrl = new AbortController(),signal=ctrl.signal;
-    work.current=ctrl;
-    setBusy(true);setMessage("Requesting this call…");
+    work.current={key,ctrl};
+    setBusy(true);setMessage("Finding the recording");
     try {
       const params={game:call.run,key:call.key};
       const url="/court/api/calls/3d", until=Date.now()+240000;
-      let first=true;
+      let first=true, after="";
       while(!signal.aborted && Date.now()<until){
-        const res=await fetch(first?url:url+"?"+new URLSearchParams(params), {
+        const query=new URLSearchParams(params);
+        if(after)query.set("after",after);
+        const res=await fetch(first?url:url+"?"+query, {
           method:first?"POST":"GET", signal, cache:"no-store",
           headers:{"X-Padel":"1","Content-Type":"application/json"},
           body:first?JSON.stringify(params):undefined
@@ -72,11 +83,20 @@ export function useCallReview() {
           cache.current.set(key,data.scene);
           setReview({scene:data.scene,call});setMessage("");return;
         }
+        // A previous court controller returns only status for a saved 3D view.
+        // Read its scene right away instead of sleeping for the next poll.
+        if(data.state==="ready"){
+          if(!first)throw Error("3D replay unavailable for this call.");
+          first=false;setMessage(stage.finishing);continue;
+        }
         if(data.state==="failed")throw Error(data.error==="no_footage"?"Both end cameras must record this moment to show its flight.":"Analysis unavailable for this call.");
-        setMessage((stage[data.state]||"Preparing the flight")+(data.ahead?" · "+data.ahead+" ahead":"")+
-          (data.elapsed!=null?" · "+Math.round(data.elapsed)+" s":""));
+        const label = stage[data.state]||"Preparing ball flight";
+        setMessage(label+(data.ahead?" · "+data.ahead+" ahead":""));
         first=false;
-        await new Promise(r=>setTimeout(r,450));
+        // A watch holds the GET until the stage changes. Older court servers
+        // still use the original polling interval.
+        after=data.watch ? data.state : "";
+        if(!after)await new Promise(r=>setTimeout(r,450));
       }
       if(!signal.aborted)setMessage("Still processing. Reopen this call to check again.");
     } catch(e) {
@@ -86,12 +106,34 @@ export function useCallReview() {
   return {review,busy,message,request,clear};
 }
 
-export function CourtModel({review,clock}:{review: Review;clock:()=>number|null}){
+/** The court graphic animates independently of video playback. The local
+ *  timer measures the user's actual wait and never estimates completion. */
+export function FlightWait({message,compact=false}:{message:string;compact?:boolean}){
+  const [seconds,setSeconds]=useState(0);
+  useEffect(()=>{
+    const start=performance.now();
+    const timer=setInterval(()=>setSeconds(Math.floor((performance.now()-start)/1000)),1000);
+    return ()=>clearInterval(timer);
+  },[]);
+  return <div className={compact?"rd-wait rd-compact":"rd-wait"}>
+    <span className="rd-court-art" aria-hidden="true"/>
+    <div className="rd-progress">
+      <span role="status" aria-live="polite" aria-atomic="true">{compact&&message===stage.finishing ? "Preparing ball flight" : message}</span>
+      <span className="rd-elapsed" aria-hidden="true">{seconds ? elapsed(seconds*1000)+" elapsed" : ""}</span>
+    </div>
+  </div>;
+}
+
+function CourtModel({review,clock,message,busy,retry}:{
+  review: Review|null;clock:()=>number|null;message:string;busy:boolean;retry:()=>void;
+}){
   const host=useRef<HTMLDivElement>(null);
   const outside=useRef<HTMLDivElement>(null);
+  const [result,setResult]=useState<{review:Review;failed?:boolean}|null>(null);
   const time=useRef(clock);
   useEffect(()=>{time.current=clock;},[clock]);
   useEffect(()=>{
+    if(!review)return;
     const node=host.current!;
     let disposed=false, frame=0, view:Model|undefined;
     void loadModel().then(()=>{
@@ -110,10 +152,22 @@ export function CourtModel({review,clock}:{review: Review;clock:()=>number|null}
         frame=requestAnimationFrame(update);
       };
       update();
-    }).catch(()=>{if(!disposed)node.textContent="3D unavailable. Check the court computer and WebGL.";});
+      setResult({review});
+    }).catch(()=>{if(!disposed)setResult({review,failed:true});});
     return ()=>{disposed=true;cancelAnimationFrame(frame);view?.destroy();node.replaceChildren();};
   },[review]);
-  return <><div className="rd-model" ref={host}/><div ref={outside} hidden className="rd-outside">Outside this flight. Use “Go to contact” to return.</div></>;
+  const mounted=review && result?.review===review;
+  const failed=mounted&&result?.failed;
+  const waiting=busy || (review&&!mounted);
+  return <div className="rd-stage">
+    <div className="rd-model" data-ready={!!mounted&&!failed} ref={host}/>
+    {waiting ? <FlightWait message={message||stage.finishing}/> :
+      (!review||failed) && <div className="rd-retry" role="status">
+        {failed?"3D unavailable. Check the court computer and WebGL.":message||"Choose a call to open its 3D view."}
+        <button onClick={retry}><RotateCcw size={15}/>Try again</button>
+      </div>}
+    {review&&<div ref={outside} hidden className="rd-outside">Outside this flight. Use “Go to contact” to return.</div>}
+  </div>;
 }
 
 export function Flight({review,path,player}:{review:Review;path:string;player:()=>CameraPlayer|undefined}){
@@ -257,8 +311,8 @@ export function AnalysisPane({message,busy,review,clock,close,retry,back}:{messa
   return <section className="rd-analysis">
     <div><Box size={17}/> 3D court · Estimated
       <button onClick={close} aria-label="Close 3D"><X size={18}/></button></div>
-    {review?<><CourtModel clock={clock} review={review}/><button className="rd-return" onClick={back}><Crosshair size={15}/> Go to contact</button></>:
-      <div role="status">{message||"Choose a call to open its 3D view."}{!busy&&<button onClick={retry}><RotateCcw size={15}/>Try again</button>}</div>}
+    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry}/>
+    {review&&<button className="rd-return" onClick={back}><Crosshair size={15}/> Go to contact</button>}
   </section>
 }
 
