@@ -583,11 +583,22 @@ export function ReplayConsole({
   // ---- engine and recorder state ----
   useEffect(() => {
     let live = true;
-    void pickEngine().then((e) => live && setEngine(e));
+    void pickEngine().then((e) => {
+      if (!live) return;
+      // A disputed moment opened from a single live camera stays on that
+      // angle. Only it downloads video. All other playlists stay available
+      // for Compare / All, and a missing recording falls back to the grid.
+      const camera = new URLSearchParams(window.location.search).get("camera");
+      if (camera && infoRef.current[camera]?.segments > 0 && cams.some(c => c.path === camera)) {
+        focusRef.current = camera;
+        setFocusState(camera);
+      }
+      setEngine(e);
+    });
     return () => {
       live = false;
     };
-  }, []);
+  }, [cams]);
 
   // the state rendered with the page, kept as it came (a later render's props must not restart the polls)
   const initialRef = useRef(initialState);
@@ -969,6 +980,23 @@ export function ReplayConsole({
     return true;
   }, []);
 
+  /** Position before resuming. Otherwise hls.js requests the frame the camera
+   *  showed when it was hidden, only to abort it on the first seek. */
+  const releaseFollower = useCallback((p: CameraPlayer, at: number) => {
+    if (refreshStale(p, at)) return;
+    const path = p.camera;
+    const st = followerTime(p, at);
+    gaps.current[path] = st === null && p.liveEdge() !== null;
+    if (st === null) return;
+    const inBuffer = p.isBuffered(st);
+    held.current[path] = false;
+    p.seek(st, false);
+    p.setLoading(true, st);
+    const pv = previews.current[path];
+    if (pv) pv.wall = p.wallAt(st) ?? at;
+    else if (!inBuffer) setPreview(path, p.wallAt(st) ?? at, "jump");
+  }, [refreshStale, setPreview]);
+
   /** Shows `next` unless nothing visible changed: the clock (to the hundredth it shows), play / pause, the
    *  downloaded stretch, the tiles -- and the recorded span alone (a camera's new segment at the live edge) at
    *  most once a second. A paused, idle console now renders nothing; it re-rendered all of itself 10 times a
@@ -1074,22 +1102,7 @@ export function ReplayConsole({
             const jw = jump.current;
             const ready = mw !== null && !mv.seeking && mv.readyState >= 2;
             const at = ready ? releaseAt(p, mw, running, rateRef.current) : jw !== null && now - jw.since > HOLD_MAX_MS ? jw.wall : null;
-            if (at === null || refreshStale(p, at)) continue;
-            const st = followerTime(p, at);
-            gaps.current[path] = st === null && p.liveEdge() !== null;
-            if (st === null) continue;
-            const inBuffer = p.isBuffered(st);
-            // position first, then resume: resuming first makes hls.js fetch
-            // the segment at the old position before it sees the seek
-            held.current[path] = false;
-            p.seek(st, false);
-            p.setLoading(true, st);
-            // its preview stands for where it really goes. A camera shown again that must download that moment gets
-            // one now (setFocus gave it one only if the moment on screen then was not downloaded): its own picture
-            // is of the moment it was hidden at
-            const pv = previews.current[path];
-            if (pv) pv.wall = p.wallAt(st) ?? at;
-            else if (!inBuffer) setPreview(path, p.wallAt(st) ?? at, "jump");
+            if (at !== null) releaseFollower(p, at);
             continue;
           }
           if (mw === null) continue;
@@ -1299,7 +1312,7 @@ export function ReplayConsole({
       clearInterval(id);
       if (viewRef.current === view) viewRef.current = null;
     };
-  }, [cams, fpsOf, masterPlayer, visiblePaths, publish, applyBudgets, refreshStale, setPreview]);
+  }, [cams, fpsOf, masterPlayer, visiblePaths, publish, applyBudgets, refreshStale, releaseFollower]);
 
   // ---- moving around ----
   const limits = () => {
@@ -1353,6 +1366,10 @@ export function ReplayConsole({
       m = ps.find((p) => p.timeAt(ms) !== null) ?? ps[0];
     }
     master.current = m.camera;
+    // A committed jump on a measured fast link can overlap the requests.
+    // Keep the leader's head start for cold starts, drags and constrained
+    // links. No additional video is fetched to make this decision.
+    const parallel = !scrub.current && lazy === undefined && ps.length <= 6 && m.canOverlap();
     // some camera must download the moment: a jump (`jump`)
     let download = false;
     for (const p of ps) {
@@ -1372,7 +1389,7 @@ export function ReplayConsole({
         if (inBuffer) delete previews.current[p.camera];
         else setPreview(p.camera, p.wallAt(t) ?? ms, "jump");
       }
-      if (p === m || inBuffer) {
+      if (p === m || inBuffer || (parallel && p.timeAt(ms) !== null)) {
         if (!inBuffer) download = true;
         if (held.current[p.camera]) {
           held.current[p.camera] = false;
@@ -1425,7 +1442,11 @@ export function ReplayConsole({
     applyBudgets();
     lastWall.current = ms;
     // (while a finger drags the bar the tick shows the clock: a render per pointer move was 60-120 a second)
-    if (!scrub.current) publish({ ...uiRef.current, wall: ms });
+    if (!scrub.current) {
+      publish({ ...uiRef.current, wall: ms });
+      // Ask for this jump's keyframes now, before the next 100 ms clock tick.
+      if (download && lazy === undefined) viewRef.current?.();
+    }
   };
 
   /** The leading camera's segment holding a jump's moment arrived: the cameras waiting for it start their own
@@ -1439,15 +1460,7 @@ export function ReplayConsole({
     for (const path of visiblePaths()) {
       const f = players.current[path];
       if (!f || f === p || !held.current[path]) continue;
-      // nothing recorded then, or its playlist is not in yet: the tick decides
-      const st = followerTime(f, j.wall);
-      if (st === null) continue;
-      // position first, then resume (resuming first fetches the old position's segment)
-      held.current[path] = false;
-      f.seek(st, false);
-      f.setLoading(true, st);
-      const pv = previews.current[path];
-      if (pv) pv.wall = f.wallAt(st) ?? j.wall;
+      releaseFollower(f, j.wall);
     }
   };
 
@@ -1691,9 +1704,11 @@ export function ReplayConsole({
 
   const setFocus = (f: string) => {
     const before = masterPlayer();
+    // Read the outgoing camera before changing the visible set. Otherwise
+    // currentWall() reads the parked camera's old frame and undoes the seek.
+    const w = jump.current?.wall ?? currentWall();
     focusRef.current = f;
     setFocusState(f);
-    const w = currentWall();
     for (const cam of cams) {
       const p = players.current[cam.path];
       if (!p) continue;
@@ -1718,11 +1733,18 @@ export function ReplayConsole({
     }
     if (cams.some((c) => c.path === f)) master.current = f;
     // the camera the clock follows stays on screen with its picture (leaving full screen, All after one camera):
-    // nothing to jump to. It plays on and the cameras shown again join it from the tick; the jump this used to be
+    // nothing to jump to. It plays on and the cameras shown again join immediately. The jump this used to be
     // paused every picture until they had theirs, up to 1.5 s, on every exit from full screen
     const m = masterPlayer();
     const keeps = m !== null && m === before && !held.current[m.camera] && !m.video.seeking && m.wallNow() !== null;
     if (w !== null && !keeps) seekWall(w);
+    else if (w !== null && keeps && !jump.current) {
+      for (const path of visiblePaths()) {
+        const p = players.current[path];
+        if (p && held.current[path]) releaseFollower(p, releaseAt(p, w, !m.video.paused, rateRef.current));
+      }
+      viewRef.current?.();
+    }
   };
 
   // ---- Align: line one camera up with the others ----
@@ -1813,11 +1835,11 @@ export function ReplayConsole({
       else setPreview(path, ms, "drag");
     }
   };
-  const onCommit = (ms: number) => {
+  const onCommit = (ms: number, pauseOnRelease = false) => {
     const s = scrub.current;
     if (s?.timer) clearTimeout(s.timer);
     scrub.current = null;
-    seekWall(ms, s?.wasPlaying ?? wantPlay.current);
+    seekWall(ms, pauseOnRelease ? false : (s?.wasPlaying ?? wantPlay.current));
   };
 
   // keyboard: space / K play-pause, J / L ten seconds, arrows one frame
@@ -2579,7 +2601,9 @@ export function ReplayConsole({
           {single && here.length>1 && <button className="rd-next" onClick={changeEnd}><ArrowLeftRight/>Change end</button>}
         </div>
         {gameStart!=null && ui.until!=null && ui.until>gameStart && wall!=null && scrubVisible &&
-          <MatchRail from={gameStart} wall={wall} to={ui.until} match={!!activeGame?.g.start} points={gamePoints} seek={ms=>{endReview();seekWall(ms,false);}}/>}
+          <MatchRail from={gameStart} wall={wall} to={ui.until} match={!!activeGame?.g.start} points={gamePoints}
+            seek={ms=>{endReview();seekWall(ms,false);}} startScrub={onScrubStart} scrub={onScrub}
+            finishScrub={(ms,cancelled)=>onCommit(ms,!cancelled)}/>}
         {(barPoints.length > 0 || barCalls.length > 0) && (
           // the points strip: the court PC's points and calls (previous / next point, the verdict, the contact)
           <PointsStrip

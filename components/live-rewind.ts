@@ -172,10 +172,10 @@ export function handoffAgo(latency: number, offsetMs: number, back = 0): number 
 
 /** The replay page at `ago` s before the server's now (paused there, or playing), or at its usual opening moment
  *  when nothing on the live page says where (no tile with a picture). */
-export function replayHref(slug: string, ago: number | null, paused: boolean): string {
+export function replayHref(slug: string, ago: number | null, paused: boolean, camera?: string): string {
   const base = `/courts/${slug}`;
   if (ago === null || !Number.isFinite(ago)) return base;
-  return `${base}?ago=${ago}${paused ? "&paused=1" : ""}`;
+  return `${base}?ago=${ago}${paused ? "&paused=1" : ""}${camera ? "&camera="+encodeURIComponent(camera) : ""}`;
 }
 
 /** Where `depth` s behind live sits on the strip: 0 at its left end (REWIND_RANGE_S back), 1 at LIVE. */

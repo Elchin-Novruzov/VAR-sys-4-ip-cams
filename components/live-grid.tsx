@@ -1234,7 +1234,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     const common = livePlan(camsRef.current, offsetsRef.current, segsRef.current).common;
     const ago = lead ? handoffAgo(lead.latency, offsetsRef.current[lead.path] ?? 0, back) : back > 0 ? handoffAgo(common, 0, back) : null;
     handedOff.current = true;
-    router.push(replayHref(court.slug, ago, paused));
+    router.push(replayHref(court.slug, ago, paused, onScreen.length === 1 ? lead?.path : undefined));
   };
   /** A rewound tile about to run out of what it can play (runningOut): the replay page plays on from the frame on
    *  screen, once. */
@@ -1376,7 +1376,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     for (const p of paths) clocks.current[p].video.pause();
     publishRewind();
     handedOff.current = true;
-    router.push(replayHref(court.slug, ago, true));
+    router.push(replayHref(court.slug, ago, true, onScreen.length === 1 ? lead.path : undefined));
   };
   /** The Replay links: a plain click opens the frame on screen; one that opens a new tab or window keeps the link's
    *  own address (the replay's usual opening). */

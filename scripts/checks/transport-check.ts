@@ -1,6 +1,9 @@
 // Offline tests. From var-replay run node --import tsx --test scripts/checks/transport-check.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { FragLoadedData } from "hls.js";
+import { handoffAgo, replayHref } from "../../components/live-rewind";
+import { loadHls } from "../../lib/hls-loader";
 import { livePlan, partDelay, supportsParts } from "../../lib/live-transport";
 import { CameraIndex } from "../../lib/recordings";
 import { CameraPlayer } from "../../lib/replay-player";
@@ -41,6 +44,44 @@ test("One stalled or unsupported stream restores whole segments across the grid"
   assert.equal(livePlan(cameras, {}, { 0: { segment: 3, partDelay: 0 } }, true).common, 4);
   assert.equal(livePlan(cameras.slice(2), {}, {}, false).common, 2.5);
   assert.equal(livePlan(cameras, { 2: 20000 }, {}, true).delay[2], 6);
+});
+
+test("Live to replay preserves the calibrated time, pause state and optional angle", () => {
+  const ago = handoffAgo(2.345, -400, 3);
+  assert.equal(ago, 5.745);
+  assert.equal(replayHref("court", ago, true, "North 1&2"), "/courts/court?ago=5.745&paused=1&camera=North%201%262");
+  assert.equal(replayHref("court", ago, false, "south"), "/courts/court?ago=5.745&camera=south");
+  assert.equal(replayHref("court", ago, true), "/courts/court?ago=5.745&paused=1");
+  assert.equal(replayHref("court", null, true, "south"), "/courts/court");
+});
+
+test("Replay overlaps only after a fast media transfer and backs off immediately", async (t) => {
+  const H = await loadHls();
+  // Use the player's real fragment handler without a browser, network or demuxer.
+  t.mock.method(H.prototype, "attachMedia", () => {});
+  t.mock.method(H.prototype, "loadSource", () => {});
+  const video = { addEventListener() {}, removeEventListener() {}, getAttribute() {} } as unknown as HTMLVideoElement;
+  const player = new CameraPlayer("synthetic", "1", video, "hls", { onUpdate() {}, onFatal: assert.fail });
+  t.after(() => player.destroy());
+  assert.equal(player.canOverlap(), false);
+  await player.start(null, 1);
+  const event = H.Events.FRAG_LOADED;
+  const loaded = player.hls?.listeners(event).at(-1);
+  assert.ok(loaded);
+  const sample = (transit: number, body: number, retry = 0, bytes = 262144, sn: number | "initSegment" = 1) => {
+    const loading = { start: 1, first: 1 + transit, end: 1 + transit + body };
+    const frag = { sn, type: "main", start: 0, duration: 1, stats: { loading, loaded: bytes, retry } };
+    loaded(event, { frag } as FragLoadedData);
+    return player.canOverlap();
+  };
+  assert.equal(sample(110, 8, 0, 262144, "initSegment"), false);
+  assert.equal(sample(110, 8), true);
+  assert.equal(sample(110, 250), false);
+  assert.equal(sample(110, 8, 1), false);
+  assert.equal(sample(110, 8, 0, 1024), false);
+  assert.equal(sample(1, 0), false);
+  assert.equal(sample(120, 20), true);
+  assert.equal(sample(120, 21), false);
 });
 
 test("Replay page hints name exactly the newest content-addressed init", () => {

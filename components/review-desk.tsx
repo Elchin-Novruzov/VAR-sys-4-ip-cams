@@ -185,8 +185,20 @@ export const elapsed=(ms:number)=>{
   return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 };
 
-export function MatchRail({from,to,wall,seek,points,match}:{from:number;to:number;wall:number;seek:(ms:number)=>void;points:CourtPoint[];match:boolean}){
+export function MatchRail({from,to,wall,seek,points,match,startScrub,scrub,finishScrub}:{
+  from:number; to:number; wall:number; seek:(ms:number)=>void; points:CourtPoint[]; match:boolean;
+  startScrub:()=>void; scrub:(ms:number)=>void; finishScrub:(ms:number,cancelled:boolean)=>void;
+}){
   const [drag,setDrag]=useState<number|null>(null);
+  // The full-match rail and the short filmstrip share one scrub pipeline.
+  // Hold the original frame for a cancelled touch and never commit on Tab.
+  const origin=useRef<number|null>(null);
+  const finish=(ms:number|null)=>{
+    const before=origin.current;
+    origin.current=null;
+    setDrag(null);
+    if(before!==null)finishScrub(ms??before,ms===null);
+  };
   const [error,setError]=useState(false);
   const dialog=useRef<HTMLDialogElement>(null);
   const length=to-from;
@@ -199,8 +211,21 @@ export function MatchRail({from,to,wall,seek,points,match}:{from:number;to:numbe
     <span className="rd-label">{match?"Full match":"Recording"}</span>
     <input type="range" aria-label={match?"Full match":"Recording"} min={from} max={to} step={40}
       value={from+position} aria-valuetext={elapsed(position)} style={{background:"linear-gradient(to right,var(--accent) "+position/length*100+"%, #40474f 0)"}}
-      onChange={e=>setDrag(Number(e.target.value))} onPointerUp={e=>{seek(Number(e.currentTarget.value));setDrag(null);}}
-      onKeyUp={e=>{seek(Number(e.currentTarget.value));setDrag(null);}} onPointerCancel={()=>setDrag(null)} onBlur={()=>setDrag(null)} />
+      onPointerDown={e=>{
+        if(!e.isPrimary||e.button!==0)return;
+        origin.current=wall;
+        startScrub();
+      }}
+      onChange={e=>{
+        const t=Number(e.currentTarget.value);
+        setDrag(t);
+        if(origin.current!==null)scrub(t);
+      }}
+      onPointerUp={e=>{if(e.isPrimary)finish(Number(e.currentTarget.value));}}
+      onKeyUp={e=>{
+        if(origin.current===null && drag!==null){seek(Number(e.currentTarget.value));setDrag(null);}
+      }}
+      onPointerCancel={()=>finish(null)} onBlur={()=>finish(null)} />
     {score&&<span className="rd-score" title="Score at this moment">Point {score.n} · {score.score}</span>}
     <button type="button" className="rd-goto" onClick={()=>{
       setError(false);

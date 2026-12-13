@@ -140,6 +140,7 @@ export class CameraPlayer {
   private behind: number = BEHIND.leader;
   /** Seconds this camera's segments took to download lately (smoothed), for a follower's catch-up. */
   private loadEwma: number | null = null;
+  private overlap = false;
   private rangesCache: { key: unknown; off: number; ranges: WallRange[] } | null = null;
   /** This camera's clock correction (ms, lib/offsets.ts): added to every
    *  recorded time, so cameras of different systems show the same moment.
@@ -248,6 +249,15 @@ export class CameraPlayer {
       // how long its segments take to arrive now (the line is shared with the other cameras)
       const sec = (f.stats.loading.end - f.stats.loading.start) / 1000;
       if (sec > 0) this.loadEwma = this.loadEwma === null ? sec : this.loadEwma * 0.5 + sec * 0.5;
+      // When most of the wait is the round trip, making every other camera
+      // wait for this one adds a second round trip for no bandwidth benefit.
+      // Ignore cache hits, retries and unusually small segments. A slower
+      // transfer restores the normal leader-first policy on the next jump.
+      const { start, first, end } = f.stats.loading;
+      const transit = first - start;
+      const body = end - first;
+      this.overlap = f.stats.loaded >= 65536 && !f.stats.retry && transit >= 45 &&
+        body >= 0 && body <= 25 && body * 6 <= transit;
       this.cb.onFragLoaded?.(f.start, f.start + f.duration);
     });
     hls.on(H.Events.ERROR, (_e, data) => this.onError(H, data));
@@ -468,6 +478,11 @@ export class CameraPlayer {
   /** Seconds this camera's segments took to download lately, or null before the first one. */
   loadSec(): number | null {
     return this.loadEwma;
+  }
+
+  /** A measured fast transfer on this camera. Never true on an untested link. */
+  canOverlap(): boolean {
+    return this.overlap;
   }
 
   // -------------------------------------------------------------- control
