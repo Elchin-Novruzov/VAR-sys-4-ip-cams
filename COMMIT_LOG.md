@@ -1,7 +1,81 @@
 # Commit log: Padel VAR (var-replay)
 
-Chronological record of what changed and why, newest first. Same convention
-as `padel_analytics/inout/COMMIT_LOG.md`.
+2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
+
+## Courtside releases of 2026-12-13
+
+| Public revision | Player-facing change | Implementation |
+|---|---|---|
+| `521e0ba` | Live rewind and replay controls, camera pairs, elapsed time, 0.1× to 2× playback, 10× zoom, annotations, call review and game report links | Low-latency HLS on eligible connections, replay initialization hints, tracking on request and detector-only wall outlines |
+| `6571c80` | A focused angle carries over from live video. Switching cameras keeps the selected time. Full-match drags preview the selection and pause on release. | Read the outgoing clock before changing focus. Reuse the existing scrub pipeline and overlap committed seeks when measured transfers allow it. |
+| `8eed690` | The court animation and real processing stage remain visible while a requested 3D replay opens. Tracking alone uses a compact strip. Reduced motion uses a still image. | Reuse an in-progress job across Drawings and 3D. Load the renderer on demand alongside its adapter. Follow server stage changes when supported and retain polling for older versions. |
+
+### Verification and limits
+
+- In local Chromium, two recordings supplied six HLS camera slots. With
+  110 ms added per segment response, three paused jumps reached the target
+  on all six cameras in 314–319 ms before the seek changes and 179–201 ms
+  across two runs afterwards. The first camera still took about 150 ms.
+  A focused handoff requested two video segments in the test, compared with
+  seven for the grid. At 14.4 Mbit/s with added latency, the grid retained
+  leader-first loading. The first view took 469 ms and all six took 2.02 s.
+- The camera-switch regression used a parked angle at 17 s and an active
+  angle at 35 s. After the fix, switching and restoring the grid kept all
+  six at 35 s. Dragging the elapsed bar also left every view paused at the
+  selected time.
+- Seven offline transport checks, TypeScript, scoped ESLint and the
+  production build passed. Chromium checks covered seven layouts from
+  320 × 568 to 1400 × 900, including phone landscape. A simulated job
+  sequence and a recorded scene verified a single request when moving
+  from Drawings to 3D, a delayed viewer download, reduced motion, the
+  WebGL result, legacy polling and recovery from missing footage.
+- These are controlled tests. The physical court, network, camera timing
+  and browser can change the results. The 3D reconstruction is an estimate.
+  The court service owns game records, player reports and analysis.
+
+See the [player guide](README.md#review-a-point) and
+[handover](HANDOVER.md) for the current controls and integration details.
+
+---
+
+## 2026-12-13 (Claude, evening) — The replay page's HTML brings the leading camera's first segment (not deployed)
+
+After Codex's releases, the owner: optimise further where there is a new approach, without changing the UI. What was
+left of opening the replay page, traced on the court PC's simulation (production build, four detector cameras,
+tablet profile = CPU ×4, 50 Mbit/s, 20 ms): HTML 40 ms, scripts in 136 ms, hls.js's chunk asked at 563 ms (when the
+page's code runs), playlist 751 → 800 ms, ~250 ms of setup, segment 1056 → 1166 ms, first picture 1282 ms. On the LAN
+the whole opening is 179 ms: what remains is the device's processor and the round trips after it.
+
+**Change** (YouTube's way: the player's data and the first media fetch start with the page, not after it):
+- `lib/replay-opening.ts`: where the page opens and which camera leads (`openingFromQuery`, `openingMoment`,
+  `openingLeader`, `shownIn`, `isHere`, `OPEN_LEAD_SEC`, `MAX_BACK_MS`) moved out of `replay-console.tsx` unchanged,
+  so the server computes exactly what the page will; the console imports them (and re-exports the two it exported).
+- `CameraIndex.openingSegment(ms)` (`lib/recordings.ts`): the segment hls.js asks for first at that moment -- dated as
+  hls.js dates the playlist (PROGRAM-DATE-TIME at the first listed / each run / each file, else the previous date
+  plus the listed duration), `CameraPlayer.timeAt(ms, snap)`, then the segment holding the position (hls.js's first
+  load uses no tolerance: base-stream-controller `getFragmentAtPosition`).
+- `lib/replay-preload.ts` + the court page: preload that segment and its init (`as: fetch`, like Codex's init hints).
+  The leader only (the others wait for its segment anyway). Nothing for an iPhone before iOS 17.1 or `?engine=native`.
+- Tried and dropped: preloading the playlist. It is `no-store`; Chrome downloaded the preloaded copy and then the
+  player's own (2 requests on each of four openings).
+
+**Verified:**
+- The hint is the leader's first segment, downloaded once, from the preload, on the default opening, `?back=10`,
+  `?ago=5&paused=1` and `?camera=court1-det-cam2` (CDP request log: one request each, initiator "parser").
+- A/B on the simulation, `:3000` = HEAD, `:3001` = HEAD + this, alternating, fresh browser each run, first decoded
+  frame / 4th camera (median): LAN 169 / 300 vs 180 / 280 ms (the same); tablet 1280 / 1658 vs 1161 / 1485 ms; phone
+  (CPU ×4, 10 Mbit/s, 60 ms) 1897 / 3304 vs 1321 / 2858 ms, and again 5 + 5 runs: every run with it 1268-1345 ms,
+  every run without 1838-1971 ms. The scripts arrive ~40 ms later on the phone profile (the segment shares the line).
+- `transport-check.ts` 8/8 with a new test of `openingSegment` (inside, on a segment's end, 50 ms past it, in a gap,
+  before the oldest, past the newest, a chunk whose own clock disagrees with the playlist's dates); the test fails
+  when the dating is planted wrong (chunk clock instead of playlist dates). typecheck, eslint, production build.
+- On the new build: review-check, fullscreen-check (`FULL_CAM="PC camera"`), live-sync-check (18-84 ms spread),
+  media-auth-check all OK. tablet-check: 3 FAILED, identical on HEAD without this change -- landscape "replay fits
+  the screen" on iPad Pro 11 (deck bottom 874/834, pictures 317 px), Galaxy Tab S4 (748/712, 199 px) and iPad Mini
+  (764/768, 215 px), from the new UI; reported, not touched (the owner is reworking the UI). HANDOVER §10.
+
+Not measured: a club camera leading (2 s H.265 segments, ~twice the bytes; the simulation's club cameras send
+nothing). Not deployed: the owner's OK is needed for each deploy.
 
 ---
 
@@ -17,6 +91,45 @@ The six-camera Chrome simulation measured 1.40–1.59 s behind the stream edge w
 2.96–3.04 s on whole segments. This excludes camera uplink delay. First-frame time can vary. HTTP/1,
 data-saver and fallback paths keep whole segments. Transport tests, type check, ESLint, production build
 and browser checks passed. Club cameras were offline during testing.
+
+---
+
+## 2026-12-12 — Previews while seeking, instant replay in place on the live page, keyframe thumbnails (Claude; committed in 8eb93a0, deployed with public 521e0ba)
+
+Written after the fact (13 Dec): the work was committed by the owner's `img` commit 8eb93a0 and went to the server
+with Codex's first 13 Dec release. The owner's request (11 Dec night): "when I click to watch the replays, it should
+show me wherever I am ... like YouTube". What the big platforms do and what we lacked is in
+`docs/replay-speed-2026-12-12/` (PLAN.md and three research notes): a picture at once from keyframe storyboards, rewind
+inside the same player, work done at ingest and not on click.
+
+- **Keyframe thumbnails** (`lib/thumbs.ts`, route `/api/replay/<camera>/thumb/<file>/<from>.jpg`, HANDOVER §4
+  "Keyframe thumbnails"): one low-priority ffmpeg per camera every 5 s turns the new GOPs' keyframes into 400 px JPEGs
+  (~8 ms CPU per detector keyframe, ~57 ms per club H.265 keyframe, ~14 KB each); `ffmpeg` added to the Docker image.
+- **Previews, labelled and never judged**: a jump, a drag on the bar or a hover shows the keyframe thumbnail of that
+  moment at once ("Preview −x.x s", removed when the real frame is on screen); three failures turn previews off for a
+  camera for a minute.
+- **Frame steps immediate**: the first press moves every camera (`followsNow`, `FOLLOW_EVERY_MS` 100).
+- **Live page: −10 s / −30 s, a 35 s rewind strip, Pause, LIVE** in the same players (`live-rewind.ts`, back buffer
+  35 s), and **Replay** opens the replay page paused on the frame you were watching (`?ago=<s>&paused=1`, resolved on
+  the server's clock; `openExact` catches up to the exact frame).
+- Stuck states fixed: 410 restarts take the epoch from the answer, "Tap to play" after a refused autoplay, leaving full
+  screen no longer pauses, hidden cameras parked. hls.js pinned to 1.7.5.
+
+Measured on the court PC's simulation (production builds, six cameras, LAN / tablet profile = CPU ×4, 50 Mbit/s,
+20 ms):
+
+| Action | 11 Dec build | 12 Dec build |
+|---|---|---|
+| Drag on the bar | no picture until release | 65–76 previews in 1.5 s, exact frame 64 ms (LAN) / 0.57 s (tablet) after release |
+| Click on the bar | 0.04–0.31 s / 0.52–0.76 s | preview 38–84 / 93–129 ms, exact frame 146–243 ms / 0.52–0.73 s |
+| Frame step | 0.36–0.41 s / 0.48–0.55 s | 32–47 / 67–91 ms |
+| Instant replay from live | page change, 0.14–0.22 s / 0.55–0.85 s | in place, 0.42–0.48 s / 0.34–0.44 s (0 MB on the tablet) |
+| Back to LIVE | page change | 29–40 / 81–95 ms |
+| Opening the page (8 rounds A/B) | median 187 / 1159 ms | 168 / 1251 ms (same; thumbnails ruled out as a cause) |
+
+Checks passed on the new build: review-check, tablet-check (8 profiles), fullscreen-check (`FULL_CAM="PC camera"`:
+the simulation's club cameras send nothing), live-sync-check (6 ms at rest, 38 / 7 ms after the knocks),
+media-auth-check (thumbnail route: 401 without a session, 200 immutable JPEG, 404 for a made-up one), typecheck, lint.
 
 ---
 

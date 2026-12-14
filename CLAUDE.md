@@ -18,11 +18,13 @@ phases), [README.md](README.md) (local run), [COMMIT_LOG.md](COMMIT_LOG.md)
 first**, and add an entry with every commit), [docs/DEPLOY.md](docs/DEPLOY.md)
 and [docs/CAMERA_SETUP.md](docs/CAMERA_SETUP.md) (the path to production).
 
-Status 2026-10-25: **live at https://72-62-236-90.sslip.io** on the shared
-VPS (`docs/DEPLOY.md`, "Existing reverse proxy on the host"); both court
-cameras relayed from the club PC since 2026-09-04; replay rebuilt on
-2026-10-21 (one HLS timeline over the recording files) and deployed. Still
-to confirm with the real cameras — HANDOVER.md §1 and §10.
+2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
+
+Public revision `8eed690` was deployed to [the VAR site](https://72-62-236-90.sslip.io).
+The [release log](COMMIT_LOG.md) links three revisions to the new controls, faster
+live and replay paths, and on-demand 3D. Start with the [player walkthrough](README.md#review-a-point)
+to reproduce a report. Check the web build, court service and camera availability
+separately. The six-angle performance checks used recordings.
 
 ## If this is the public clone
 
@@ -51,8 +53,9 @@ builds unless `LOCAL_LOGIN=1` and `MONGODB_URI` is empty: test rigs and the
 court PC's simulation, **never the VPS**). Real logins: `pnpm seed-user email
 name password admin`.
 
-`pnpm typecheck` and `pnpm lint` before committing. There is no test suite:
-verification is driving the real app in a browser (see below).
+Run `pnpm typecheck` and `pnpm lint` before committing.
+`pnpm exec tsx scripts/checks/transport-check.ts` exercises the live transport
+and replay scheduling rules offline. Verify playback in a real browser as described below.
 
 ## Architecture in one breath
 
@@ -68,10 +71,11 @@ the club's, ~0.5 MB each) and serves a live playlist with delta updates
 (`/api/replay/<camera>/index.m3u8`), init sections and remuxed segments;
 `lib/replay-player.ts` plays it with hls.js (the browser's own HLS on an
 old iPhone) and maps video time to wall clock; `components/replay-console.tsx`
-keeps every other camera on the clock of the one it follows and
-`components/scrubber.tsx` is the bar (All / 30m / 5m / 1m zoom). Live view
-still proxies MediaMTX's own HLS (whole segments, every tile at one common
-delay behind live: HANDOVER §4 "Live sync"). Saving a clip cuts MP4s through MediaMTX's
+keeps every other camera on the clock of the one it follows.
+`components/review-desk.tsx` handles elapsed time and **Go to time**.
+`components/scrubber.tsx` provides finer control over the recording.
+Live view proxies MediaMTX's HLS and uses a common delay across the grid
+(see HANDOVER §4). Saving a clip cuts MP4s through MediaMTX's
 `/get` to `clips/<id>/` on disk plus a Mongo doc with a share token.
 
 Invariants that span files:
@@ -209,19 +213,25 @@ Invariants that span files:
   by it threw them 3.5–7 s apart. Live sync dates a frame by its distance
   behind its own live edge (`hls.latency`, HANDOVER §4 "Live sync"):
   120–300 ms apart on six cameras.
-- Live plays **whole segments** (`lowLatencyMode: false`) at one common delay
-  behind live (2.5 s, or a segment + 1 s: ~3 s with the club cameras).
-  Low-latency parts made 5–6 requests a second per camera, and a sync that
-  could only slow tiles down let every stall push the grid further back:
-  on 20 Mbit/s, 10–13 s behind live and 26 of 120 camera-seconds stalled,
-  against ~4 s and 1 now (2026-12-11). Measure six cameras on a throttled
-  line before turning low latency back on.
+- [Live transport](lib/live-transport.ts) uses low-latency parts on eligible
+  HTTP/2 and HTTP/3 connections. It respects the advertised hold-back with a
+  1.4 s floor. Slow connections, data saving or an incompatible playlist
+  keep the grid on whole segments. Check the whole grid on a throttled link.
+  On 2026-12-11, using parts unconditionally on 20 Mbit/s stalled for 26 of
+  120 camera-seconds and pushed the grid 10–13 s behind live.
 - hls.js is its **light build** (`hls.js/light`, `lib/hls-loader.ts`), with
   its transmuxer worker copied to `public/hls.worker.js` before every build
   and dev start (`scripts/copy-hls-worker.mjs`, git-ignored; hls.js's ESM
   builds do not bundle the worker, so `enableWorker` alone did nothing).
   Import only TYPES from `"hls.js"`: a value import puts the full build in
   the page next to the light one.
+- The replay page's HTML preloads the leading camera's first segment
+  (`lib/replay-preload.ts`). It is only right while the server computes the
+  opening exactly as the page does: the moment, focus and leader live in
+  `lib/replay-opening.ts` (shared, change them there only), the segment in
+  `CameraIndex.openingSegment` (hls.js's own rules). A preload is only
+  worth it for an **immutable** response: the `no-store` playlist was
+  downloaded twice (preload, then the player's own; 2026-12-13).
 - Never run `pnpm mediamtx` (recordDeleteAfter 4h) on a folder holding
   test recordings: it deletes them. Live tests record into a scratch
   recordPath with their own MediaMTX config; read-only tests use a config

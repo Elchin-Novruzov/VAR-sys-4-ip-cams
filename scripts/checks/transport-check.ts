@@ -94,6 +94,30 @@ test("Replay page hints name exactly the newest content-addressed init", () => {
   }
 });
 
+test("The preloaded first segment is the one hls.js asks for (playlist dates, timeAt snap, no tolerance)", () => {
+  const t0 = 1_700_000_000_000;
+  const index = new CameraIndex("synthetic");
+  const run = { timescale: 1000, initKey: "0123456789abcdef" };
+  const a = { name: "2026-12-13_10-00-00-000000" }, b = { name: "2026-12-13_10-00-08-000000" };
+  // file a: three 1 s segments; the third's own clock reads 30 ms early, but the playlist dates it by the first
+  // date plus the durations (no PROGRAM-DATE-TIME inside a file), as hls.js does. File b after a 5 s gap.
+  const add = (file: { name: string }, from: number, wall: number) =>
+    index.chunks.push({ sn: index.chunks.length, file, from, to: from + 1, dur: 1000, wall, run } as unknown as
+      (typeof index.chunks)[number]);
+  add(a, 0, t0); add(a, 1, t0 + 1000); add(a, 2, t0 + 1970); add(b, 0, t0 + 8000); add(b, 1, t0 + 9000);
+  const seg = (ms: number) => index.openingSegment(ms)?.uri;
+  assert.equal(seg(t0 + 500), `seg/${a.name}/0-1.m4s`);
+  assert.equal(seg(t0 + 1980), `seg/${a.name}/1-2.m4s`, "dated by the playlist, not by the chunk's own clock");
+  assert.equal(seg(t0 + 2000), `seg/${a.name}/2-3.m4s`, "a segment's end is the next one's start");
+  assert.equal(seg(t0 + 3020), `seg/${b.name}/0-1.m4s`, "up to 50 ms past the end lands on the next segment");
+  assert.equal(seg(t0 + 5000), `seg/${b.name}/0-1.m4s`, "in a gap: the next segment");
+  assert.equal(seg(t0 - 5000), `seg/${a.name}/0-1.m4s`, "before the oldest: the first");
+  assert.equal(seg(t0 + 9500), `seg/${b.name}/1-2.m4s`);
+  assert.equal(seg(t0 + 20_000), `seg/${b.name}/1-2.m4s`, "past the newest: the last");
+  assert.equal(index.openingSegment(t0)?.init, "init/0123456789abcdef.mp4");
+  assert.equal(new CameraIndex("empty").openingSegment(t0), null);
+});
+
 test("Stepping around an in-flight GOP reuses it, but leaving the GOP cancels it", () => {
   const video = { currentTime: 0, buffered: { length: 0 }, addEventListener() {} } as unknown as HTMLVideoElement;
   const player = new CameraPlayer("synthetic", "1", video, "hls", { onUpdate() {}, onFatal: assert.fail });

@@ -1,12 +1,20 @@
 import { notFound } from "next/navigation";
+import { headers } from "next/headers";
 import { preload } from "react-dom";
 import { getCourt } from "@/lib/courts";
 import { courtState } from "@/lib/replay-state";
+import { openingPreloads } from "@/lib/replay-preload";
 import { ReplayConsole } from "@/components/replay-console";
 
 export const dynamic = "force-dynamic";
 
-export default async function CourtReplayPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CourtReplayPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
   const court = await getCourt(slug);
   if (!court) notFound();
@@ -23,6 +31,16 @@ export default async function CourtReplayPage({ params }: { params: Promise<{ sl
       if (initKey) preload(`/api/replay/${encodeURIComponent(camera)}/init/${initKey}.mp4`, {
         as: "fetch", crossOrigin: "anonymous",
       });
+    }
+    // The leading camera's first segment (and its init), computed as the page will (lib/replay-preload.ts): it
+    // arrives while the scripts load and start, instead of one download after the playlist (2026-12-13).
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(await searchParams)) {
+      for (const one of Array.isArray(v) ? v : v === undefined ? [] : [v]) sp.append(k, one);
+    }
+    const ua = (await headers()).get("user-agent") ?? "";
+    for (const url of await openingPreloads(court, initialState, sp.toString(), ua)) {
+      preload(url, { as: "fetch", crossOrigin: "anonymous" });
     }
   }
   return <ReplayConsole court={court} initialState={initialState} />;

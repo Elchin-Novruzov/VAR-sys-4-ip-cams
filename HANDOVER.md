@@ -1,10 +1,18 @@
 # Padel VAR — handover
 
-Written 2026-10-25 for the next agent or developer. It is the one document to
-read first: what the product is, what is running where, how replay works
-inside, how to change and verify it, and what is open. Details live in the
-files it points to; `COMMIT_LOG.md` (newest first) has the reasoning behind
-every change.
+2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
+
+For a courtside walkthrough, read [Review a point](README.md#review-a-point).
+Section 2 covers the current player controls. Section 4 covers the media and
+analysis paths. The dated field observations and benchmark tables describe
+their original tests. See [COMMIT_LOG.md](COMMIT_LOG.md) for release history.
+
+**Deployment on 13 December 2026.** The site served public revision `8eed690`.
+`GET /api/version` returned build `eIubb7NaxNz-_NMH30UpO` and `GET /api/health`
+responded successfully. The court service was still on its earlier controller
+version, so clients could use the polling fallback. Neither end camera was
+streaming during verification. For the next court test see
+[known limits](#10-known-limits-and-open-items).
 
 Reading order: this file → `CLAUDE.md` (rules, invariants, lessons) → the top
 two entries of `COMMIT_LOG.md` → `docs/DEPLOY.md` before touching the server
@@ -13,10 +21,11 @@ anything at the club.
 
 ---
 
-## 1. State on 2026-10-25
+## 1. Historical installation notes
 
-(Later changes are in §12 and COMMIT_LOG.md; the newest, 2026-12-11: live
-and replay sped up for six cameras, deployed the same day, §10.)
+These observations began on 2026-10-25. They record past installations,
+camera outages and fixes. Use the current health and version endpoints
+to check a running installation.
 
 | | |
 |---|---|
@@ -33,73 +42,33 @@ and replay sped up for six cameras, deployed the same day, §10.)
 | **club relay froze, fixed (2026-12-02, the owner at the club)** | The PC was on (up since 1 Dec 15:24 Baku, sleep never) and the relay streamed from 15:25, but at 16:16 a network drop left both ffmpeg hung for 28 h ("running", sending nothing; `check.ps1` said all fine). `Stop-Process -Name ffmpeg -Force` brought both back at 20:29. Now `relay.ps1` has ffmpeg timeouts (10 s in, 15 s out), so a drop makes ffmpeg exit and restart (patched on the club PC too, `relay.ps1.bak` kept; **restart test passed**: down at 20:34:57, both cameras publishing again at 20:36:27 with nobody logged in), and `check.ps1` reports a frozen ffmpeg (no connection to 1935). The club PC also has an Ethernet address **192.168.77.199/24** now, on the NVR's network. Asked of the owner: BIOS "Restore AC Power Loss = Power On". The club streams arrive as **H.265** again (the NVR was set to H.264 on 2026-09-04). COMMIT_LOG 2026-12-02. |
 | **open check** | `/api/health` on 2026-10-25 15:00 showed `"recordings": {"dir": "/recordings", "cameras": {}}` — the site sees the recordings folder, but it was empty. MediaMTX deletes camera folders once the last file is older than 4 h, so this most likely means **the cameras had not streamed for 4 h** (a Sunday; club PC or relay off). It can also mean the volume is mounted wrong. §8 "Replay shows nothing" has the two-minute check. Not verified yet: the new replay page with the real cameras. |
 
-## 2. What it does (for the people using it)
+## 2. Player controls
 
-A referee or player at the court opens the site on a phone or tablet. The
-header has four tabs, **Courts / Replay / Live / Clips** (icons on a phone,
-the open one named; names from a tablet up); with one court, Replay and
-Live open it directly.
+**Control room** lists courts and their feeds. **Cameras** opens live video
+and **Replay** opens the recorder. Both links go directly to the court on a
+single-court installation. **Courts**, **Game** and **Games** in the shared
+navigation lead to the companion court service.
 
-- **Courts** page, the "control room" (2026-10-28): an on-air panel (court
-  clock in Baku time, streaming cameras), each court with its cameras and
-  what each end camera sees, Replay / Live and **instant replay 10 / 30 /
-  60 s**, counters, "how a review works", the latest saved moments, the
-  keyboard shortcuts.
-- **Replay** (`/courts/court1`): both ends of the court side by side (stacked
-  on a phone in portrait), on one clock. Opens playing 30 s before the newest
-  moment. One bar covers the whole 4 h buffer; the chips **All / 30m / 5m /
-  1m** zoom it (1m ≈ 0.16 s per pixel on a phone). Drag anywhere, release to
-  stay; buttons −10 s, −1 s, frame back, play/pause, frame forward, +1 s,
-  +10 s; ⟲ 10/30/60 s (replay the last N seconds); ● Live; speeds 1×, 0.5×,
-  0.25×, 0.1×; pinch / Ctrl-scroll zoom on each picture; "Both / North end /
-  South end" to focus one camera (the other stops downloading); Save.
-  Keyboard: Space/K, J/L (±10 s), ←/→ (one frame), Shift+←/→ (±1 s),
-  Home/End. The readout next to the clock says how far behind the newest
-  moment the picture is (−0:42), or LIVE; each picture carries a LIVE /
-  REPLAY / VAR REVIEW badge with the speed, and jumping back shows a
-  "Replay" banner.
-- **VAR review** (2026-10-28): **Mark** (M) flags the moment on screen as an
-  incident (yellow flags on the bar; ‹ › or [ ] step between them).
-  **Rock** (R) plays the incident from 2 s before to 1 s after, then walks
-  it backwards frame by frame and forwards again, like a broadcast VAR
-  operator; **Loop** (O) repeats it. Both start at 0.5× (any speed works);
-  the play button becomes Stop. Anything that moves the picture elsewhere
-  ends the review. Incidents live for the page session only.
-- **More angles** (2026-10-26): while the in/out detector PC is at the court
-  and runs with `--var`, its cameras (up to four, 60 fps) appear as extra
-  tiles — 2 × 2 or 3 × 2 — next to the club's two, on the same clock.
-  Focus: **All / VAR / Detector**, or one camera from the picker. A
-  detector camera gets a tile only when it recorded something in the buffer.
-  A frame step follows the fastest camera on screen (1/60 s). **120 fps**
-  (2026-12-07): maximize a detector camera and pause or slow down -- the
-  court PC sends the seconds around that moment as it recorded them, every
-  frame, 1280×800, and they play over the picture with every control kept
-  (frame steps 1/120 s); the pill under the camera's name says what it is
-  doing and turns it off (§4 "The 120 fps view"). **Points** (2026-12-08):
-  when the court PC sent its line calls and points for the stretch on the
-  bar, the bar marks every call (a green / red tick) and point (a lime pin)
-  and a points strip steps from point to point (‹‹ ›› or P / N: each point
-  from 4 s before the contact that decided it, playing). **Contact** (C)
-  stops on that contact's frame, and while paused there a card over the
-  pictures gives the in/out system's call ("OUT · glass first · N · both
-  cameras agree"; §4 "The court PC's calls and points"). **Align**
-  (staff/admin): pause on a clear moment, nudge one camera by a frame /
-  0.1 s / 1 s until it matches the others, "Save for everyone".
-- **Save** (S) opens "Save the moment": a label (typed, or one tap on
-  Double bounce / Glass first / Net touch / Ball on the mesh / Let / Point of
-  the match), 10, 16 or 30 s around the selected incident (or the moment on
-  screen), every camera cut to MP4. A camera flash, then a note with the
-  **share link** (works without a login, `/share/<token>`) and Open.
-- **Live** (`/courts/court1/live`): every camera live (a few seconds late),
-  **kept on the same moment** ("In sync" in the header; §4 "Live sync"), and
-  instant replay 10 / 30 / 60 s, which opens the replay that far back
-  (`/courts/court1?back=10`).
-- **Clips**: the saved moments.
+| Task | Where to go |
+|---|---|
+| Check a recent bounce | In **Cameras**, rewind 10 or 30 seconds or move along the 35-second bar. Pause and choose **Full replay** below the video (**Replay** on small screens) for frame controls. **Back to live** rejoins the stream. |
+| Open an older moment | Use **Full match** or **Go to time**. The elapsed bar starts at the recorded game start or the oldest available frame when the start is missing or expired. The separate filmstrip uses court time and offers **All**, **30m**, **5m**, **1m** and **30s** for finer placement. |
+| Move precisely | Double-tap or double-click either edge to move three seconds. In Replay, arrows step a frame, Shift + arrows move one second and J / L move ten seconds. Space or K toggles playback. Rates are 1×, 0.5×, 0.25×, 0.1× and 2×. On short screens tap the rate to cycle. |
+| Check another angle | **All** shows available cameras. **Compare** cycles through the end pair and available high-speed pairs. **Focus** shows one angle. **Detail** starts a single angle at 2× zoom. Use the camera picker or **Change camera**. Pinch or Ctrl/Cmd + wheel up to 10×, then drag. A centre double-tap toggles zoom. |
+| Find a decision | **Calls** lists recorded decisions. Pick a time to pause there. P / N play the previous or next point with the lead-in. **Contact** or C pauses on the relevant contact. The in/out system supplies the decision. Wait for the preview badge to clear before inspecting the frame. |
+| Check the score | **Stats** shows recorded point and call counts and the last score at or before the cursor. Seek before a point to see the previous score. For a linked game, **Players & match report** opens the companion report. The fallback is **Recorded games**. |
+| Inspect tracking | **Drawings** enables scene overlays and analytics. **Stats → Analytics** toggles the readout. **Annotate** pauses for a sketch tied to that camera and frame. **Done** leaves drawing mode. The sketch stays on that frame until the replay closes. |
+| Review a flight | The top **3D** button uses a nearby recorded call or opens **Calls**. Choose **3D** beside a specific call to pause on it. The estimated model follows playback. **Go to contact** returns to the flight. The point strip's **3D** link opens a separate point page in a new tab. |
+| Revisit or share | **Mark** (M) flags a moment. **Loop** (O) repeats it and **Rock** (R) moves back and forth. Up to 30 marks persist per court in browser storage while in the buffer. **Save** (S) offers 10, 16 or 30 seconds around the selected incident or playhead. **Clips** holds saved video. A share link permits viewing without a login. |
 
-It is a replay tool for disputes (double bounce, glass first, a ball a metre
-out). The cameras record 25 fps — at that rate a close line call falls
-between frames — so it never claims automatic line calling. Keep that
-framing in anything user-facing.
+The Control room's 10 / 30 / 60 second shortcuts and the equivalent Replay
+buttons play recent recordings. **Live** inside Replay seeks about six
+seconds behind the newest recording and starts playback. Use **Cameras**
+to watch the lower-delay feed. A paused or slowed full-screen detector
+camera may also request the original high-speed frames when the 120 fps
+switch is enabled. Availability depends on retained footage and the court
+computer. A camera frame or estimated flight alone may leave a close call
+unresolved.
 
 ## 3. Where everything is
 
@@ -218,19 +187,36 @@ checks the session and that the camera is in `config/courts.json`.
    (play/pause) and **every other camera on the clock of the one it
    follows** (the camera in focus, else the first shown camera that recorded
    the moment):
-   - **Opening:** every camera opens at ONE moment of the court clock: 30 s
-     (or `?back=`) before the newest moment the streaming club cameras all
-     have, else the streaming cameras; `?at=` opens there. Each camera used
-     to open at its own newest moment, and the others chased the first.
+   - **Opening.** The page can preload the newest content-addressed MP4
+     initialization header for each available camera while hydrating.
+     Each playlist still determines the actual header and target segment.
+     Playback normally starts 30 s (or `?back=`) before the newest time
+     shared by streaming club cameras, falling back to the streaming
+     cameras available. `?at=` specifies an exact court timestamp.
      **`?ago=<s>`** (since 2026-12-12) opens at the server's clock when the
      page was rendered (`initialState.now`, never the tablet's clock) minus
-     that many seconds: the live page's Replay sends the frame on screen
-     this way. **`&paused=1`** (with `?ago` or `?at`) opens paused on that
-     frame; a moment not recorded yet when the page opens is reached once
-     the playlist has it (`openExact`, 15 s; any move by the user cancels).
+     that many seconds. **Full replay** sends the frame on screen
+     this way. **`&paused=1`** requests a paused opening. A single live
+     camera also passes **`&camera=<path>`**. If that path has a recording,
+     the console starts focused and parks the other HLS players. Otherwise
+     it opens the grid. A requested moment still ahead of the recording is
+     reached once the playlist has it (`openExact`, 15 s, cancelled by a move).
      Precedence: `at` > `ago` > `back`. When no camera covers the moment the
      leader is a streaming camera (the newest `until`), never one that
      stopped hours ago (`openingLeader`).
+     **The leader's first segment comes with the HTML** (since 2026-12-13,
+     `lib/replay-preload.ts`): the server computes the same moment, focus
+     and leader with the same functions (`lib/replay-opening.ts`, shared by
+     the page and its server: change them there only) and names the segment
+     hls.js will ask for first (`CameraIndex.openingSegment`: the playlist's
+     dates, `timeAt` with snap, the segment holding the position). The page
+     preloads it and its init; hls.js then takes them from memory (one
+     request each, checked on four kinds of opening). On a phone profile
+     (CPU ×4, 10 Mbit/s, 60 ms) the first picture came at 1.27–1.35 s
+     instead of 1.84–1.97 s; LAN unchanged (§9). Not the playlist: it is
+     `no-store`, and Chrome downloaded a preloaded copy and then the
+     player's own. Nothing for a browser that plays HLS itself (an iPhone
+     before iOS 17.1, `?engine=native`). A miss costs one segment.
    - **Previews** (since 2026-12-12; YouTube's storyboards, Apple's I-frame
      playlists): a tile that must download its target shows that moment's
      keyframe thumbnail (`/api/replay/<camera>/thumb/…`, `lib/thumbs.ts`,
@@ -244,10 +230,18 @@ checks the session and that the camera is in `config/courts.json`.
      release or when the finger rests. Never during frame steps, ±1 s or
      Rock; a camera whose thumbnails keep failing gets none for a minute.
      This replaced the old picture under a spinner during a jump.
-   - **After a jump** every shown camera loads only the target's segment;
-     the followers start once the leader's segment has arrived
-     (`FRAG_LOADED`), not once its picture shows. A jump while playing waits
-     at most 1.5 s for the slowest camera, then plays.
+   - **Full match** and **Recording** use the same scrub path as the
+     filmstrip. Buffered frames follow the pointer. A 200 ms rest allows
+     an unbuffered seek. Release on the elapsed bar commits paused.
+     Release on the filmstrip restores the previous play state.
+   - **After a jump** the leader usually gets a head start. Followers
+     can request their segments on `FRAG_LOADED`. For a committed seek with
+     up to six visible cameras, `CameraPlayer.canOverlap()` also permits
+     parallel requests when the last substantial transfer spent most of its
+     time waiting for the first byte. Cold starts, drags and slow links keep
+     the leader first. The console reads the outgoing camera's clock before
+     switching angles, so an old parked frame cannot reset the target.
+     A playing jump waits at most 1.5 s for the slowest camera.
    - **Steps, ±1 s and drags** with three or more cameras shown: since
      2026-12-12 the first press moves every camera that has the frame
      downloaded at once; while presses repeat, the others follow at most
@@ -351,8 +345,18 @@ camera, every control) and focuses that camera, so the hidden ones stop
 downloading; incidents are kept in the browser per court (a reload keeps
 them).
 
-The live page (`components/live-grid.tsx`) plays MediaMTX's HLS per camera,
-**whole segments** (hls.js `lowLatencyMode: false`, since 2026-12-11).
+The live page uses `lib/live-transport.ts` to select low-latency HLS parts
+for hls.js over HTTP/2 or HTTP/3 on suitable connections. A blocking playlist
+and a positive part duration are required. HTTP/1, data saver, reported
+2G/3G, a stream without usable parts or two qualifying playback stalls within
+20 seconds restore whole segments for the grid. This protects bandwidth
+and keeps blocking requests from occupying all HTTP/1 connections.
+
+Short rewinds use the video each visible camera already holds. If a
+participating camera cannot reach a requested older frame, the live page
+hands off to the recording timeline. Opening **Full replay** explicitly
+pauses on the selected frame and transfers the calibrated time. Returning
+to a previously hidden live camera can end an in-place rewind.
 
 **Dating a frame.** The frame on screen is dated by its distance behind its
 own live edge (hls.js `latency`: the newest playlist's edge plus the time
@@ -363,10 +367,11 @@ but it is not one clock across the cameras: on 2026-12-11 the newest date
 trailed now by 1.2–6.8 s, differently per camera, and lining the tiles up
 by it threw them 3.5–7 s apart.
 
-**One delay for every tile (since 2026-12-11).** Every tile keeps the same
-moment of the court clock a fixed delay behind live: 2.5 s, or one segment
-plus 1 s to fetch the next where that is more (the club cameras' 2 s
-segments: ~3 s), more for a camera whose picture arrives late (`livePlan`).
+**One delay for every tile.** `livePlan` accounts for Align offsets. With
+parts the minimum is the largest of 1.4 s, four part durations and the
+server's advertised part hold-back. With whole segments the grid allows
+at least 2.5 s and at least one segment plus 1 s. The target measures delay
+behind the stream edge. Camera capture and upload add their own latency.
 Every 0.5 s (`steer`):
 - a tile behind its target plays at up to 1.1×, only with a second of video
   downloaded ahead (speeding up on an empty buffer is the next stall);
@@ -385,9 +390,8 @@ camera-seconds stalled in 20 s of watching; the low-latency parts also meant
 5–6 requests a second per camera.
 
 **Other behaviour:**
-- The club tiles start first; the detector tiles once every club tile on
-  screen plays, or after 1 s (the four detector streams are ~80 % of the
-  bytes).
+- The club cameras start first. Detectors follow when those feeds play or
+  after a head start of 250 ms on eligible connections and 1 s otherwise.
 - A hidden tile (camera choice, full screen) stays mounted but stops
   downloading; shown again it jumps to its target as soon as its next
   playlist lists it (`resume`, at most 3 s wait).
@@ -413,28 +417,24 @@ Chrome that left the second camera on a black tile with MediaMTX's
 low-latency playlists. The browser's own HLS is only for phones without
 Media Source.
 
-### Drawings and analytics over the video (overlays, since 2026-12-03)
+### Drawings, analytics and call review
 
-The owner: on the replay, two buttons, **Drawings** and **Analytics**: on,
-the boxes and lines drawn over the picture; off, the plain video; the same
-for the high-speed cameras (the wall, the box, the ball).
+**Drawings** below the pictures enables the scene and the analytics readout.
+**Stats → Analytics** toggles the readout independently. On a full-court
+angle with a nearby call, enabling Drawings can request tracked ball flight.
+Use **Track shot** or **Track nearest call** to request another. The orange
+wall outline belongs to detector views. Camera changes and timeline movement
+alone never start analysis for a different call.
 
-Where to click (since 2026-12-07): the top strip's **Drawings**, **Analytics**
-and **Drawn video**, always named (a row of their own on a phone). When a
-switch is on and the moment on screen has nothing to draw, a line under the
-strip says why and offers the fix: the drawings are on the high-speed cameras
-and none is shown (**Show the high-speed cameras**); away from the game
-(**Go to hh:mm:ss**, the nearest stretch with the ball and the calls); on the
-high-speed cameras Analytics is only the last call (**Turn on Drawings**).
-`/api/overlay/available` gives each camera's `kind` and `spans` (the moments
-with something drawn, read once per file change) for this. *Drawn video* is
-the other thing: the court PC renders the high-speed cameras with the calls
-burned in, slow and only when that PC is on and free.
+**Stats → Drawn video** is available with detector footage. Opening the
+panel shows a range choice. **Last 2 min** or **Around the replay's moment**
+requests detector video with the drawings rendered into it. The latter
+asks for 60 seconds before and 30 seconds after the playhead. This separate
+workflow depends on the court computer. Ordinary Save clips contain the
+recorded camera video.
 
-Nothing is burned into the video. The court PC works out the shapes and
-uploads them, time-stamped, per camera; the replay page draws them on a
-`<canvas>` over each camera's picture, in step with the frame on screen, so
-switching is instant and they follow play, scrub, frame steps and zoom.
+For playback overlays, the court computer uploads time-stamped shapes per
+camera. The browser draws them on a canvas in sync with the current frame.
 
 ```
 COURT PC (padel_analytics)                        THIS SITE                           BROWSER (replay page)
@@ -495,13 +495,12 @@ estimates its stream delay    ──GET stream?path──► MediaMTX readyTime 
   the stored files passed on as they are, gzipped, with an ETag
   (`If-None-Match` → 304: the page re-asks a growing minute every 5 s and an
   unchanged one costs nothing). `GET /api/overlay/available?court=` →
-  `{cameras: {<camera>: {static, first, last}}}` (camera clock).
-- **The page** (`components/replay-console.tsx`): the two buttons show when
-  any camera of the court has a static layer or minutes (asked every 10 s);
-  both off by default; the viewer's choice is kept in `localStorage`
-  (`var.overlays`). Icons on phones and tablets, names from 1024 px (with
-  names the strip wrapped onto a second row and pushed a phone on its side
-  past the screen). Off = no canvas at all.
+  per-camera availability, including layer type and spans on the camera clock.
+- **The page** starts with both overlay flags off on each new load.
+  `/api/overlay/marks` supplies point and call navigation independently.
+  The browser polls `/api/overlay/available` only when a flag is enabled.
+  If a layer has no data here, follow the hint to the relevant camera or
+  time. The independent 120 fps preference is stored per browser.
 - **Drawing** (`components/overlay-canvas.tsx`, `lib/overlay-draw.ts`): two
   canvases per tile. *Drawings* sits inside the element ZoomPan transforms
   (pinch zoom and pan move it with the picture; lines and labels keep their
@@ -622,10 +621,10 @@ drawings.
     30-15"), or the verdict of the call on screen;
   - **Contact** (C): stops on the frame of the call that decided the point
     on screen, else the call nearest the moment shown.
-- **The verdict card:** paused within 0.6 s before to 2.5 s after a call,
-  a card over the pictures gives "In/out system · OUT · glass first · N ·
-  both cameras agree" (or "<camera> decided", "fixed by the players"). It
-  goes while playing.
+- **Verdict card.** A paused replay near a call can display the decision
+  and source. The card is suppressed on small screens, during playback,
+  in the 3D pane and while Drawings is on. The point strip still identifies
+  the relevant call.
 - **A phone on its side, or a small phone upright (under 640 px tall),**
   has room for one strip: the points strip hides while the incident strip
   shows. The bar marks and the keys stay.
@@ -638,11 +637,34 @@ the club cameras'. The card says so.
 OK; `responsive-audit.mjs` on the replay page 54 / 54 with the marks on
 screen.
 
+### On-demand 3D and full-court flight
+
+The inline viewer uses a call key and game ID. The nearby-call window runs
+from four seconds before contact through 1.5 seconds after it. Picking a
+specific entry in **Calls** removes any ambiguity.
+
+1. `useCallReview` starts `POST /court/api/calls/3d` on an explicit action.
+   A ready scene can arrive immediately. A ready response with only status
+   triggers an immediate GET. While processing, a server advertising
+   `watch: true` receives a GET with `after=<state>` on the same route.
+   Older servers use 450 ms polling. The client stops checking after about
+   four minutes and allows the player to reopen the call.
+2. Drawings and 3D share an in-flight request and a page cache of up to
+   eight scenes. Closing the last consumer stops the browser request.
+   This makes no promise about cancellation of a job on the court computer.
+3. Only a 3D request loads `/court/static/sync3d.js` and preloads
+   `/court/static/court3d.js`. The animated court stays visible until the
+   model mounts. The compact version sits above the video during tracking.
+   The stage comes from the server and elapsed time measures the visible
+   wait. Reduced motion selects a still SVG. Neither graphic represents the
+   actual shot. If the service, footage or WebGL is unavailable, the player
+   can close the pane and keep watching the recording.
+
 ### Other flows
 
-- **Live**: `components/live-grid.tsx` plays MediaMTX's own HLS (whole
-  segments) through `/api/video/hls/<camera>/…` (hls.js, or native on
-  Safari). The route checks the session itself, asks MediaMTX while it looks
+- **Live** uses `/api/video/hls/<camera>/…` to proxy MediaMTX playlists
+  and media. hls.js prefers parts when eligible, with whole segments as
+  fallback. The route checks the session itself, asks MediaMTX while it looks
   the camera up, gzips playlists and lets the browser keep the init section
   an hour.
 - **Save / share**: `POST /api/clips` → `lib/clips.ts` asks MediaMTX `/get`
@@ -698,9 +720,14 @@ screen.
 | `lib/hls-loader.ts`, `scripts/copy-hls-worker.mjs` | hls.js's light build, loaded once per page as early as possible, and its transmuxer worker (`public/hls.worker.js`, generated before every build and dev start, git-ignored) |
 | `lib/media-auth.ts` | `mediaAuthorized`: the session check of the media routes outside `proxy.ts` |
 | `lib/replay-state.ts` | the body of `/api/replay/state`, also rendered with the replay page so its players start at once |
-| `components/replay-console.tsx` | replay page: players, two-camera sync, transport, focus, save, keyboard |
-| `components/scrubber.tsx` | the timeline bar with zoom chips |
-| `components/zoom-pan.tsx` | pinch / wheel zoom and pan on a picture |
+| `lib/replay-opening.ts` | where a replay page opens and which camera leads (`openingFromQuery`, `openingMoment`, `openingLeader`, `shownIn`, `isHere`): shared by the console and its server page |
+| `lib/replay-preload.ts` | the leading camera's first segment and init, preloaded by the replay page's HTML (`openingPreloads`) |
+| `components/replay-console.tsx` | Shared clock, multi-camera layouts, transport, save and keyboard controls |
+| `components/review-desk.tsx`, `review-desk.css` | Elapsed match rail, on-demand call analysis, 3D pane, manual ink and projected flight |
+| `public/court-flight.svg`, `public/court-flight-still.svg` | Decorative loading illustration and reduced-motion alternative |
+| `components/live-rewind.ts`, `live-station.css`, `lib/live-transport.ts` | Buffered rewind, live layout, replay handoff and shared HLS delay |
+| `components/scrubber.tsx` | Recording filmstrip and zoom controls |
+| `components/zoom-pan.tsx` | Edge double taps, pinch and wheel zoom, pan |
 | `components/live-grid.tsx`, `clip-players.tsx`, `auto-reload.tsx` | live page, clip and share players, reload on a new build |
 | `app/globals.css` | the brand tokens (`:root`), touch sizing, and the shared classes: `.display`, `.btn` / `.btn-accent` / `.btn-brand`, `.seg`, `.pill`, `.dot`, `.card`, `.stage`, CSS animations |
 | `components/brand.tsx`, `components/motion.tsx`, `components/nav-links.tsx`, `public/brand/` | the club's logo and ball, the court drawing, ticker and loader (server components); the header's links with a CSS pill (no motion library in the header since 2026-12-11); card tilt and draggable ball (motion, client, brand pages only) |
@@ -736,6 +763,8 @@ screen.
 | `/api/replay/<camera>/index.m3u8?e=<epoch>` | session (checked in the route, `mediaAuthorized`) | replay playlist (`_HLS_skip=YES` → delta) |
 | `/api/replay/<camera>/init/<hash>.mp4` | session (in the route) | init section |
 | `/api/replay/<camera>/seg/<file>/<from>-<to>.m4s` | session (in the route) | media segment |
+| `/api/replay/<camera>/thumb/<file>/<from>.jpg` | session (in the route) | keyframe preview when enabled and available |
+| `/court/api/calls/3d` (POST, GET) | companion court service | request a recorded call, then read status or the estimated scene |
 | `/api/video/hls/<camera>/<file>` | session (in the route) | live HLS from MediaMTX: playlists gzipped, the init section kept by the browser an hour; MediaMTX's session gone → 404 (the page restarts that player at once), MediaMTX unreachable → 502 |
 | `/api/live/cameras?court=<slug>` | session | `{cameras, offsets?}`: the cameras the live page shows now (the club's + the publishing detector cameras) and the court's Align offsets (left out until the server has read them once); the page polls it every 6 s |
 | `/api/clips` (GET, POST), `/api/clips/<id>/file?camera=` | session | clips |
@@ -743,7 +772,7 @@ screen.
 | `PUT /api/overlay/agent/<camera>/chunk/<minuteStartMs>` | agent token | one minute of moving drawings (people, ball, events, analytics panel), replaced as it grows |
 | `GET /api/overlay/agent/stream?path=<camera>` | agent token | `{serverNow, readyTime}`: MediaMTX's readyTime of the path, for the PC's stream-delay estimate |
 | `/api/overlay/<camera>?from=<ms>&to=<ms>` | session | `{static, chunks}` for the minutes overlapping the span (≤ 10 min, camera clock); ETag / 304 |
-| `/api/overlay/available?court=<slug>` | session | per camera with drawings: `{static, first, last}`; the replay page shows its two buttons from it |
+| `/api/overlay/available?court=<slug>` | session | per-camera layer type and available time spans when overlays are enabled |
 | `POST /api/hifps` `{courtSlug, camera, at, before?}` | session | the 120 fps view: a request for a detector camera's seconds around `at` (camera clock), every frame; poll `/api/drawn/<id>`, pieces at `/api/drawn/<id>/file` |
 | `GET /api/drawn/agent/next?court=<slug>&kind=plain` | agent token | the court PC's 120 fps worker: the oldest 120 fps request (without `kind`: the drawn replay's queue) |
 | `PUT /api/overlay/agent/marks/<court>/<run>` | agent token | one game's line calls and points (the whole list, replaced), each on its camera's recording clock |
@@ -844,11 +873,18 @@ production build (pin it to a few cores on this PC: under 60 % CPU or it
 overheats). **Restart the dev server after editing `lib/recordings.ts`**
 (its index survives hot reloads).
 
-There is no test suite. Replay is verified with
-`scripts/checks/replay-audit.mjs` (phone audit, OK/FAIL per step) and the
-procedures in `scripts/checks/README.md` (production build with a minted
-session cookie, a growing recording for the live edge). Layout: no horizontal
-scroll at 390×844, 844×390, 820×1180, 1180×820, and look at screenshots.
+Run `node --import tsx --test scripts/checks/transport-check.ts` for eight
+offline tests covering HLS eligibility, the shared clock, fallback, handoff,
+replay request overlap, init hints, the preloaded first segment and seek reuse. For browser setup see
+[scripts/checks/README.md](scripts/checks/README.md). Older layout checks
+may target earlier labels and control positions.
+
+For a courtside smoke test, pause on a call, switch angles and restore All.
+Confirm the same moment remains selected. Drag Full match and check the
+paused frame after the preview disappears. Open Drawings then 3D on one
+call and check for a single job request. Repeat without the court service
+and confirm normal video still works. Check narrow portrait, landscape and
+reduced motion. [COMMIT_LOG.md](COMMIT_LOG.md) records the test conditions.
 
 Baseline, phone on 10 Mbps / 60 ms, 4.4 h test footage (2026-10-21):
 
@@ -894,6 +930,25 @@ started playing and one camera kept trailing the others by 1–5 s (each
 up at 1×). Paused, every camera shows the moment. §10 lists what would
 lower the bytes.
 
+**Opening with the leader's first segment in the HTML, 2026-12-13.** The
+court PC's simulation (four detector cameras, 1 s segments ~0.5 MB),
+production builds side by side (`:3000` without, `:3001` with), alternating,
+a fresh browser each run, first decoded frame / the 4th camera's (median):
+
+| | without | with |
+|---|---|---|
+| LAN (6 runs each) | 169 / 300 ms | 180 / 280 ms (the same) |
+| tablet: CPU ×4, 50 Mbit/s, 20 ms (6) | 1280 / 1658 ms | 1161 / 1485 ms |
+| phone: CPU ×4, 10 Mbit/s, 60 ms (6 + 5) | 1897 / 3304 ms; 1838–1971 ms first | 1321 / 2858 ms; 1268–1345 ms first |
+
+The page's own scripts came in ~40 ms later on the phone profile (the
+segment shares the line), the picture ~0.55 s sooner. Where the rest goes
+on the tablet profile (without): scripts in at 136 ms, hls.js's chunk asked
+only at 563 ms (when the page's code runs, CPU-bound), the playlist at 751
+→ 800 ms, then ~250 ms of setup before the segment request. Not measured:
+a club camera leading (2 s segments, ~twice the bytes; the simulation's club
+cameras send nothing).
+
 ### Look and brand (since 2026-10-28)
 
 The site wears **Padel Center Baku**'s brand, taken from padelcenter.az:
@@ -926,7 +981,7 @@ the ball on black.
 - Viewer-facing text keeps the framing: replay for disputes, never line
   calling.
 
-### Tablets: the referees' screen (2026-12-07)
+### Historical tablet layout (2026-12-07)
 
 The referees use the site mostly on tablets. A tablet here is a touch screen
 at least 640 px wide and 600 px tall (iPads and Android tablets either way
@@ -953,7 +1008,7 @@ up; not a phone on its side, not a desk with a mouse); the rules are the
 profiles; `fullscreen-check.mjs` and `drawings-live-check.mjs` take
 `DEVICE="iPad Mini"` etc. to run as a tablet.
 
-### Phones and iPads (2026-10-28)
+### Historical phone and iPad layout (2026-10-28)
 
 Checked with `scripts/checks/responsive-audit.mjs` on 18 device profiles,
 every page, upright and on their side: 180 checks, no sideways scroll,
@@ -978,9 +1033,24 @@ The pieces that make it hold, all in `globals.css`:
 
 ## 10. Known limits and open items
 
-Not tested (no device or footage here): **Safari / iPhone / iPad**, and the
-new player on the **real 2560×1440 cameras** (the simulator is 1280×800 at
-the same 4 Mbps and the same 1 s keyframes).
+The 2026-12-13 checks used local Chromium, simulated camera streams and a
+recorded example scene. Test the full path again on physical iOS devices
+and on a live court with independent camera feeds. The older deployment
+notes below describe the state on their recorded dates.
+
+**Found 2026-12-13 (evening), not fixed (the owner is reworking the UI):**
+`tablet-check.mjs` fails "replay fits the screen" in landscape on three
+of its tablets, the same with and without the preload change: iPad Pro 11
+1194×834 (the control deck ends at 874 px, pictures 317 px), Galaxy Tab
+S4 1138×712 (deck at 748, pictures 199 px), iPad Mini 1024×768 (deck at
+764/768, pictures 215 px). The portrait layouts and the 44 px rule pass.
+
+**Opening time, what is left** (§9, 2026-12-13): on a slow processor the
+hls.js chunk is asked for only when the page's code runs (563 ms on the
+tablet profile, the scripts were in at 136 ms), and the playlist is
+fetched after it (no-store, so it cannot be preloaded as it is). Loading
+hls.js with the page's scripts would mean evaluating it on the server too
+(it is imported dynamically for that reason); measure before changing.
 
 **Deployed 2026-12-11 ~12:08 Baku: the speed work** (public `26eaed6` =
 padel-full `f84e5ac`, build `VJ9XdWk9Fi9mw_y_gc5AR`, `web` only, 110 s;
@@ -1072,3 +1142,5 @@ Open, roughly in order:
 | 2026-12-08 | the court PC's calls and points on the replay: marks on the bar, a points strip (previous / next point, P / N), Contact (C) stops on the deciding contact with the in/out system's verdict over the pictures |
 | 2026-12-08 | the replay opens at a moment (`?at=<epoch ms>`, within the last 6 h): the court website's point page links there |
 | 2026-12-11 | live and replay made fast with six cameras at full quality (the owner: "unbearable"): one-GOP segments, one opening moment, small fetch-ahead budgets, followers released on the leader's segment, live at one common delay on whole segments, media routes outside the proxy, the index kept warm, hls.js light + its worker; replay opens in 2.3 s instead of 3.9–18 s on 20 Mbit/s, live stays ~4 s behind instead of drifting to 13 s (§9) |
+| 2026-12-13 | Courtside controls and lower live delay (`521e0ba`), precise handoff and faster angle changes (`6571c80`), on-demand 3D status and reduced-motion loading (`8eed690`). |
+| 2026-12-13 | the replay page's HTML preloads the leading camera's first segment (`lib/replay-preload.ts`, the opening shared in `lib/replay-opening.ts`): first picture on a phone profile 1.27–1.35 s instead of 1.84–1.97 s, LAN unchanged; not deployed |

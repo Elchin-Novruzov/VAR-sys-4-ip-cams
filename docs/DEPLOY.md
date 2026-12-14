@@ -1,11 +1,41 @@
 # Deploy on a VPS
 
-One small server runs everything: the media server, the site, HTTPS.
+2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
+
+The base deployment provides the VAR website, MediaMTX and HTTPS.
+Camera replay uses the local recording volume. The companion court
+service supplies game pages, tracking jobs, player reports and 3D.
+
+## Courtside requirements
+
+- **Live video.** Preserve HLS query strings and streaming responses
+  through the proxy. The supplied MediaMTX config advertises low-latency
+  HLS with 200 ms parts. Eligible HTTP/2 and HTTP/3 clients can use them.
+  Whole segments are expected on HTTP/1 and constrained connections.
+- **Replay.** The web image includes ffmpeg for keyframe previews.
+  `THUMBS=request` creates them on demand and `THUMBS=0` disables
+  previews. Either setting leaves the underlying video available.
+- **Court integration.** The bundled Caddy example routes to the VAR app.
+  Integrated installations also route `/court/*` to the companion service
+  through its authenticated gateway. Preserve that route when updating
+  the host proxy. The 3D viewer needs `/court/static/sync3d.js`,
+  `/court/static/court3d.js` and POST and GET on `/court/api/calls/3d`.
+  Allow a status GET to wait for a stage change. Older controllers can
+  still answer short polls. See [HANDOVER.md](../HANDOVER.md) §§4 and 7.
+- **Release check.** Sign in and open **Cameras**, pause a rewind and
+  choose **Full replay** below the video. Check the timestamp after switching angles. Plain
+  playback can read marks and previews without starting a 3D job.
+  With court integration, select a recorded call and choose **3D**.
+  Verify that the progress display gives way to the court model and
+  **Go to contact** returns to the chosen instant. A working camera
+  replay alone does not verify the companion service.
 
 ## Size
 
-- Ubuntu 24.04, 2 vCPU, 4 GB RAM, 40 GB disk. Four hours of two cameras at
-  4 Mbps is about 14 GB; saved clips are small.
+- The two-camera baseline is Ubuntu 24.04, 2 vCPU, 4 GB RAM and 40 GB
+  disk. Size the recording volume for the actual camera count.
+  Four hours at 4 Mbit/s takes about 7.2 GB per camera or 43.2 GB for
+  six cameras, before filesystem overhead, previews and saved clips.
 - A domain name with an A record pointing at the server (`var.yourclub.com`).
 - Open inbound: 80, 443, 1935/tcp, 8890/udp. Nothing else.
 
@@ -75,14 +105,15 @@ the Caddy block.
 
 ## Prove the internet path before the club visit
 
-From the office, point the simulator at the server:
+For an isolated test court, set `PUBLISH_PASS` in the simulator environment
+and supply local videos. Keep these sample publishers off active courts.
 
 ```bash
-SIM_RTMP_HOST=var.yourclub.com PUBLISH_PASS=<from .env> pnpm sim
+SIM_RTMP_HOST=var.yourclub.com SIM_SOURCES="court1-north=/path/a.mp4;court1-south=/path/b.mp4" pnpm sim
 ```
 
-The Courts page should show both fake cameras streaming within seconds and
-replay should work a few seconds later.
+**Control room** should show both simulated feeds, with replay available
+once the recorder has written enough footage.
 
 ## Operations
 
@@ -126,9 +157,9 @@ in the development workspace.
 
 `/api/health` → `recordings.cameras` lists the files the site sees per
 camera. MediaMTX deletes a camera's folder when its newest file is older than
-the retention, so `{}` usually means **no camera has streamed for 4 h**: the
-Courts page says "no stream"; fix the club relay
-(`infra/club-relay/README.md`). If the Courts page says "streaming" and
+the retention window. With four-hour retention, `{}` can mean no camera
+has streamed in the last four hours. Check **Control room** and the
+[relay guide](../infra/club-relay/README.md). If cameras are streaming and
 `{}` stays for more than a minute, the `web` container does not see
 MediaMTX's volume:
 

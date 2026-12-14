@@ -1,81 +1,98 @@
-> **Status 2026-10-25:** live at https://72-62-236-90.sslip.io, both club cameras relayed since
-> 2026-09-04, replay rebuilt on 2026-10-21 as one timeline over the whole buffer.
-> **New here? Read [HANDOVER.md](HANDOVER.md) first** — state, architecture, operations, open items.
-> Club-side steps as they actually worked: `docs/CAMERA_SETUP.md` §0, `infra/club-relay/README.md`.
-
 # Padel VAR
 
-Court replay for padel clubs on the cameras they already have. Both ends of
-the court on one clock; rewind, scrub, slow motion, frame step, pinch zoom,
-and "save this moment" with a share link. Nothing at the club talks to anyone's
-PC: the cameras push their stream to a cloud server, and the site is opened
-from anywhere.
+2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-Plan and decisions: [PLAN.md](PLAN.md). Camera onboarding:
-[docs/CAMERA_SETUP.md](docs/CAMERA_SETUP.md). Server: [docs/DEPLOY.md](docs/DEPLOY.md).
+Watch a court live, check a disputed bounce from several angles and save a clip.
+The camera grid adapts to the recordings available for that court. With both
+end cameras and four high-speed cameras, you can review six angles together.
+
+## Review a point
+
+1. **Find the moment.** Open **Cameras** for live video. Tap **−10 s** or
+   **−30 s**, then **Pause**. Double-tap or double-click the left or right
+   side of a picture to move three seconds back or forward. Choose **Full replay**
+   below the video (**Replay** on small screens) to open that exact moment
+   paused. **Back to live** ends a rewind on the live screen.
+2. **Find an older play.** In **Replay**, choose **Calls** and tap a listed
+   call to pause at contact. You can also drag **Full match** or use
+   **Go to time**. Enter 10 minutes and 54 seconds for 10:54 of the match.
+   If the start is missing or has expired, the timer counts from the available
+   recording.
+3. **Compare angles.** Tap **Compare** repeatedly to cycle through available
+   pairs. Use **Focus** for one angle or **Detail** to start at 2× zoom.
+   Pinch to zoom up to 10× and drag to pan. Double-tap the centre to zoom or
+   reset. Pause and use the frame arrows for the closest look. Playback speeds
+   range from 0.1× to 2×.
+4. **Check the score.** **Stats** shows the score after the last recorded point
+   at or before the playhead. To see the score before a point, move just before
+   it. **Players & match report** opens the linked game when one is available.
+5. **Keep the clip.** Choose **Save** and reopen it from **Clips**. Anyone
+   with a share link can watch that clip without signing in. For ongoing play,
+   return to **Cameras**. **Live** inside Replay stays on the recording timeline.
+
+## Inspect the ball flight
+
+Choose **Drawings** to show available tracking and shot information. **Annotate**
+pauses the video so you can sketch on that frame. Use **Done** to resume using
+the video controls. Annotations stay in the open replay and are absent from
+saved camera clips.
+
+For a recorded call, the **3D** tab opens an estimated court view next to the
+video. If the call list opens, choose **3D** beside the call you want.
+**Go to contact** brings both views back to that moment. The separate **3D**
+link on the point strip opens the court service's point page in a new tab.
+
+Scores and calls depend on game records. A new 3D analysis needs footage from
+both end cameras and the connected court service. If it is unavailable, use
+the camera replay. A preview image can precede the selected frame. Wait for
+the preview badge to disappear before deciding a close call.
+
+See [HANDOVER.md](HANDOVER.md) for operation and verification,
+[camera setup](docs/CAMERA_SETUP.md) for onboarding and
+[deployment](docs/DEPLOY.md) for server requirements.
 
 ## Run it on a laptop with fake cameras
 
-Needs Node 22+, pnpm, and ffmpeg on PATH. **Windows, once:** PowerShell blocks
-pnpm's launcher script by default, so run this one time in any PowerShell
-window (no admin needed): `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
-Alternatively call `pnpm.cmd` instead of `pnpm`.
+Use Node 22+, pnpm and ffmpeg on PATH. If PowerShell blocks the pnpm
+launcher, run `pnpm.cmd`. The simulator supplies video. To test scores,
+tracking or 3D you also need the corresponding court data and services.
 
-First, in this folder:
+Install dependencies and copy the local settings in this folder.
 
 ```bash
 pnpm install
 cp .env.example .env.local        # defaults already point at the local media server
 ```
 
-Then **three separate terminals**, one command each; every one keeps running:
+Run each command in a separate terminal. Supply two local videos for the simulator.
 
 ```bash
 pnpm mediamtx                     # terminal 1: media server (downloads the binary once)
-pnpm sim                          # terminal 2: two part4 court recordings become "cameras"
+SIM_SOURCES="court1-north=/path/a.mp4;court1-south=/path/b.mp4" pnpm sim  # terminal 2, Bash
 pnpm dev                          # terminal 3: the site
 ```
 
-Open http://localhost:3000 and sign in with `dev@local` / `dev` (the dev login
-in `.env.local`; it is ignored in production builds). After about fifteen
-seconds the recorder has enough to replay.
+For the simulator in PowerShell, set the sources in its terminal before starting it.
 
-**From a phone or tablet on the same Wi-Fi:** start the site with
-`pnpm dev:lan` instead of `pnpm dev` and open `http://<this PC's IP>:3000`
-(`ipconfig` shows it). On an iPad or iPhone, Share → "Add to Home Screen" opens
-it full screen; on Android, Chrome offers "Install app".
+```powershell
+$env:SIM_SOURCES = "court1-north=C:\video\a.mp4;court1-south=C:\video\b.mp4"
+pnpm.cmd sim
+```
 
-Saved clips need a database: set `MONGODB_URI` in `.env.local`
-and create a real login with
+Open http://localhost:3000 with the development login from `.env.local`.
+Allow about fifteen seconds for the recorder to collect video. For a phone
+or tablet on the same Wi-Fi, start the site with `pnpm dev:lan` and open
+`http://<this PC's IP>:3000`.
+
+To save clips, set `MONGODB_URI` in `.env.local` and create a login.
 
 ```bash
 pnpm seed-user you@club.com "Your Name" a-strong-password admin
 ```
 
-## Working from the public clone (a Mac at the club)
-
-`git clone https://github.com/Elchin-Novruzov/VAR-sys-4-ip-cams.git` gives the
-whole app as a series of snapshot commits; the story is in `HANDOVER.md`,
-`COMMIT_LOG.md` and `docs/`. On a Mac: `brew install node pnpm ffmpeg` (Node 22+), then the steps
-above. Four differences from the main workspace:
-
-- **`pnpm sim` defaults to two recordings that live outside this repo.** Point
-  it at any two videos of your own:
-  `SIM_SOURCES="court1-north=/path/a.mp4;court1-south=/path/b.mp4" pnpm sim`
-  — or skip the sim once the club relay pushes real cameras; those show on the
-  production site, while local dev talks only to your local media server.
-- **`.env.local` is not in the repo.** `cp .env.example .env.local` is enough
-  for local work with the dev login. Only saving clips needs a `MONGODB_URI`;
-  the production values live in the VPS `.env` and in Vercel, never in a
-  commit.
-- **Committing here and pushing to this repo is fine.** Say so afterwards: the
-  main workspace (the private `padel-full` repo) merges your commits before
-  its next snapshot. Since 2026-10-21 snapshots are ordinary commits on top
-  of `main` (no force-push), so `git pull` works on a clone that only
-  follows it.
-- **Claude Code on the Mac:** `npm install -g @anthropic-ai/claude-code`, then
-  `claude` inside the clone. It reads `CLAUDE.md`; it has none of the Windows
-  sessions' memory, so `COMMIT_LOG.md` (newest first) is the memory.
+The [public repository](https://github.com/Elchin-Novruzov/VAR-sys-4-ip-cams)
+contains the VAR app. Keep local settings and videos outside version control.
+On macOS, install the tools with `brew install node pnpm ffmpeg`.
 
 ## Layout
 
@@ -95,13 +112,12 @@ scripts/        mediamtx (local server), sim (fake cameras), seed-user,
 
 ## How replay works
 
-The media server records every camera into one-second fragments inside
-fifteen-second files and deletes them after the retention window. The site
-reads those files (`RECORDINGS_DIR`), cuts them into two-second pieces on
-keyframes and serves each camera's whole buffer as one HLS stream, so the
-page works like a YouTube video: one bar over the whole recording (zoom it to
-30, 5 or 1 minutes for precision), drag anywhere, play from anywhere. Only the
-couple of seconds at the target are downloaded (~1 MB per camera at 4 Mbps);
-what has played stays in the browser, so rolling back over it, frame
-stepping and slow motion are instant. The second camera follows the first
-one's clock.
+MediaMTX keeps a rolling recording. The app indexes `RECORDINGS_DIR` and
+serves each camera as HLS cut at keyframes. The live player reuses buffered
+video for short rewinds. If an angle lacks the requested moment, the full
+replay can seek across the retained recordings. All visible cameras share
+one court clock. A missing recording can leave a gap in an individual angle.
+
+Run `node --import tsx --test scripts/checks/transport-check.ts` for the
+offline transport checks. See [the check guide](scripts/checks/README.md)
+for browser tests and [the change log](COMMIT_LOG.md) for measured results.

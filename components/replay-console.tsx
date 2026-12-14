@@ -42,6 +42,9 @@ import {
 } from "./points-strip";
 import { fmtClock } from "@/lib/time";
 import { AHEAD, BEHIND, CameraPlayer, pickEngine, type Engine, type WallRange } from "@/lib/replay-player";
+// where the page opens and which camera leads: shared with the server, which preloads that camera's first segment
+import { isHere, OPEN_LEAD_SEC, openingFromQuery, openingLeader, openingMoment, shownIn } from "@/lib/replay-opening";
+export { openingFromQuery, openingLeader } from "@/lib/replay-opening";
 import { ZoomPan } from "./zoom-pan";
 import { Scrubber } from "./scrubber";
 import { SaveSheet, type ClipLength } from "./save-sheet";
@@ -53,9 +56,6 @@ import { AnalysisPane, Flight, FlightWait, Ink, MatchRail, useCallReview } from 
 import "./review-desk.css";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
-/** Opening the page plays from this many seconds before the newest moment
- *  (the live page's instant-replay buttons open it with ?back=<seconds>). */
-const OPEN_LEAD_SEC = 30;
 /** VAR review window around an incident: from 2 s before to 1 s after, the
  *  stretch a review rocks back and forth over. */
 const REVIEW_BEFORE_MS = 2000;
@@ -98,8 +98,6 @@ const FOLLOW_EVERY_MS = 100;
  *  once frame steps bring it this close to that segment's end it fetches the next one, so stepping on across the
  *  keyframe does not wait for a download (2026-12-12 plan, #4). */
 const STEP_PREFETCH_SEC = 0.3;
-/** `?ago=` and `?at=` reach at most this far back (the buffer keeps 4 h). */
-const MAX_BACK_MS = 6 * 3600_000;
 /** A paused opening at a moment not recorded yet moves there once it is, for this long after the page opened
  *  (`openExact`). */
 const OPEN_EXACT_MS = 15_000;
@@ -169,41 +167,6 @@ const EMPTY_UI: Ui = { wall: null, playing: false, from: null, until: null, rang
  *  (browsers cannot play video in reverse), then forward again. */
 type Review = { mark: number; mode: "loop" | "rock"; phase: "fwd" | "back"; target: number };
 
-/** Where the page opens, from its address (court clock, ms):
- *  - `?at=<epoch ms>`: that moment (the court website's point page);
- *  - `?ago=<seconds, may be fractional>`: that long before `serverNow`, the server's clock when the page was
- *    rendered (the state rendered with it, `initialState.now`). The live page's "Replay" and its rewinds deeper
- *    than its own buffer open the frame its leading tile showed this way (that tile's distance behind live plus
- *    the rewind). The server's clock, never the tablet's: a tablet's clock can be seconds off, and the live tiles
- *    date their frames by their distance behind live. Without `serverNow` (no state with the page) `at` stays
- *    null and `ago` waits for the first state poll's clock;
- *  - `?back=<seconds>`: that long before the newest moment the cameras have (the instant-replay buttons);
- *  - `&paused=1` (with any of them): open paused on that frame.
- *  `now` is this browser's clock (only to keep `?at` within the buffer); `anyAge` lets `?at` name any moment (a
- *  development build's old test recordings). */
-export function openingFromQuery(
-  search: string,
-  serverNow: number | null,
-  now: number,
-  anyAge = false,
-): { at: number | null; ago: number | null; back: number | null; paused: boolean } {
-  const q = new URLSearchParams(search);
-  const paused = q.get("paused") === "1";
-  const num = (key: string) => {
-    const s = q.get(key);
-    return s === null || s.trim() === "" ? NaN : Number(s);
-  };
-  const at = num("at");
-  if (at > (anyAge ? 1.6e12 : now - MAX_BACK_MS) && at < now + 60_000) return { at, ago: null, back: null, paused };
-  const ago = num("ago");
-  if (ago >= 0 && ago * 1000 <= MAX_BACK_MS) {
-    return { at: serverNow !== null ? serverNow - ago * 1000 : null, ago, back: null, paused };
-  }
-  const back = num("back");
-  if (back >= 2 && back <= 3600) return { at: null, ago: null, back, paused };
-  return { at: null, ago: null, back: null, paused };
-}
-
 /** Whether the cameras the clock does not follow move now when the picture moves to a moment they have
  *  downloaded (`seekWall`): on a jump, and with one or two cameras shown, always; on a small move with three or
  *  more shown ("settle": a frame step, ±1 s, a drag inside downloaded video) on the first press and then at most
@@ -225,21 +188,6 @@ function fmtBehind(ms: number): string {
 
 function centis(ms: number): string {
   return String(Math.floor((ms % 1000) / 10)).padStart(2, "0");
-}
-
-/** Focus: "all", "group:<var|detector>", or one camera's path. */
-function shownIn(focus: string, cam: CameraConfig): boolean {
-  if (focus === "all" || focus === cam.path) return true;
-  if (focus.startsWith("pair:")) return focus.slice(5).split(",").includes(cam.path);
-  return focus.startsWith("group:") && (cam.group ?? "var") === focus.slice(6);
-}
-
-/** Cameras worth a tile: the club's cameras always (they stream around the
- *  clock), a detector camera only when it recorded something in the buffer --
- *  the detector PC is at the court a few hours a week, and four empty tiles
- *  the rest of the time would bury the two that matter. */
-function isHere(cam: CameraConfig, info: Record<string, { segments: number }>): boolean {
-  return (cam.group ?? "var") === "var" || (info[cam.path]?.segments ?? 0) > 0;
 }
 
 /** Grid for n tiles: side by side in landscape, stacked in portrait, and a
@@ -326,59 +274,6 @@ export function exactReachable(edges: (number | null)[], target: number): boolea
   let newest = -Infinity;
   for (const e of edges) if (e !== null && e > newest) newest = e;
   return newest - EDGE_KEEP_MS >= target;
-}
-
-/** How far from court-clock moment `ms` a camera with these recorded spans (the state's, oldest first) opens when
- *  asked for it, placed the way CameraPlayer.start places it (timeAt with snap): on `ms` inside a span (0); in a gap
- *  or before its oldest moment, on the next span's start; past its newest moment, on that. Infinity with nothing
- *  recorded. */
-function openingDistance(ranges: WallRange[], ms: number): number {
-  for (const [a, b] of ranges) if (ms <= b) return Math.max(0, a - ms);
-  const last = ranges[ranges.length - 1];
-  return last ? ms - last[1] : Infinity;
-}
-
-/** The camera an opening at court-clock moment `wall` follows -- it downloads first, and the others keep to its
- *  clock -- among `shown` (config order): the first that recorded `wall`, else the one whose recordings come nearest
- *  it, so it opens as close to the moment as any camera can. The live page's Replay asks for the frame it showed,
- *  which the newest recordings trail by 2-5 s, so often no camera has it yet. The first camera with any recording
- *  led then: a club camera whose relay had stopped an hour earlier opened on its last frame, and every other camera
- *  followed it an hour back (review 2026-12-12). */
-export function openingLeader(
-  shown: string[],
-  info: Record<string, { ranges: WallRange[]; segments: number } | undefined>,
-  wall: number,
-): string | null {
-  let best: string | null = null;
-  let bestDistance = Infinity;
-  for (const path of shown) {
-    const ci = info[path];
-    if (!ci || ci.segments === 0) continue;
-    const d = openingDistance(ci.ranges, wall);
-    if (d === 0) return path;
-    if (best === null || d < bestDistance) {
-      best = path;
-      bestDistance = d;
-    }
-  }
-  return best;
-}
-
-/** The ONE moment a fresh page opens on (court clock), so every camera starts on the segment the others show:
- *  `leadSec` before the newest moment every streaming club camera on screen has (each camera used to open 30 s
- *  before its OWN newest moment, then the others were re-seeked onto the first one's: a second ~1 MB download,
- *  detector tiles at 10 s instead of 3.6 s, readers 2026-12-10). A detector camera counts only when no club
- *  camera streams; one that stopped long ago never pulls the moment back. With nothing streaming: before the
- *  newest moment any of them recorded. */
-function openingMoment(shown: CameraConfig[], info: Record<string, CamInfo>, leadSec: number): number | null {
-  const ends = (list: CameraConfig[]) =>
-    list.map((c) => info[c.path]?.until).filter((u): u is number => typeof u === "number");
-  const streaming = shown.filter((c) => info[c.path] && !info[c.path].ended);
-  const club = ends(streaming.filter((c) => (c.group ?? "var") === "var"));
-  const live = club.length ? club : ends(streaming);
-  const all = ends(shown);
-  const until = live.length ? Math.min(...live) : all.length ? Math.max(...all) : null;
-  return until === null ? null : until - leadSec * 1000;
 }
 
 /** The courtside VAR screen. Each camera plays its whole replay buffer as

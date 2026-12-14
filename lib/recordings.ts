@@ -482,6 +482,11 @@ function nameToMs(name: string): number {
   return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() + Number(m[7]) / 1000;
 }
 
+/** A chunk's duration (s) as the playlist lists it (#EXTINF, six decimals): what hls.js adds up. */
+function listedSec(c: Chunk): number {
+  return Number((c.dur / c.run.timescale).toFixed(6));
+}
+
 function nsToTicks(ns: bigint, timescale: number): number {
   const billion = BigInt(1_000_000_000);
   return Number((ns * BigInt(timescale) + billion / BigInt(2)) / billion);
@@ -815,6 +820,34 @@ export class CameraIndex {
     // The page starts a new player when the camera comes back.
     if (this.ended()) L.push("#EXT-X-ENDLIST");
     return L.join("\n") + "\n";
+  }
+
+  /** The segment (and its init) a player opening at moment `ms` of this camera's OWN clock downloads first, as the
+   *  full playlist names them (relative to it), or null with nothing listed. For the replay page's preload hints
+   *  (lib/replay-preload.ts): a guess that misses costs one wasted download, so this follows the page exactly:
+   *  - each segment's date as hls.js gives it: the PROGRAM-DATE-TIME the playlist writes (first listed, every new
+   *    run, every new file), else the previous segment's date plus its listed duration (6 decimals, as written);
+   *  - CameraPlayer.timeAt(ms, snap): inside a segment (up to 50 ms past its end) at that offset; in a gap, the next
+   *    segment's start; before the oldest, the first; past the newest, 50 ms before its end;
+   *  - hls.js's first load for a start position takes the segment holding it ([start, end), no tolerance on the
+   *    first request: base-stream-controller getFragmentAtPosition), so a position on a segment's end is the next. */
+  openingSegment(ms: number): { uri: string; init: string } | null {
+    const ch = this.chunks;
+    if (!ch.length) return null;
+    let pick = 0;
+    let date = 0;
+    for (let i = 0; i < ch.length; i++) {
+      const c = ch[i];
+      const prev = i > 0 ? ch[i - 1] : null;
+      date = !prev || prev.run !== c.run || prev.file !== c.file ? c.wall : date + listedSec(prev) * 1000;
+      if (date > ms) break;
+      const into = (ms - date) / 1000;
+      const dur = listedSec(c);
+      // inside it, or past its end by at most 50 ms (that lands on its end, so on the next segment)
+      pick = into < dur ? i : into <= dur + 0.05 ? Math.min(i + 1, ch.length - 1) : i + 1 < ch.length ? i + 1 : i;
+    }
+    const c = ch[pick];
+    return { uri: `seg/${c.file.name}/${c.from}-${c.to}.m4s`, init: `init/${c.run.initKey}.mp4` };
   }
 
   /** True when the newest file is closed and nothing was written for
