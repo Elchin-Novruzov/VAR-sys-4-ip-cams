@@ -2,6 +2,17 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
+## 2026-12-14 — Deployed: the replay opening preload (public `4449acf` = padel-full `eb8892b`)
+
+On the owner's "push and deploy": exported on top of public `8eed690` (no commits from the Mac in between; the secret
+scan found only the `USER:PASS` placeholders already public), then on the server `git fetch` + `reset --hard` and
+`up -d --build web` (95 s; MediaMTX not recreated: `infra/` unchanged, the club cameras never dropped). Live:
+`/api/version` `QjpWxCMkQ5Px0SwpqoR-y` (was `eIubb7NaxNz-_NMH30UpO`), `/api/health` ok with both club cameras
+recording, the court part `/court/` answering through the link with the court PC's newest 3D. What it carries: the
+replay page's HTML preloads the leading camera's first segment (`lib/replay-opening.ts`, `lib/replay-preload.ts`;
+entry 2026-12-13 below: a phone profile's first picture 1.27-1.35 s instead of 1.84-1.97 s) and the 13 Dec release's
+documents. `pnpm typecheck` and `pnpm lint` clean before the export.
+
 ## Courtside releases of 2026-12-13
 
 | Public revision | Player-facing change | Implementation |
