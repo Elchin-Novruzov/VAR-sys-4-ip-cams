@@ -13,6 +13,33 @@
         { "path": "court1-det-cam1", "label": "Detector · Pi 5 cam 1", "fps": 60, "group": "detector" },
         { "path": "court1-det-cam2", "label": "Detector · Pi 5 cam 2", "fps": 60, "group": "detector" }
       ]
+    },
+    {
+      "slug": "court2",
+      "name": "Kort 1",
+      "club": "Padel Center Baku · Branch 2",
+      "retentionHours": 4,
+      "cameras": [
+        { "path": "court2-north", "label": "Court camera", "fps": 25, "group": "var" }
+      ]
+    },
+    {
+      "slug": "court3",
+      "name": "Kort 2",
+      "club": "Padel Center Baku · Branch 2",
+      "retentionHours": 4,
+      "cameras": [
+        { "path": "court3-north", "label": "Court camera", "fps": 25, "group": "var" }
+      ]
+    },
+    {
+      "slug": "court4",
+      "name": "Kortlar",
+      "club": "Padel Center Baku · Branch 2",
+      "retentionHours": 4,
+      "cameras": [
+        { "path": "court4-north", "label": "Court camera", "fps": 25, "group": "var" }
+      ]
     }
   ]
 }

@@ -108,6 +108,12 @@ paths:
   court1-south:
     record: yes
     overridePublisher: no
+  # The other courts' security cameras (2026-12-17): court2-north, court3-north
+  # ... and a second end as -south. A court also needs its entry in
+  # config/courts.json to be on the site.
+  "~^court([2-9]|[1-9][0-9])-(north|south)$":
+    record: yes
+    overridePublisher: no
   # The in/out system's high-speed cameras, pushed by the detector PC while it
   # runs (padel_analytics: live_multi.py run --var, the Court Control app):
   # H.264 from its graphics card, 60 fps by default, ~4 Mbps each, as

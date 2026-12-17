@@ -2,6 +2,35 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
+## 2026-12-17 (2) — Three more courts: court2, court3, court4
+
+The owner: "i need all 3 courts in this center". Each has one security camera so far, under the names on its recorder:
+`court2-north` = Kort 1, `court3-north` = Kort 2, `court4-north` = Kortlar. They are not Court 1 seen again: the
+pictures were compared.
+
+- `config/courts.json`: the three courts. `north` is only the path's name; the label is "Court camera" until the owner
+  says which end it is.
+- `infra/mediamtx.yml`: one rule accepts `court<2-99>-north` and `-south`, recorded like Court 1's, and a second relay
+  waits instead of taking over. A new court now needs only its `courts.json` entry.
+
+## 2026-12-17 — Checklist for a second court's security cameras
+
+The owner is going to a second court to bring its security cameras onto this site, keeping the first court as it is.
+`ops/remote/SECOND_COURT_VISIT.md` (private workspace, `padel_analytics/inout/`) repeats the method of 2026-09-04 as steps for a new place, and covers the case where
+both courts share one recorder.
+
+Checked today: the public relay files match the repo and the download line works; port 1935 answers from this PC; the
+live server accepts only `court1-north`, `court1-south` and `court<N>-det-*`, so `court2-north` would be refused.
+Adding court 2 (`infra/mediamtx.yml`, `config/courts.json`, a deploy) waits for the owner's OK. No code changed. The
+steps have not been run at the second court.
+
+## 2026-12-15 — Exported, nothing to deploy (public `aef9162` = padel-full `2cace2d`)
+
+On the owner's "if you didn't push, commit and deploy, do it": the only change to `var-replay/` since the last
+export (`4449acf` = padel-full `eb8892b`) was the record of that deploy (this log and HANDOVER.md). It was exported
+as a normal commit on top of public `4449acf` (no commits from the Mac in between; the secret scan found nothing).
+The server was not touched: no code changed, so there was nothing to rebuild. `/api/health` answers 200.
+
 ## 2026-12-14 — Deployed: the replay opening preload (public `4449acf` = padel-full `eb8892b`)
 
 On the owner's "push and deploy": exported on top of public `8eed690` (no commits from the Mac in between; the secret
