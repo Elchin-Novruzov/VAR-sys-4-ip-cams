@@ -20,6 +20,9 @@ service supplies game pages, tracking jobs, player reports and 3D.
   through its authenticated gateway. Preserve that route when updating
   the host proxy. The 3D viewer needs `/court/static/sync3d.js`,
   `/court/static/court3d.js` and POST and GET on `/court/api/calls/3d`.
+  The score chip on the live and replay pages needs GET and POST on
+  `/court/api/score` and the live feed `/court/api/events` (a long-lived
+  stream: no response buffering on that route).
   Allow a status GET to wait for a stage change. Older controllers can
   still answer short polls. See [HANDOVER.md](../HANDOVER.md) §§4 and 7.
 - **Release check.** Sign in and open **Cameras**, pause a rewind and

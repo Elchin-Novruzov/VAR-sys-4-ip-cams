@@ -1,0 +1,88 @@
+/* The running game's score on the VAR pages (court-score.tsx): a chip with the score, and its sheet with +1 per team,
+   Undo and the game page. Global tokens only (app/globals.css), the teams in --team-a / --team-b. The sheet is put
+   on the page's body (or the element shown full screen), over everything. */
+
+/* the chip (its team bars are spans: the replay console draws every <i> in its action row as a switch) */
+.cs-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer;
+  font: 700 14px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none;
+}
+.cs-chip:hover, .cs-chip[aria-expanded="true"] { border-color: var(--accent); }
+.cs-chip .cs-cg { color: var(--muted); font-size: 13px; }
+.cs-chip .cs-cp { min-width: 1.6em; text-align: center; color: var(--accent); font-size: 16px; overflow: hidden; }
+.cs-chip .cs-dash { color: var(--line-strong); }
+.cs-bar { display: block; flex: none; width: 4px; height: 18px; border-radius: 2px; background: var(--team-a); }
+.cs-bar.cs-B, .cs-B .cs-bar { background: var(--team-b); }
+/* beside Calls / Drawings in the replay console's row: the row's own heights and padding (they shrink on a phone
+   on its side), the chip's look (the row's button rule is more specific than .cs-chip) */
+.rd-console .rd-actions button.cs-chip {
+  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel2); color: var(--text);
+  font-size: 14px; font-weight: 700;
+}
+.rd-console .rd-actions button.cs-chip:hover, .rd-console .rd-actions button.cs-chip[aria-expanded="true"] { border-color: var(--accent); }
+.live-station .ls-status .cs-chip { min-height: 40px; }
+
+/* a number that changes rolls in */
+.cs-roll { display: inline-block; animation: cs-roll .4s cubic-bezier(.2, .8, .2, 1); }
+@keyframes cs-roll { from { transform: translateY(70%); opacity: 0; } }
+
+/* the sheet: under the bar on a wide screen, from the bottom on a phone */
+.cs-layer { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
+.cs-sheet {
+  position: absolute; top: calc(var(--chrome-top) + 64px); right: 16px; width: min(400px, calc(100vw - 32px));
+  padding: 14px 16px 16px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel);
+  color: var(--text); box-shadow: 0 18px 50px rgba(0, 0, 0, .6); pointer-events: auto;
+  font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; animation: cs-in .22s cubic-bezier(.2, .8, .2, 1);
+}
+@keyframes cs-in { from { transform: translateY(-8px); opacity: 0; } }
+@media (max-width: 639px), (max-height: 520px) {
+  .cs-layer { pointer-events: auto; background: rgba(0, 0, 0, .45); }
+  .cs-sheet { top: auto; bottom: 0; right: 0; left: 0; width: auto; border-radius: 18px 18px 0 0;
+    padding-bottom: max(16px, env(safe-area-inset-bottom)); animation-name: cs-up; }
+  @keyframes cs-up { from { transform: translateY(40px); opacity: 0; } }
+}
+.cs-head { display: flex; align-items: center; gap: 8px; }
+.cs-title { font-family: var(--display); font-size: 22px; letter-spacing: .03em; margin-right: auto; }
+.cs-badge { padding: 3px 9px; border-radius: 999px; background: var(--panel-2); color: var(--accent); font-size: 12px; font-weight: 650; }
+.cs-close { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted); cursor: pointer; }
+.cs-close:hover { background: var(--panel-2); color: var(--text); }
+.cs-close svg { width: 18px; height: 18px; }
+.cs-board { margin-top: 8px; }
+.cs-row { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto 34px 62px 76px; gap: 10px; align-items: center; padding: 8px 0; }
+.cs-row + .cs-row { border-top: 1px solid var(--line); }
+.cs-row .cs-bar { align-self: stretch; height: auto; }
+.cs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 700; }
+.cs-sets { display: flex; gap: 6px; color: var(--muted); font-size: 15px; font-weight: 600; }
+.cs-games { text-align: center; font-size: 26px; font-weight: 700; overflow: hidden; }
+.cs-pts { padding: 7px 0 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: center;
+  font-size: 30px; font-weight: 800; color: var(--accent); overflow: hidden; }
+.cs-plus { min-height: 52px; border-radius: 12px; font-size: 20px; font-weight: 800; cursor: pointer; color: var(--team-a);
+  border: 1px solid color-mix(in srgb, var(--team-a) 55%, transparent); background: color-mix(in srgb, var(--team-a) 12%, transparent); }
+.cs-plus.cs-B { color: var(--team-b); border-color: color-mix(in srgb, var(--team-b) 55%, transparent);
+  background: color-mix(in srgb, var(--team-b) 12%, transparent); }
+.cs-plus:hover:enabled { border-color: currentColor; }
+.cs-plus:active:enabled { transform: scale(.94); }
+.cs-plus:disabled, .cs-undo:disabled { opacity: .45; cursor: default; }
+.cs-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.cs-undo, .cs-game, .cs-note button {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.cs-game { margin-left: auto; text-decoration: none; }
+.cs-undo:hover:enabled, .cs-game:hover { border-color: var(--accent); }
+.cs-undo svg, .cs-game svg, .cs-note svg { width: 16px; height: 16px; }
+.cs-last { color: var(--muted); font-size: 13px; }
+.cs-note, .cs-toast { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
+  padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--ok-bg); color: var(--ok-text); font-size: 14px; font-weight: 600;
+  animation: cs-in .2s ease-out; }
+.cs-note.is-bad, .cs-toast.is-bad { background: var(--danger-bg); color: var(--danger-text); }
+.cs-toast { position: fixed; z-index: 80; right: 16px; top: calc(var(--chrome-top) + 64px); margin: 0; padding: 10px 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .5); pointer-events: none; }
+@media (max-width: 639px) { .cs-toast { left: 12px; right: 12px; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); } }
+@media (max-width: 420px) {
+  .cs-row { grid-template-columns: 4px minmax(0, 1fr) auto 28px 54px 64px; gap: 8px; }
+  .cs-name { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) { .cs-roll, .cs-sheet, .cs-note, .cs-toast { animation: none; } }

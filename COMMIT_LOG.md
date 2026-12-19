@@ -2,6 +2,90 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
+## 2026-12-19 (3) — The end of a 3D: load the next 30 s or close
+
+The owner, after the first moment 3D on Kort 2: "after it finishes, ask to load more or close".
+
+- **`review-desk.tsx` `CourtModel`:** where the video is against the 3D's span: inside, before, after while it still
+  grows, or past its end.
+  - Past its end: "End of this 3D." with **Load the next 30 s** (a moment's 3D from there) and **Close 3D**.
+  - Still growing: "Loading more of this 3D…".
+  - Before its start: **Make the 3D here** and Go to this moment / contact.
+  - This replaces the old "Outside this flight" text.
+- **A one-camera court:** a line at the top of the pane says the 3D shows the players only; the ball and its speed
+  need a camera at each end.
+- **`review-desk.css`:** the prompt's buttons (44 px, the primary one lime) and that line.
+- **The court computer** now makes a moment's 3D 30 s long and the panel follows its growing (padel_analytics
+  `inout/COMMIT_LOG.md` 2026-12-19 (6), `sync3d.js`).
+
+**Checked** in the one-website simulation (Kort 2): 30 s of 3D by 20.4 s; past its end the prompt; "Load the next
+30 s" on screen 2.8 s later; typecheck and lint clean.
+
+## 2026-12-19 (2) — The 3D of any moment, no call needed
+
+The owner, on Kort 2 with no in/out cameras yet: "I should be able to create the 3D version of it wherever I want."
+The 3D was always made from the club cameras; a call only gave its time and the IN / OUT ring.
+
+- **`review-desk.tsx`:** a `Moment` target beside a call.
+  - `momentOf(court, wall, offset)` gives its time on the club camera's recording clock, to a tenth of a second. Its
+    key ends in that time, as a call's does, so the pane's clock mapping (`sourceTime`) is unchanged.
+  - `useCallReview` asks `/court/api/calls/3d` with `{court, at}` for a moment and `{game, key}` for a call.
+  - The court computer's own reason is shown when it refuses a moment (a court not marked for 3D).
+  - "Go to this moment" and "Outside this 3D" for a moment.
+- **`replay-console.tsx`:**
+  - the 3D tab with no call near the moment on screen makes the moment's 3D (before: it opened the calls list);
+  - the Calls list starts with "3D of this moment";
+  - the empty-list text no longer says a call and both end cameras are needed.
+- **The court computer's side:** padel_analytics `inout/COMMIT_LOG.md` 2026-12-19 (5).
+
+**Checked:**
+- In the one-website simulation (Kort 2, 20 s back, paused): the 3D tab made the moment's 3D in 10.8 s (cold
+  worker); one POST and the waiting GETs with `court=court3&at=…`; no page errors.
+- `pnpm typecheck` and `pnpm lint` clean.
+
+Not deployed: with the score chip, on the owner's OK.
+
+## 2026-12-19 — The game's score on the live and replay pages (+1, Undo)
+
+The owner: players start a game on the court computer and then mostly watch here (live, replay, the 3D of a call); they
+must be able to change the score from these pages too, not only from the court computer's game page.
+
+- **New `components/court-score.tsx` (+ `court-score.css`).**
+  - A chip with the score (each team's games and points, the team colours) in the live page's top bar
+    (`live-grid.tsx`, `.ls-status`) and first in the replay console's action row (`replay-console.tsx`,
+    `.rd-actions`).
+  - The action row stays on screen with the 3D pane open, so the score can be changed from the 3D too. The chip is
+    first in the row so a phone shows it without scrolling the row.
+  - Tapping it opens a sheet: the score large, "+1" per team, Undo, the last point, and "Game page" (`/court/#/live`).
+    The sheet sits under the bar on a wide screen and rises from the bottom on a phone. Escape closes it.
+  - After a +1: "Point to Reds · Games 1–0 · 30–0" with Undo.
+- **Where the score comes from.** The court computer keeps it, under this site's `/court`: `GET` / `POST
+  /court/api/score` and its live feed `/court/api/events`, the same routes its own game page and the watches use. The
+  sign-in passes through the existing gate.
+- **When the chip shows.** Only while that computer records a game whose `var_court` is this court (new in the court
+  computer's answer, padel_analytics `inout/COMMIT_LOG.md` 2026-12-19 (3)).
+  - No court computer (404 — the public clone, a local dev server), no rights (401 / 403), no game, or another court:
+    nothing shows and nothing errors.
+  - The court computer off (503): it looks again every minute.
+  - A hidden tab closes the feed.
+- **Tokens.** `--team-a` / `--team-b` in `globals.css` (the teams' watch colours, as the court computer draws them).
+  - The team bars are spans: the console draws every `<i>` in its action row as a switch.
+  - In the replay row the chip takes the row's own heights, which shrink on a phone on its side; at 40 px it made the
+    landscape console 5 px taller.
+- **Checked** in the one-website simulation (court3 = the simulated court; a game started):
+  - +1 / Undo from the live page, the replay page and the replay with the 3D tab open (1180×820 and 390×844): the
+    court computer's score followed each tap;
+  - no chip on court2 (no game);
+  - `pnpm typecheck` and `pnpm lint` clean.
+- **Audits on court3,** with and without the chip (its score request answered 404):
+  - `tablet-check.mjs`: every control ≥ 44 px on all 8 tablets. The same 3 landscape "fits the screen" failures with
+    and without the chip.
+  - `responsive-audit.mjs` (18 profiles, replay and live): 23 failures with and without. The only difference is that
+    the chip is now listed among the controls the open save sheet already pushes off screen on the iPhone 15 Pro Max.
+
+Not deployed: needs the owner's OK. The court computer's part is in padel_analytics (production court site restart
+between games).
+
 ## 2026-12-17 (2) — Three more courts: court2, court3, court4
 
 The owner: "i need all 3 courts in this center". Each has one security camera so far, under the names on its recorder:
@@ -12,6 +96,11 @@ pictures were compared.
   says which end it is.
 - `infra/mediamtx.yml`: one rule accepts `court<2-99>-north` and `-south`, recorded like Court 1's, and a second relay
   waits instead of taking over. A new court now needs only its `courts.json` entry.
+
+**Deployed** the same evening on the owner's OK (public `e862bf0` = padel-full `d901bd2`): web rebuilt (124 s) and
+MediaMTX recreated; nothing was streaming. Live: `/api/health` ok and the new rule is in MediaMTX's path list. Tested
+before on a scratch MediaMTX: the three courts publish and record, a second relay is refused, `court5` is refused.
+**Streaming since 22:04** from the PC at that branch; one recording of each court checked (H.265, 2560x1440, 25 fps).
 
 ## 2026-12-17 — Checklist for a second court's security cameras
 

@@ -15,6 +15,7 @@ import type { CameraConfig, CourtConfig } from "@/lib/types";
 import { ZoomPan } from "./zoom-pan";
 import { BallLoader } from "./brand";
 import { LiveRewindBar } from "./live-rewind-bar";
+import { CourtScore } from "./court-score";
 import "./live-station.css";
 import {
   AHEAD_CAP_S,
@@ -1530,6 +1531,8 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
           </div>
         )}
         <div className="ls-status">
+          {/* the game's score while the court computer records one on this court: +1 / Undo from here */}
+          <CourtScore court={court.slug} variant="live" />
           {spread !== null && (
             <span className="ls-sync" title="Distance between synchronized camera clocks">
               {spread <= SYNC_OK_MS ? "In sync" : `Syncing ${(spread / 1000).toFixed(1)} s`}

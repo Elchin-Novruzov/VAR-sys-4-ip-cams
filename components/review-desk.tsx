@@ -10,9 +10,24 @@ type Shot = { t: number; kmh?: number; speed_kmh?: number; type?: string; apex_m
 type Scene = {
   t0: number; t1: number; shots?: Shot[]; projections?: { A?: Sample[]; B?: Sample[] };
   people?: unknown[]; contacts?: unknown[]; flights?: unknown[];
+  /** more stretches still coming (the court computer grows the 3D; view.extend updates this object) */
+  more?: boolean;
+  /** the club cameras it was made from: one gives the players only, no ball flight */
+  club_cams?: string[];
 };
 type Job = { state: string; scene?: Scene; error?: string; elapsed?: number; ahead?: number; watch?: boolean };
-export type Review = { call: CourtCall; scene: Scene };
+/** A moment of the court with no call (2026-12-19, the owner: "I should be able to create the 3D version of it
+ *  wherever I want"): the 3D is made from the court's club cameras alone. `source`: the moment on the club camera's
+ *  recording clock (seconds, to a tenth: the court computer's time base); `at`: the same moment on this console's
+ *  clock (ms). Its key ends in `source`, as a call's ends in its time, so `sourceTime` works for both. */
+export type Moment = { moment: true; court: string; run: string; key: string; at: number; source: number };
+export type Target = CourtCall | Moment;
+export const isMoment = (t: Target): t is Moment => "moment" in t;
+export function momentOf(court: string, wall: number, offsetMs: number): Moment {
+  const source = Math.round((wall - offsetMs) / 100) / 10;
+  return { moment: true, court, run: "moment:" + court, key: `moment:${court}:${source.toFixed(1)}`, at: source * 1000 + offsetMs, source };
+}
+export type Review = { call: Target; scene: Scene };
 type Model = { seek: (seconds: number) => void; destroy: () => void };
 declare global {
   interface Window { courtsideModel?: (node: HTMLElement, scene: Scene, key: string) => Model }
@@ -36,8 +51,8 @@ const stage: Record<string,string> = {
   queued:"Call queued", starting:"Preparing tracking", waiting:"Waiting for the court computer",
   fetching:"Loading both camera angles", analysing:"Tracking players and ball", finishing:"Opening 3D replay",
 };
-const id = (call: CourtCall) => call.run+"/"+call.key;
-const sourceTime = (call: CourtCall, wall: number) => Number(call.key.split(":").at(-1)) + (wall-call.at)/1000;
+const id = (call: Target) => call.run+"/"+call.key;
+const sourceTime = (call: Target, wall: number) => Number(call.key.split(":").at(-1)) + (wall-call.at)/1000;
 
 // Only a button handler can start an analysis. Playing or scrubbing across another call never starts one.
 export function useCallReview() {
@@ -51,7 +66,7 @@ export function useCallReview() {
     work.current?.ctrl.abort(); work.current=null;
     setMessage(""); setBusy(false); setReview(null);
   }
-  async function request(call: CourtCall | undefined, model: boolean) {
+  async function request(call: Target | undefined, model: boolean) {
     if(!call?.run){clear();setMessage("Select a recorded call to review its flight.");return;}
     if(model) void loadModel().catch(()=>{});
     const key=id(call);
@@ -64,7 +79,8 @@ export function useCallReview() {
     work.current={key,ctrl};
     setBusy(true);setMessage("Finding the recording");
     try {
-      const params={game:call.run,key:call.key};
+      // a call of a game, or a moment of the court (the court computer makes both: /court/api/calls/3d)
+      const params: Record<string,string>=isMoment(call) ? {court:call.court,at:call.source.toFixed(1)} : {game:call.run,key:call.key};
       const url="/court/api/calls/3d", until=Date.now()+240000;
       let first=true, after="";
       while(!signal.aborted && Date.now()<until){
@@ -75,7 +91,10 @@ export function useCallReview() {
           headers:{"X-Padel":"1","Content-Type":"application/json"},
           body:first?JSON.stringify(params):undefined
         });
-        if(!res.ok)throw Error(res.status===403 || res.status===401?"Sign in with a court account to review this call.":res.status===404?"This call is no longer available.":"Court computer unavailable. Video is still available.");
+        if(!res.ok){
+          const said=res.status===404 && isMoment(call) ? ((await res.json().catch(()=>({}))) as {error?:string}).error : undefined;
+          throw Error(res.status===403 || res.status===401?"Sign in with a court account to review this call.":res.status===404?(said||(isMoment(call)?"The court computer cannot make this moment's 3D.":"This call is no longer available.")):"Court computer unavailable. Video is still available.");
+        }
         const data: Job=await res.json();
         if(signal.aborted)return;
         if(data.state==="ready" && data.scene){
@@ -89,7 +108,7 @@ export function useCallReview() {
           if(!first)throw Error("3D replay unavailable for this call.");
           first=false;setMessage(stage.finishing);continue;
         }
-        if(data.state==="failed")throw Error(data.error==="no_footage"?"Both end cameras must record this moment to show its flight.":"Analysis unavailable for this call.");
+        if(data.state==="failed")throw Error(data.error==="no_footage"?(isMoment(call)?"The court's cameras have no recording of this moment.":"Both end cameras must record this moment to show its flight."):"Analysis unavailable for this "+(isMoment(call)?"moment.":"call."));
         const label = stage[data.state]||"Preparing ball flight";
         setMessage(label+(data.ahead?" · "+data.ahead+" ahead":""));
         first=false;
@@ -98,7 +117,7 @@ export function useCallReview() {
         after=data.watch ? data.state : "";
         if(!after)await new Promise(r=>setTimeout(r,450));
       }
-      if(!signal.aborted)setMessage("Still processing. Reopen this call to check again.");
+      if(!signal.aborted)setMessage("Still processing. Reopen this "+(isMoment(call)?"moment":"call")+" to check again.");
     } catch(e) {
       if(!signal.aborted)setMessage(e instanceof Error && e.name==="Error"?e.message:"Court computer unavailable. Video is still available.");
     } finally { if(!signal.aborted){setBusy(false);work.current=null;} }
@@ -124,11 +143,15 @@ export function FlightWait({message,compact=false}:{message:string;compact?:bool
   </div>;
 }
 
-function CourtModel({review,clock,message,busy,retry}:{
+/** Where the video is against the 3D's span: inside it, before it, after it while more is still being made, or after
+ *  its end (2026-12-19, the owner: "after it finishes, ask to load more or close"). */
+type Side = "in"|"before"|"growing"|"after";
+function CourtModel({review,clock,message,busy,retry,here,close,back}:{
   review: Review|null;clock:()=>number|null;message:string;busy:boolean;retry:()=>void;
+  here?:()=>void;close?:()=>void;back?:()=>void;
 }){
   const host=useRef<HTMLDivElement>(null);
-  const outside=useRef<HTMLDivElement>(null);
+  const [side,setSide]=useState<{review:Review|null;side:Side}>({review:null,side:"in"});
   const [result,setResult]=useState<{review:Review;failed?:boolean}|null>(null);
   const time=useRef(clock);
   useEffect(()=>{time.current=clock;},[clock]);
@@ -139,14 +162,15 @@ function CourtModel({review,clock,message,busy,retry}:{
     void loadModel().then(()=>{
       if(disposed)return;
       view=window.courtsideModel!(node,review.scene,review.call.key);
-      let last=-1;
+      let last=-1, was:Side|null=null;
       const update=()=>{
         const wall=time.current();
         if(wall!==null && wall!==last){
-          const t=sourceTime(review.call,wall);
-          const onClip=t>=review.scene.t0 && t<=review.scene.t1;
-          if(outside.current) outside.current.hidden=onClip;
-          if(onClip)view?.seek(t-review.scene.t0);
+          const t=sourceTime(review.call,wall), sc=review.scene;
+          // (the scene object grows in place: view.extend)
+          const now:Side=t<sc.t0?"before":t<=sc.t1?"in":sc.more?"growing":"after";
+          if(now!==was){was=now;setSide({review,side:now});}
+          if(now==="in")view?.seek(t-sc.t0);
           last=wall;
         }
         frame=requestAnimationFrame(update);
@@ -163,10 +187,20 @@ function CourtModel({review,clock,message,busy,retry}:{
     <div className="rd-model" data-ready={!!mounted&&!failed} ref={host}/>
     {waiting ? <FlightWait message={message||stage.finishing}/> :
       (!review||failed) && <div className="rd-retry" role="status">
-        {failed?"3D unavailable. Check the court computer and WebGL.":message||"Choose a call to open its 3D view."}
+        {failed?"3D unavailable. Check the court computer and WebGL.":message||"Choose a call or a moment to open its 3D view."}
         <button onClick={retry}><RotateCcw size={15}/>Try again</button>
       </div>}
-    {review&&<div ref={outside} hidden className="rd-outside">Outside this flight. Use “Go to contact” to return.</div>}
+    {review&&mounted&&!failed&&side.review===review&&side.side!=="in"&&<div className="rd-outside" role="status">
+      {side.side==="growing" ? <span>Loading more of this 3D…</span> : <>
+        <span>{side.side==="after" ? "End of this 3D." : "Before this 3D."}</span>
+        <div className="rd-outside-acts">
+          {here&&<button className="rd-more" onClick={here}><Box size={15}/>{side.side==="after" ? "Load the next 30 s" : "Make the 3D here"}</button>}
+          {side.side==="before"&&back&&<button onClick={back}><Crosshair size={15}/>{isMoment(review.call)?"Go to this moment":"Go to contact"}</button>}
+          {close&&<button onClick={close}><X size={15}/>Close 3D</button>}
+        </div>
+      </>}
+    </div>}
+    {review&&mounted&&!failed&&(review.scene.club_cams?.length===1)&&<div className="rd-onecam">One camera on this court: the players only. The ball and its speed need a camera at each end.</div>}
   </div>;
 }
 
@@ -307,12 +341,12 @@ export function MatchRail({from,to,wall,seek,points,match,startScrub,scrub,finis
   </div>
 }
 
-export function AnalysisPane({message,busy,review,clock,close,retry,back}:{message:string;busy:boolean;review:Review|null;clock:()=>number|null;close:()=>void;retry:()=>void;back:()=>void}){
+export function AnalysisPane({message,busy,review,clock,close,retry,back,here}:{message:string;busy:boolean;review:Review|null;clock:()=>number|null;close:()=>void;retry:()=>void;back:()=>void;here?:()=>void}){
   return <section className="rd-analysis">
     <div><Box size={17}/> 3D court · Estimated
       <button onClick={close} aria-label="Close 3D"><X size={18}/></button></div>
-    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry}/>
-    {review&&<button className="rd-return" onClick={back}><Crosshair size={15}/> Go to contact</button>}
+    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry} here={here} close={close} back={back}/>
+    {review&&<button className="rd-return" onClick={back}><Crosshair size={15}/> {isMoment(review.call)?"Go to this moment":"Go to contact"}</button>}
   </section>
 }
 

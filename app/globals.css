@@ -45,6 +45,10 @@
   --ov-ink: #080908;
   --ov-card: rgba(8, 9, 8, 0.74);
   --ov-card-line: rgba(255, 255, 255, 0.12);
+  /* the two teams of a game kept by the court computer, in their watches' colours (team A blue, team B red:
+     padel_analytics inout/court_web static/app.css .tc-a / .tc-b): components/court-score.tsx */
+  --team-a: #4c9eff;
+  --team-b: #ff5465;
   --display: var(--font-bebas), Impact, "Arial Narrow", sans-serif;
   /* height of the app header; the replay and live pages fill the rest */
   --app-header: 3.5rem;

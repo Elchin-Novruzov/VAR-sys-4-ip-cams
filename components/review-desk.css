@@ -98,7 +98,12 @@
 .rd-model .c3d-bar.wrap{display:flex;gap:3px;overflow-x:auto;justify-content:safe center;background:var(--panel)}
 .rd-console .rd-model .wrap button{font-size:12px;min-height:38px;padding:0 7px}
 .rd-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;touch-action:none}
-.rd-outside:not([hidden]){display:grid;place-items:center;position:absolute;inset:0;padding:16px;background:#111821f7;text-align:center;color:var(--muted);font-size:14px}
+.rd-outside:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;position:absolute;inset:0;padding:16px;background:#111821f7;text-align:center;color:var(--muted);font-size:14px}
+/* the end of a 3D (2026-12-19): load the next 30 s or close; before its start: make it here */
+.rd-outside-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.rd-console .rd-analysis .rd-outside-acts button{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;color:var(--text);background:var(--panel2);font-size:14px}
+.rd-console .rd-analysis .rd-outside-acts button.rd-more{border-color:var(--accent);color:var(--on-accent);background:var(--accent)}
+.rd-onecam{position:absolute;left:8px;right:8px;top:8px;padding:6px 10px;border-radius:6px;background:#111821e6;color:var(--muted);font-size:12px;text-align:center;pointer-events:none}
 .rd-film{display:flex;position:absolute;inset:0;pointer-events:none;opacity:.84}
 .rd-film>div{flex:1;min-width:0;border-right:1px solid #111}
 .rd-film img{width:100%;height:100%;object-fit:cover}

@@ -764,7 +764,8 @@ specific entry in **Calls** removes any ambiguity.
 | `/api/replay/<camera>/init/<hash>.mp4` | session (in the route) | init section |
 | `/api/replay/<camera>/seg/<file>/<from>-<to>.m4s` | session (in the route) | media segment |
 | `/api/replay/<camera>/thumb/<file>/<from>.jpg` | session (in the route) | keyframe preview when enabled and available |
-| `/court/api/calls/3d` (POST, GET) | companion court service | request a recorded call, then read status or the estimated scene |
+| `/court/api/calls/3d` (POST, GET) | companion court service | request a recorded call (`game`, `key`) or any moment of a court (`court`, `at` = seconds on the club camera's recording clock, since 2026-12-19), then read status or the estimated scene |
+| `/court/api/score` (GET; POST `{action: "point", team: "A"\|"B"}` or `{action: "undo"}`), `/court/api/events` (SSE) | companion court service | the running game's score and its live feed; `var_court` says which VAR court the game is on (`components/court-score.tsx`, since 2026-12-19) |
 | `/api/video/hls/<camera>/<file>` | session (in the route) | live HLS from MediaMTX: playlists gzipped, the init section kept by the browser an hour; MediaMTX's session gone → 404 (the page restarts that player at once), MediaMTX unreachable → 502 |
 | `/api/live/cameras?court=<slug>` | session | `{cameras, offsets?}`: the cameras the live page shows now (the club's + the publishing detector cameras) and the court's Align offsets (left out until the server has read them once); the page polls it every 6 s |
 | `/api/clips` (GET, POST), `/api/clips/<id>/file?camera=` | session | clips |

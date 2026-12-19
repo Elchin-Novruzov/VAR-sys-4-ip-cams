@@ -52,8 +52,9 @@ import { DrawnPanel } from "./drawn-panel";
 import { OverlayCanvas } from "./overlay-canvas";
 import { HiFpsLayer, type HiFpsStatus } from "./hifps-layer";
 
-import { AnalysisPane, Flight, FlightWait, Ink, MatchRail, useCallReview } from "./review-desk";
+import { AnalysisPane, Flight, FlightWait, Ink, MatchRail, momentOf, useCallReview, type Target } from "./review-desk";
 import "./review-desk.css";
+import { CourtScore } from "./court-score";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
 /** VAR review window around an incident: from 2 s before to 1 s after, the
@@ -2067,7 +2068,10 @@ export function ReplayConsole({
     setModelOpen(false); setStats(false); setDetail(zoom);setCallList(false);setDrawnOpen(false);
     setFocus(f);
   };
-  const open3d = (c=currentCall) => {
+  // the moment on screen as a 3D target (no call needed): on the court's club camera's recording clock
+  const clubCam = here.find(c=>c.group!=="detector");
+  const momentNow = () => wall!==null && clubCam ? momentOf(court.slug,wall,currentOffset(clubCam.path)) : undefined;
+  const open3d = (c:Target|undefined=currentCall??momentNow()) => {
     if(!c){setCallList(true);setStats(false);return;}
     if(fullShown)leaveFull();
     endReview();pause();setCallList(false);setDrawnOpen(false);setStats(false);
@@ -2088,7 +2092,7 @@ export function ReplayConsole({
   const changeEnd = () => {
     if(here.length)setFocus(here[(here.findIndex(c=>c.path===focusNow)+1)%here.length].path);
   };
-  const watchContact = (call:CourtCall) => { endReview();seekWall(call.at,false);setCallList(false); };
+  const watchContact = (call:{at:number}) => { endReview();seekWall(call.at,false);setCallList(false); };
   const pairs = [here.filter(c=>c.group!=="detector"),...detectorHere.filter((_,n)=>n%2===0).map((_,n)=>detectorHere.slice(2*n,2*n+2))].filter(a=>a.length>=2);
   const pairKey=(n:number)=>"pair:"+pairs[n].slice(0,2).map(c=>c.path).join(",");
   const cyclePair=()=>{if(pairs.length)choose(pairKey((pairs.findIndex((_,n)=>pairKey(n)===focusNow)+1)%pairs.length));};
@@ -2170,7 +2174,8 @@ export function ReplayConsole({
       </div>
       {callList && <div className="rd-calls">
         <button aria-label="Close calls" onClick={()=>setCallList(false)}>×</button>
-        {barCalls.length===0 ? <span>No calls in this recording. 3D needs a call and both end cameras.</span> :
+        {clubCam && wall!==null && <div><button onClick={()=>open3d(momentNow())}><Box size={14}/>3D of this moment</button></div>}
+        {barCalls.length===0 ? <span>No calls here: the 3D of any moment works without one.</span> :
           [...barCalls].reverse().map(c=><div key={c.run+c.key}><button onClick={()=>watchContact(c)}>{fmtClock(c.at)} · {c.sideName} · {c.call}</button>
             <button onClick={()=>{watchContact(c);open3d(c);}}><Box size={14}/>3D</button></div>)}
       </div>}
@@ -2478,7 +2483,8 @@ export function ReplayConsole({
           );
         })}
         {modelOpen&&!fullShown&&<AnalysisPane message={tracker.message} busy={tracker.busy} review={view} clock={modelClock}
-          close={()=>{setModelOpen(false);if(!overlays.drawings)tracker.clear();}} retry={()=>open3d()} back={()=>view&&watchContact(view.call)}/>}
+          close={()=>{setModelOpen(false);if(!overlays.drawings)tracker.clear();}} retry={()=>open3d()} back={()=>view&&watchContact(view.call)}
+          here={clubCam?()=>open3d(momentNow()):undefined}/>}
       </div>
 
       {/* bottom bar */}
@@ -2491,6 +2497,9 @@ export function ReplayConsole({
         }}
       >
         <div className="rd-actions">
+          {/* the game's score while the court computer records one on this court, first in the row so a phone shows
+              it without scrolling the row (stays on screen beside the 3D pane) */}
+          <CourtScore court={court.slug} variant="replay" />
           <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);}}><Crosshair/>Calls</button>
           <button aria-pressed={overlays.drawings} onClick={drawings} title="Show or hide ball trajectory and shot data"><Eye/>Drawings<i/></button>
           <button aria-pressed={writing} disabled={!ready} onClick={()=>{pause();setWriting(!writing);if(!writing)setOverlays(o=>({...o,drawings:true}));}}><Pencil/>{writing?"Done":"Annotate"}</button>
