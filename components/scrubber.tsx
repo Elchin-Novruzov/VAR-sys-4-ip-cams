@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { fmtClock } from "@/lib/time";
+import { useT } from "@/lib/i18n/client";
+import type { Key } from "@/lib/i18n/dictionary";
 
 type Range = [number, number];
 /** A keyframe thumbnail: its URL and the keyframe's moment (wall ms). */
@@ -10,12 +12,12 @@ type Thumb = { url: string; wall: number };
 /** Zoom levels of the bar. "All" is the whole buffer (four hours: ~40 s per
  *  pixel on a phone); the others follow the playhead so a finger can land on
  *  a single rally (1 m: ~0.16 s per pixel). */
-const SPANS: { label: string; ms: number | null }[] = [
-  { label: "All", ms: null },
-  { label: "30m", ms: 30 * 60_000 },
-  { label: "5m", ms: 5 * 60_000 },
-  { label: "1m", ms: 60_000 },
-  { label: "30s", ms: 30_000 },
+const SPANS: { label: Key; ms: number | null }[] = [
+  { label: "sb.all", ms: null },
+  { label: "sb.30m", ms: 30 * 60_000 },
+  { label: "sb.5m", ms: 5 * 60_000 },
+  { label: "sb.1m", ms: 60_000 },
+  { label: "sb.30s", ms: 30_000 },
 ];
 
 function tickStep(span: number): number {
@@ -71,6 +73,7 @@ export function Scrubber({
   /** A thumbnail from thumbAt failed to load (the console stops asking for a while after a few). */
   onThumbError?: (url: string) => void;
 }) {
+  const t = useT();
   const track = useRef<HTMLDivElement>(null);
   const [span, setSpan] = useState<number | null>(30_000);
   /** Start of the zoomed view, set when zooming or after a drag; playback
@@ -212,7 +215,7 @@ export function Scrubber({
               className="seg !min-h-8 short:!min-h-7 !text-xs px-2 !rounded-full whitespace-nowrap"
               aria-pressed={z.ms === selected}
             >
-              {z.label}
+              {t(z.label)}
             </button>
           ))}
         </div>
@@ -266,7 +269,7 @@ export function Scrubber({
                   }}
                 />
                 <div className="tile-badge" data-bar-preview aria-hidden>
-                  Preview{thumbAhead >= 0.1 ? ` −${thumbAhead.toFixed(1)} s` : ""}
+                  {t("c.preview")}{thumbAhead >= 0.1 ? ` −${thumbAhead.toFixed(1)} ${t("u.s")}` : ""}
                 </div>
               </div>
             )}
@@ -281,7 +284,7 @@ export function Scrubber({
         <div
           ref={track}
           role="slider"
-          aria-label="replay position"
+          aria-label={t("sb.position")}
           aria-valuemin={from}
           aria-valuemax={to}
           aria-valuenow={head ?? undefined}

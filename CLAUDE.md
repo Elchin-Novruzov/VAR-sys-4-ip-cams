@@ -122,6 +122,22 @@ Invariants that span files:
 - `/api/version` + `AutoReload` (root layout) make long-lived courtside pages
   reload themselves on a new build. Keep the version route public and
   `no-store`.
+- **English, Russian and Azerbaijani (since 2026-12-21).** Every text a person
+  sees comes from `lib/i18n/dict/*.ts` (one `{ en, ru, az }` entry per text,
+  `{name}` placeholders; English is the source and the fallback): a server
+  component does `const t = await getT()`, a client one `const t = useT()`;
+  `t("key")` is type-checked against the dictionary. The language is the
+  `padel_lang` cookie (the court website under /court writes the same cookie
+  and `localStorage.padel_lang`), else the first of en / ru / az in
+  Accept-Language, else English; the root layout reads it and wraps the page in
+  `I18nProvider`, `LangSwitch` (header, sign-in, share page) sets it and calls
+  `router.refresh()`. New text = a new dictionary entry in all three, never a
+  literal in JSX; Azerbaijani never puts a case suffix after a number or a
+  placeholder, Russian never declines a team or player name ("Очко: {team}",
+  "Решений: {n}"). Camera and court names (`config/courts.json`) are data and
+  stay as written. The audit scripts (`scripts/checks`) find buttons by their
+  English names and run with no cookie: keep the English text of `Play`,
+  `Pause`, `10s`, `back one frame`.
 - Touch sizing lives in `app/globals.css` (44 px controls, 40 px under
   640 px); short-landscape phones hide the header (`.app-header`) and keep
   the replay controls on one line (`.controls-row`). New controls inherit

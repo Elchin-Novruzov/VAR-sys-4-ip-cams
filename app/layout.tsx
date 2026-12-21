@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, Inter } from "next/font/google";
 import { AutoReload } from "@/components/auto-reload";
+import { I18nProvider } from "@/lib/i18n/client";
+import { getT } from "@/lib/i18n/server";
 import "./globals.css";
 
 // The club's own faces (padelcenter.az): Bebas Neue for headings, Inter for
@@ -15,15 +17,23 @@ import "./globals.css";
 const display = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-bebas", display: "swap" });
 const sans = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
-export const metadata: Metadata = {
-  title: { default: "VAR Replay · Padel Center Baku", template: "%s · Padel Center Baku VAR" },
-  description: "Padel Center Baku court replay: rewind, slow motion, zoom, save the moment.",
+const staticMetadata: Metadata = {
   manifest: "/manifest.webmanifest",
   // "Add to Home Screen" on an iPad or iPhone opens the site full screen,
   // without the browser chrome, which is what a courtside tablet wants.
   appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "PCB VAR" },
   icons: { icon: "/icon-192.png", apple: "/apple-icon.png" },
 };
+
+// The title and description follow the visitor's language (lib/i18n); the brand part of a page title stays.
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getT();
+  return {
+    title: { default: t("meta.title"), template: "%s · Padel Center Baku VAR" },
+    description: t("meta.desc"),
+    ...staticMetadata,
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -34,12 +44,17 @@ export const viewport: Viewport = {
   // No maximumScale: pinch zoom on the page itself must stay possible.
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+/** Reads the visitor's language on the server (the `padel_lang` cookie, else Accept-Language, lib/i18n/server.ts):
+ *  `<html lang>` and every client component start in it, so there is no flash and no hydration mismatch. */
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const { lang } = await getT();
   return (
-    <html lang="en" className={`${display.variable} ${sans.variable}`}>
+    <html lang={lang} className={`${display.variable} ${sans.variable}`}>
       <body className="min-h-dvh">
-        <AutoReload />
-        {children}
+        <I18nProvider lang={lang}>
+          <AutoReload />
+          {children}
+        </I18nProvider>
       </body>
     </html>
   );

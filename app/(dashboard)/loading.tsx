@@ -1,4 +1,4 @@
-import { BallLoader } from "@/components/brand";
+import { BallLoader } from "@/components/ball-loader";
 
 /** Shown the moment a link is tapped, while the server prepares the page. */
 export default function Loading() {

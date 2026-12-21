@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useLang } from "@/lib/i18n/client";
+import type { Lang } from "@/lib/i18n/langs";
 import type { CameraPlayer } from "@/lib/replay-player";
 import type { OverlayAvailability, OverlayStatic } from "@/lib/types";
 import {
@@ -102,10 +104,11 @@ export function OverlayCanvas({
   avail: OverlayAvailability | undefined;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
+  const lang = useLang();
   // the latest props for the frame loop (the console re-renders while it plays)
-  const live = useRef({ getPlayer, avail });
+  const live = useRef<{ getPlayer: typeof getPlayer; avail: typeof avail; lang: Lang }>({ getPlayer, avail, lang });
   useEffect(() => {
-    live.current = { getPlayer, avail };
+    live.current = { getPlayer, avail, lang };
   });
 
   useEffect(() => {
@@ -161,7 +164,7 @@ export function OverlayCanvas({
       const dpr = window.devicePixelRatio || 1;
       const k = Math.min(dpr * zoom, Math.sqrt(MAX_PIXELS / (cw * ch)));
       const what = layer === "scene" ? sceneKey(view, t) : hudKey(view, store.static, t, p.offsetMs);
-      const key = `${what}|${cw}x${ch}|${k.toFixed(3)}|${zoom.toFixed(3)}|${store.version}|${v.videoWidth}x${v.videoHeight}`;
+      const key = `${what}|${cw}x${ch}|${k.toFixed(3)}|${zoom.toFixed(3)}|${store.version}|${v.videoWidth}x${v.videoHeight}|${live.current.lang}`;
       if (key !== last) {
         last = key;
         const bw = Math.max(1, Math.round(cw * k));
@@ -181,7 +184,7 @@ export function OverlayCanvas({
           const rect = { x: (cw - vw * s) / 2, y: (ch - vh * s) / 2, w: vw * s, h: vh * s };
           drawScene(ctx, { w: cw, h: ch, u: 1 / zoom, rect, st: store.static, view, t, colors });
         } else {
-          drawHud(ctx, { w: cw, h: ch, st: store.static, view, t, offsetMs: p.offsetMs, colors });
+          drawHud(ctx, { w: cw, h: ch, st: store.static, view, t, offsetMs: p.offsetMs, colors, lang: live.current.lang });
         }
       }
       // for browser checks: the camera-clock moment this canvas shows (also when it looks as the last one did)

@@ -12,8 +12,11 @@ import type { ErrorData, LevelDetails } from "hls.js";
 import { hlsWorkerConfig, loadHls } from "@/lib/hls-loader";
 import { livePlan, partDelay, preferParts, type Cadence, type Plan } from "@/lib/live-transport";
 import type { CameraConfig, CourtConfig } from "@/lib/types";
+import { useLang, useT } from "@/lib/i18n/client";
+import { camLabel } from "@/lib/i18n/translate";
+import type { Key } from "@/lib/i18n/dictionary";
 import { ZoomPan } from "./zoom-pan";
-import { BallLoader } from "./brand";
+import { BallLoader } from "./ball-loader";
 import { LiveRewindBar } from "./live-rewind-bar";
 import { CourtScore } from "./court-score";
 import "./live-station.css";
@@ -149,9 +152,10 @@ const DETECTOR_HEAD_START_MS = 1000;
  *  at once. A full prefetch would build the replay state of every camera on each live open (and hand the console a
  *  stale one), so not that. */
 const REPLAY_PREFETCH_MS = 3000;
-const NO_HLS = "This browser cannot play the live stream.";
-const NOT_STREAMING = "This camera is not streaming right now.";
-const DROPPED = "The live picture dropped. Reconnecting…";
+/** A tile's messages are dictionary keys (`lg.*`): the tile says them in the visitor's language when it draws. */
+const NO_HLS: Key = "lg.noHls";
+const NOT_STREAMING: Key = "lg.notStreaming";
+const DROPPED: Key = "lg.dropped";
 
 type HlsClass = typeof Hls;
 
@@ -164,7 +168,7 @@ type TileHooks = {
   clock: (clock: LiveClock | null) => void;
   playing: (on: boolean) => void;
   stalled: (on: boolean) => void;
-  error: (message: string | null) => void;
+  error: (message: Key | null) => void;
   blocked: (on: boolean) => void;
   /** This tile is rewound in place (instant replay): hls.js must leave the picture where the page put it. A player
    *  started during a rewind is not in it, and hls.js places it at live as usual. */
@@ -394,7 +398,7 @@ class LiveTile {
     this.fail(data.details.startsWith("manifest") ? NOT_STREAMING : DROPPED);
   }
 
-  private fail(message: string) {
+  private fail(message: Key) {
     this.h.error(message);
     this.h.playing(false);
     const wait = RETRY_MS[Math.min(this.fails, RETRY_MS.length - 1)];
@@ -721,7 +725,8 @@ export function HlsPlayer({
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const tile = useRef<LiveTile | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const T = useT();
+  const [err, setErr] = useState<Key | null>(null);
   const [playing, setPlaying] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [blocked, setBlocked] = useState(false);
@@ -766,7 +771,7 @@ export function HlsPlayer({
   }, [kick]);
 
   // a camera that left the list says it reconnects (unless its picture still moves)
-  const message = gone && (!playing || err) ? "Reconnecting…" : err;
+  const message: Key | null = gone && (!playing || err) ? "lg.reconnecting" : err;
   return (
     <div className="relative w-full h-full">
       <video
@@ -779,12 +784,12 @@ export function HlsPlayer({
       />
       {message ? (
         <div className="absolute inset-0 grid place-items-center content-center gap-1 text-sm bg-black/60 p-4 text-center pointer-events-none">
-          <span className="muted">{message}</span>
-          {message !== NO_HLS && <span className="text-xs muted opacity-70">Trying again every few seconds</span>}
+          <span className="muted">{T(message)}</span>
+          {message !== NO_HLS && <span className="text-xs muted opacity-70">{T("lg.retry")}</span>}
         </div>
       ) : blocked ? null : !playing || stalled ? (
         <div className="absolute inset-0 grid place-items-center pointer-events-none">
-          <BallLoader label={playing ? "Loading" : "Connecting"} className="scale-75" />
+          <BallLoader label={T(playing ? "c.loading" : "c.connecting")} className="scale-75" />
         </div>
       ) : null}
     </div>
@@ -978,6 +983,8 @@ type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFu
 type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
 
 export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Record<string, number> }) {
+  const T = useT();
+  const lang = useLang();
   const router = useRouter();
   /** The tiles on screen and playing, by camera path (`window.__live` with ?debug). */
   const clocks = useRef<Record<string, LiveClock>>({});
@@ -1307,7 +1314,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     const atLive = seconds > 0 && !rewindRef.current;
     if (!atLive) rewindBy(-seconds);
     if (path) {
-      const label = seconds > 0 && !rewindRef.current ? "Live" : seconds > 0 ? "+3 s" : "−3 s";
+      const label = seconds > 0 && !rewindRef.current ? T("c.live") : seconds > 0 ? T("lg.plus3") : T("lg.minus3");
       setGesture(previous => ({ path, seconds, label, id: (previous?.id ?? 0) + 1 }));
     }
   };
@@ -1500,32 +1507,32 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     >
       <div className="ls-bar">
         <div className="ls-title">
-          <Link href="/courts" prefetch={false} aria-label="back to courts"><ArrowLeft aria-hidden /></Link>
+          <Link href="/courts" prefetch={false} aria-label={T("c.backToCourts")}><ArrowLeft aria-hidden /></Link>
           <h1>{court.name}</h1>
         </div>
         {cams.length > 1 && !fullShown && (
-          <div className="ls-views" role="group" aria-label="cameras shown">
+          <div className="ls-views" role="group" aria-label={T("lg.cameraShown")}>
             <button aria-pressed={focusNow === "all"} onClick={() => chooseFocus("all")}>
-              <Grid2X2 aria-hidden />{cams.length === 2 ? "Both" : "All"}
+              <Grid2X2 aria-hidden />{cams.length === 2 ? T("lg.both") : T("lg.all")}
               {cams.length > 2 && <span aria-hidden>{cams.length}</span>}
             </button>
             {groups.length > 1 && groups.map(g => (
               <button key={g} aria-pressed={focusNow === `group:${g}`} onClick={() => chooseFocus(`group:${g}`)}>
                 {g === "var" ? <Columns2 aria-hidden /> : <Gauge aria-hidden />}
-                {g === "var" ? "VAR" : "High-speed"}
+                {g === "var" ? "VAR" : T("c.highSpeed")}
               </button>
             ))}
             <label className="ls-focus" data-focus={cams.some(c => c.path === focusNow)}>
               <Focus aria-hidden />
-              <span>{cams.find(c => c.path === focusNow)?.label ?? "Focus"}</span>
+              <span>{camLabel(lang, cams.find(c => c.path === focusNow)?.label) ?? T("lg.focus")}</span>
               <ChevronDown aria-hidden />
               <select
-                aria-label="show one camera"
+                aria-label={T("lg.showOne")}
                 value={cams.some(c => c.path === focusNow) ? focusNow : ""}
                 onChange={e => chooseFocus(e.target.value || "all")}
               >
-                <option value="">All cameras</option>
-                {cams.map(c => <option key={c.path} value={c.path}>{c.label}</option>)}
+                <option value="">{T("c.allCameras")}</option>
+                {cams.map(c => <option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
               </select>
             </label>
           </div>
@@ -1534,19 +1541,19 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
           {/* the game's score while the court computer records one on this court: +1 / Undo from here */}
           <CourtScore court={court.slug} variant="live" />
           {spread !== null && (
-            <span className="ls-sync" title="Distance between synchronized camera clocks">
-              {spread <= SYNC_OK_MS ? "In sync" : `Syncing ${(spread / 1000).toFixed(1)} s`}
+            <span className="ls-sync" title={T("lg.syncTip")}>
+              {spread <= SYNC_OK_MS ? T("lg.inSync") : T("lg.syncing", { n: (spread / 1000).toFixed(1) })}
             </span>
           )}
           {rw ? (
             <span className="pill ls-delayed">
               {rw.paused ? <Pause fill="currentColor" aria-hidden /> : <RotateCcw aria-hidden />}
-              {rw.paused ? "Paused" : "Replay"}{rw.depth >= .5 && ` · ${fmtDepth(rw.depth)}`}
+              {rw.paused ? T("lg.paused") : T("c.replay")}{rw.depth >= .5 && ` · ${fmtDepth(rw.depth, T("u.s"))}`}
             </span>
           ) : (
-            <span className={`pill ${liveCount ? "pill-live" : "pill-bad"}`} title={`${liveCount} of ${onScreen.length} cameras streaming`}>
+            <span className={`pill ${liveCount ? "pill-live" : "pill-bad"}`} title={T("lg.camsTip", { k: liveCount, n: onScreen.length })}>
               {liveCount > 0 && <span className="dot live" />}
-              {liveCount ? (liveCount < onScreen.length ? `Live · ${liveCount}/${onScreen.length}` : "Live") : "No signal"}
+              {liveCount ? (liveCount < onScreen.length ? T("lg.liveK", { k: liveCount, n: onScreen.length }) : T("c.live")) : T("lg.noSignal")}
             </span>
           )}
         </div>
@@ -1562,22 +1569,22 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
                 {shown && (
                   <div className="ls-caption">
                     {fullShown && cams.length > 1 && (
-                      <button onClick={() => switchFull(-1)} aria-label="previous camera" title="Previous camera (,)">
+                      <button onClick={() => switchFull(-1)} aria-label={T("c.prevCamera")} title={T("c.prevCameraTip")}>
                         <ChevronLeft aria-hidden />
                       </button>
                     )}
                     <span className="ls-key" aria-hidden>{String.fromCharCode(65 + i)}</span>
-                    <span className="ls-name" title={cam.label}>{cam.label.replace(/^Detector\s*·\s*/, "")}</span>
+                    <span className="ls-name" title={camLabel(lang, cam.label)}>{camLabel(lang, cam.label.replace(/^Detector\s*·\s*/, ""))}</span>
                     <span className="ls-fps">{cam.fps} fps</span>
                     {fullShown && cams.length > 1 && (
-                      <button onClick={() => switchFull(1)} aria-label="next camera" title="Next camera (.)">
+                      <button onClick={() => switchFull(1)} aria-label={T("c.nextCamera")} title={T("c.nextCameraTip")}>
                         <ChevronRight aria-hidden />
                       </button>
                     )}
                     <button
                       className="tile-full"
-                      aria-label={fullShown ? "leave full screen" : `${cam.label} full screen`}
-                      title={fullShown ? "Leave full screen (Esc or F)" : "Full screen (F)"}
+                      aria-label={fullShown ? T("c.leaveFull") : T("c.fullOf", { label: camLabel(lang, cam.label) })}
+                      title={fullShown ? T("c.leaveFullTip") : T("c.fullTip")}
                       onClick={() => toggleFull(cam.path)}
                     >
                       {fullShown ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
@@ -1612,8 +1619,8 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
                 )}
                 {shown && rw && !rw.tiles.includes(cam.path) && liveSet[cam.path] && (
                   <div className="ls-excluded">
-                    <span>Live picture, not in this replay</span>
-                    <button onClick={goLive}>Back to live</button>
+                    <span>{T("lg.excluded")}</span>
+                    <button onClick={goLive}>{T("lg.backLive")}</button>
                   </div>
                 )}
               </div>
@@ -1621,48 +1628,48 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
           })}
           {blocked && (
             <button type="button" className="ls-blocked" onClick={startAll}>
-              <span className="btn btn-accent"><Play aria-hidden />Tap to start live</span>
+              <span className="btn btn-accent"><Play aria-hidden />{T("lg.tapStart")}</span>
             </button>
           )}
         </div>
       </div>
       <div className="ls-deck">
         <div className="ls-position">
-          <span className="ls-time">{rw ? fmtDepth(rw.depth) : `Last ${REWIND_RANGE_S} s`}</span>
+          <span className="ls-time">{rw ? fmtDepth(rw.depth, T("u.s")) : T("lg.lastN", { n: REWIND_RANGE_S })}</span>
           <LiveRewindBar depth={rw?.depth ?? 0} held={rw?.held ?? liveHeld} onSeek={seekDepth} className="ls-rail" />
-          <button className="ls-return" onClick={goLive} title="Back to live (End)" aria-label="LIVE" disabled={!rw}>
-            <span className="dot live" aria-hidden />{rw ? "Back to live" : "Live"}
+          <button className="ls-return" onClick={goLive} title={T("lg.backLiveTip")} aria-label={T("c.liveCaps")} disabled={!rw}>
+            <span className="dot live" aria-hidden />{rw ? T("lg.backLive") : T("c.live")}
           </button>
         </div>
         <div className="instant-row ls-actions">
           <div className="ls-jumps">
-            <button className="ls-last" onClick={() => rewindBy(10)} title="Back 10 seconds on these pictures (J)" aria-label="−10 s">
-              <History aria-hidden /><span className="ls-wide">Replay last 10 s</span><span className="ls-short">−10 s</span>
+            <button className="ls-last" onClick={() => rewindBy(10)} title={T("lg.back10Tip")} aria-label={T("lg.back10")}>
+              <History aria-hidden /><span className="ls-wide">{T("lg.replay10")}</span><span className="ls-short">{T("lg.back10")}</span>
             </button>
-            <button onClick={() => rewindBy(30)} title="Back 30 seconds on these pictures">−30 s</button>
+            <button onClick={() => rewindBy(30)} title={T("lg.back30Tip")}>{T("lg.back30")}</button>
           </div>
-          <div className="ls-transport" role="group" aria-label="Playback">
-            <button onClick={() => skip(-3)} aria-label="Back 3 seconds" title="Back 3 seconds (←)">
+          <div className="ls-transport" role="group" aria-label={T("lg.playback")}>
+            <button onClick={() => skip(-3)} aria-label={T("lg.back3")} title={T("lg.back3Tip")}>
               <RotateCcw aria-hidden /><span>3</span>
             </button>
-            <button className="ls-play" onClick={togglePause} disabled={!rw && !anyLive} aria-label={rw?.paused ? "Play" : "Pause"}
-              title={rw?.paused ? "Play (K)" : "Pause (K)"}>
+            <button className="ls-play" onClick={togglePause} disabled={!rw && !anyLive} aria-label={rw?.paused ? T("c.play") : T("c.pause")}
+              title={rw?.paused ? T("lg.playTip") : T("lg.pauseTip")}>
               {rw?.paused ? <Play fill="currentColor" aria-hidden /> : <Pause fill="currentColor" aria-hidden />}
             </button>
-            <button onClick={() => skip(3)} aria-label="Forward 3 seconds" title="Forward 3 seconds (→)" disabled={!rw}>
+            <button onClick={() => skip(3)} aria-label={T("lg.fwd3")} title={T("lg.fwd3Tip")} disabled={!rw}>
               <RotateCw aria-hidden /><span>3</span>
             </button>
           </div>
           <div className="ls-open">
-            <span className="ls-hint">Double-tap either side to skip 3 s</span>
-            <Link href={`/courts/${court.slug}`} prefetch={false} onClick={onReplayClick} aria-label="Replay"
-              title="Open this moment in the full replay">
-              <SlidersHorizontal aria-hidden /><span className="ls-wide">Full replay</span><span className="ls-short">Replay</span>
+            <span className="ls-hint">{T("lg.hint")}</span>
+            <Link href={`/courts/${court.slug}`} prefetch={false} onClick={onReplayClick} aria-label={T("c.replay")}
+              title={T("lg.fullTip")}>
+              <SlidersHorizontal aria-hidden /><span className="ls-wide">{T("lg.fullReplay")}</span><span className="ls-short">{T("c.replay")}</span>
             </Link>
           </div>
         </div>
         {rw?.paused && rw.depth > MAX_DEPTH_S && (
-          <p className="ls-expired">Press Play to continue from this frame in the full replay.</p>
+          <p className="ls-expired">{T("lg.expired")}</p>
         )}
       </div>
     </div>

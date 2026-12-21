@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
 
 type T = { s: number; x: number; y: number };
 const MAX = 10;
@@ -17,6 +18,7 @@ const DOUBLE_TAP_PX = 30;
 export function ZoomPan({ children, className = "", skip, detail = false }: {
   children: ReactNode; className?: string; skip?: (seconds: number) => void; detail?: boolean;
 }) {
+  const tr = useT(); // (`t` below is the zoom transform)
   const box = useRef<HTMLDivElement>(null);
   const [t, setT] = useState<T>({ s: 1, x: 0, y: 0 });
   // Pointer handlers need the latest transform without re-binding on every
@@ -199,7 +201,7 @@ export function ZoomPan({ children, className = "", skip, detail = false }: {
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >
-        <button type="button" onClick={() => zoomCenter(1 / 1.5)} disabled={t.s <= 1} className="zoom-btn zoom-step" aria-label="zoom out">
+        <button type="button" onClick={() => zoomCenter(1 / 1.5)} disabled={t.s <= 1} className="zoom-btn zoom-step" aria-label={tr("zp.out")}>
           −
         </button>
         <button
@@ -207,12 +209,12 @@ export function ZoomPan({ children, className = "", skip, detail = false }: {
           onClick={() => setT({ s: 1, x: 0, y: 0 })}
           className="zoom-btn zoom-reset tabular-nums"
           style={{ minWidth: "3.25rem" }}
-          aria-label="reset zoom"
-          title="reset zoom"
+          aria-label={tr("zp.reset")}
+          title={tr("zp.reset")}
         >
           {t.s > 1 ? `${t.s.toFixed(1)}×` : "1×"}
         </button>
-        <button type="button" onClick={() => zoomCenter(1.5)} disabled={t.s >= MAX} className="zoom-btn zoom-step" aria-label="zoom in">
+        <button type="button" onClick={() => zoomCenter(1.5)} disabled={t.s >= MAX} className="zoom-btn zoom-step" aria-label={tr("zp.in")}>
           +
         </button>
       </div>

@@ -3,6 +3,7 @@
 import { type PointerEvent, type ReactNode } from "react";
 import { motion, useMotionTemplate, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { Ball } from "./brand";
+import { useT } from "@/lib/i18n/client";
 
 /** The interactive pieces of the brand pages (motion): the courts page and the login page import them, nothing
  *  else may. Kept out of the replay console on purpose: nothing here runs while someone is scrubbing. Since
@@ -51,6 +52,7 @@ export function Tilt({ children, className = "", max = 4 }: { children: ReactNod
  *  springs back. */
 export function DraggableBall({ size = 132 }: { size?: number }) {
   const reduce = useReducedMotion();
+  const t = useT();
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-260, 260], [-220, 220]);
   return (
@@ -68,7 +70,7 @@ export function DraggableBall({ size = 132 }: { size?: number }) {
         whileDrag={{ scale: 1.1 }}
         style={{ x, rotate, filter: "drop-shadow(0 18px 30px rgba(243, 234, 93, 0.25))" }}
         className="cursor-grab active:cursor-grabbing touch-none"
-        title="Throw the ball"
+        title={t("ctl.throw")}
       >
         <Ball size={size} className="pointer-events-none select-none" />
       </motion.div>

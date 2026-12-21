@@ -32,20 +32,8 @@ export function Ball({ size = 28, className }: { size?: number; className?: stri
   return <Image src="/brand/ball.svg" alt="" aria-hidden width={size} height={size} unoptimized className={className} />;
 }
 
-/** Waiting for a page: the ball bouncing on its shadow. */
-export function BallLoader({ label = "Loading", className = "py-16" }: { label?: string; className?: string }) {
-  return (
-    <div className={`grid place-items-center gap-3 fade ${className}`} role="status" aria-label={label}>
-      <div className="relative h-16 w-10 grid justify-items-center">
-        <div className="bounce-ball self-end mb-1.5">
-          <Ball size={30} />
-        </div>
-        <div className="bounce-shadow absolute bottom-0 h-1.5 w-8 rounded-full bg-black/80" style={{ boxShadow: "0 0 8px rgba(0,0,0,.8)" }} />
-      </div>
-      <span className="eyebrow">{label}</span>
-    </div>
-  );
-}
+// (BallLoader, the ball bouncing on its shadow, is components/ball-loader.tsx: a client component, because its word
+// "Loading" follows the visitor's language.)
 
 /** A padel court from above (20 x 10 m, 1 unit = 10 cm): glass at both ends
  *  and the first four metres of the sides, mesh between, the service boxes,

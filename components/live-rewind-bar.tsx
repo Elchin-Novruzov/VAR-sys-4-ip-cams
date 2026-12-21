@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useT } from "@/lib/i18n/client";
 import { REWIND_RANGE_S, depthAtFraction, fmtDepth, stripFraction } from "./live-rewind";
 
 /** The strip's value is the moment shown, in seconds from LIVE (0): its left end is the oldest one kept. */
@@ -26,6 +27,8 @@ export function LiveRewindBar({
   onSeek: (depth: number) => void;
   className?: string;
 }) {
+  const t = useT();
+  const unit = t("u.s");
   const track = useRef<HTMLDivElement>(null);
   /** The depth under the finger while it is down, else null. */
   const [drag, setDrag] = useState<number | null>(null);
@@ -78,18 +81,18 @@ export function LiveRewindBar({
             color: "var(--on-accent)",
           }}
         >
-          {drag < 0.5 ? "LIVE" : fmtDepth(drag)}
+          {drag < 0.5 ? t("c.liveCaps") : fmtDepth(drag, unit)}
         </div>
       )}
       <div
         ref={track}
         role="slider"
         tabIndex={0}
-        aria-label="rewind position"
+        aria-label={t("lr.position")}
         aria-valuemin={OLDEST}
         aria-valuemax={0}
         aria-valuenow={-Math.round(Math.min(REWIND_RANGE_S, shown) * 10) / 10}
-        aria-valuetext={shown < 0.5 ? "live" : `${Math.round(shown)} seconds behind live`}
+        aria-valuetext={shown < 0.5 ? t("lr.live") : t("lr.behind", { n: Math.round(shown) })}
         className="relative h-11 short:!h-9 rounded-lg overflow-hidden touch-none cursor-pointer select-none"
         style={{ background: "var(--panel-2)", border: "1px solid var(--line)" }}
         onPointerDown={down}
@@ -104,14 +107,14 @@ export function LiveRewindBar({
           style={{ left: pct(Math.max(depth, held)), background: "var(--accent)", opacity: 0.35 }}
         />
         <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs muted tabular-nums pointer-events-none">
-          {fmtDepth(REWIND_RANGE_S)}
+          {fmtDepth(REWIND_RANGE_S, unit)}
         </span>
         <span
           className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-semibold pointer-events-none inline-flex items-center gap-1"
           style={{ color: "var(--text)" }}
         >
           <span className="dot live" aria-hidden />
-          LIVE
+          {t("c.liveCaps")}
         </span>
         {drag !== null && (
           <div className="absolute top-0 bottom-0 w-px pointer-events-none" style={{ left: pct(drag), background: "var(--text)", opacity: 0.7 }} />

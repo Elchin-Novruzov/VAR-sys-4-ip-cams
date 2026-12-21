@@ -12,6 +12,8 @@ import {
   useTransform,
 } from "motion/react";
 import { ArrowLeftRight, BookmarkPlus, Flag, Link2, RotateCcw, ScanEye } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
+import type { Key } from "@/lib/i18n/dictionary";
 
 /** The moving parts of the courts page, the club's VAR control room. */
 
@@ -81,10 +83,10 @@ export function Reveal({ children, className = "", delay = 0 }: { children: Reac
   );
 }
 
-const STEPS = [
+/** The four steps: their words are dictionary keys (`ctl.sN.title` / `.text`), looked up where they are drawn. */
+const STEPS: { n: 1 | 2 | 3 | 4; art: ReactNode }[] = [
   {
-    title: "Point in doubt?",
-    text: "Tap ⟲ 10 s on the courtside tablet, or Instant replay on the live page. Both ends roll back together.",
+    n: 1,
     art: (
       <div className="relative grid place-items-center h-full">
         <RotateCcw className="demo-rewind h-10 w-10 text-[var(--accent)]" aria-hidden />
@@ -93,8 +95,7 @@ const STEPS = [
     ),
   },
   {
-    title: "Mark it, rock it",
-    text: "Mark the incident, then loop it or rock it back and forth in slow motion, frame by frame.",
+    n: 2,
     art: (
       <div className="relative h-full flex items-center px-4">
         <div className="relative w-full h-3 rounded-full bg-[var(--panel-2)] border border-[var(--line)]">
@@ -107,8 +108,7 @@ const STEPS = [
     ),
   },
   {
-    title: "Every angle, one clock",
-    text: "North and south ends, and the high-speed detector cameras when they run, all on the same moment. Pinch to zoom.",
+    n: 3,
     art: (
       <div className="h-full flex items-center justify-center gap-3">
         <div className="h-12 w-16 rounded-md border border-[var(--line-strong)] bg-[#0c1a10] grid place-items-center">
@@ -122,13 +122,12 @@ const STEPS = [
     ),
   },
   {
-    title: "Save the moment",
-    text: "One tap keeps a clip from every camera, with a share link for the players.",
+    n: 4,
     art: (
       <div className="h-full grid place-items-center">
         <div className="demo-pop flex items-center gap-2 rounded-full px-3 py-1.5 bg-[var(--accent-2)] text-[var(--accent)] text-sm font-semibold">
           <BookmarkPlus className="h-4 w-4" aria-hidden />
-          Saved
+          <SavedWord />
           <Link2 className="h-4 w-4" aria-hidden />
         </div>
       </div>
@@ -136,10 +135,15 @@ const STEPS = [
   },
 ];
 
+function SavedWord() {
+  return <>{useT()("ctl.saved")}</>;
+}
+
 /** "How a review works": four steps, a lime line that fills as the page
  *  scrolls through them (down the side on a phone, along the top on a
  *  bigger screen), each card rising in turn. */
 export function ReviewSteps() {
+  const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start 85%", "end 55%"] });
   const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
@@ -155,7 +159,7 @@ export function ReviewSteps() {
       <ol className="relative grid gap-4 md:grid-cols-4">
         {STEPS.map((s, i) => (
           <motion.li
-            key={s.title}
+            key={s.n}
             className="relative pl-12 md:pl-0 flex flex-col"
             initial={{ opacity: 0, y: 24 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -167,8 +171,8 @@ export function ReviewSteps() {
             </span>
             <div className="card p-4 space-y-3 flex-1">
               <div className="h-20 rounded-xl bg-black/30 border border-[var(--line)] overflow-hidden">{s.art}</div>
-              <h3 className="display text-2xl">{s.title}</h3>
-              <p className="text-sm muted">{s.text}</p>
+              <h3 className="display text-2xl">{t(`ctl.s${s.n}.title` as Key)}</h3>
+              <p className="text-sm muted">{t(`ctl.s${s.n}.text` as Key)}</p>
             </div>
           </motion.li>
         ))}

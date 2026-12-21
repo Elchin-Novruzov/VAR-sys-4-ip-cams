@@ -4,6 +4,8 @@ import { useRef, useState, useSyncExternalStore } from "react";
 import type { SerializedClip } from "@/lib/types";
 import { fmtBytes, fmtDateTime, fmtDuration } from "@/lib/time";
 import { Check, Download, Link2, Pause, Play, RotateCcw } from "lucide-react";
+import { useLang, useT } from "@/lib/i18n/client";
+import { translateKnown } from "@/lib/i18n/translate";
 import { ZoomPan } from "./zoom-pan";
 
 /** Plays a saved clip, all cameras together, with the same slow-motion and
@@ -19,6 +21,9 @@ export function ClipPlayers({
   fileBase: string;
   showShare?: boolean;
 }) {
+  const t = useT();
+  const lang = useLang();
+  const units = { kb: t("u.kb"), mb: t("u.mb") };
   const fileUrl = (camera: string) => `${fileBase}?camera=${encodeURIComponent(camera)}`;
   const refs = useRef<Record<string, HTMLVideoElement | null>>({});
   const [rate, setRate] = useState(1);
@@ -59,15 +64,15 @@ export function ClipPlayers({
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      window.prompt("Copy this link", shareUrl);
+      window.prompt(t("clip.copyPrompt"), shareUrl);
     }
   };
 
   return (
     <div className="p-2 sm:p-4 space-y-3 max-w-7xl mx-auto fade">
       <div className="px-1 space-y-0.5">
-        {clip.label.trim().toLowerCase() !== "saved moment" && <div className="eyebrow">Saved moment</div>}
-        <h1 className="display text-3xl sm:text-4xl break-words">{clip.label}</h1>
+        {clip.label.trim().toLowerCase() !== "saved moment" && <div className="eyebrow">{t("clip.default")}</div>}
+        <h1 className="display text-3xl sm:text-4xl break-words">{translateKnown(lang, clip.label)}</h1>
         {/* local time differs between the server and the viewer's browser */}
         <p className="text-sm muted" suppressHydrationWarning>
           {fmtDateTime(new Date(clip.start).getTime())} · {fmtDuration(clip.durationSec)} · {clip.courtSlug}
@@ -94,7 +99,7 @@ export function ClipPlayers({
               />
             </ZoomPan>
             <div className="absolute left-2 top-2 tile-label pointer-events-none">
-              {cam.label} · {fmtBytes(cam.bytes)}
+              {cam.label} · {fmtBytes(cam.bytes, units)}
             </div>
           </div>
         ))}
@@ -102,7 +107,7 @@ export function ClipPlayers({
       <div className="flex flex-wrap items-center gap-2">
         <button onClick={restart} className="inline-flex items-center gap-1.5">
           <RotateCcw className="icon" aria-hidden />
-          Start
+          {t("clip.start")}
         </button>
         <button
           onClick={playAll}
@@ -110,11 +115,11 @@ export function ClipPlayers({
           style={{ background: "var(--text)", color: "var(--bg)", borderColor: "transparent" }}
         >
           <Play className="icon" aria-hidden fill="currentColor" />
-          {clip.cameras.length === 2 ? "Play both" : "Play"}
+          {clip.cameras.length === 2 ? t("clip.playBoth") : t("c.play")}
         </button>
         <button onClick={pauseAll} className="inline-flex items-center gap-1.5">
           <Pause className="icon" aria-hidden fill="currentColor" />
-          Pause
+          {t("c.pause")}
         </button>
         <div className="flex gap-1">
           {[1, 0.5, 0.25, 0.1].map((s) => (
@@ -126,7 +131,7 @@ export function ClipPlayers({
         {showShare && (
           <button onClick={copy} className="btn-brand ml-auto whitespace-nowrap inline-flex items-center gap-1.5">
             {copied ? <Check className="icon" aria-hidden /> : <Link2 className="icon" aria-hidden />}
-            {copied ? "Link copied" : "Copy share link"}
+            {copied ? t("clip.copied") : t("clip.copy")}
           </button>
         )}
       </div>
@@ -140,7 +145,7 @@ export function ClipPlayers({
       </div>
       {showShare && origin && (
         <p className="text-xs break-all muted">
-          Anyone with this link can watch the clip: {shareUrl}
+          {t("clip.anyone", { url: shareUrl })}
         </p>
       )}
     </div>

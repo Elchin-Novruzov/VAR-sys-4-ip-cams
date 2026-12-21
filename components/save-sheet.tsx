@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { BookmarkPlus, Flag, X } from "lucide-react";
 import { fmtClock } from "@/lib/time";
+import { useT } from "@/lib/i18n/client";
+import type { Key } from "@/lib/i18n/dictionary";
 
+/** `label` is the length in English ("10 s"), kept for whoever reads it; the sheet shows `(before + after)` s in the
+ *  visitor's unit. */
 export type ClipLength = { label: string; before: number; after: number };
 
 /** How much of the recording a saved moment keeps around it. */
@@ -12,8 +16,9 @@ const LENGTHS: ClipLength[] = [
   { label: "16 s", before: 8000, after: 8000 },
   { label: "30 s", before: 20000, after: 10000 },
 ];
-/** One tap fills the label: what courtside disputes are usually about. */
-const TAGS = ["Double bounce", "Glass first", "Net touch", "Ball on the mesh", "Let", "Point of the match"];
+/** One tap fills the label: what courtside disputes are usually about (dictionary keys `tag.*`: the label is then
+ *  typed text, the club's data, in the language the quick label was tapped in). */
+const TAGS: Key[] = ["tag.double", "tag.glass", "tag.net", "tag.mesh", "tag.let", "tag.potm"];
 
 /** "Save this moment": a label (typed or one tap), how long a clip, then the
  *  console cuts every camera and shows the share link. A bottom sheet on a
@@ -29,6 +34,7 @@ export function SaveSheet({
   onCancel: () => void;
   onSave: (label: string, len: ClipLength) => void;
 }) {
+  const t = useT();
   const [label, setLabel] = useState("");
   const [len, setLen] = useState(LENGTHS[1]);
   const input = useRef<HTMLInputElement>(null);
@@ -69,14 +75,14 @@ export function SaveSheet({
           </span>
           <div className="min-w-0 flex-1">
             <h2 id="save-title" className="display text-3xl leading-none pt-1">
-              Save the moment
+              {t("save.title")}
             </h2>
             <p className="text-sm muted flex items-center gap-1.5 pt-1 tabular-nums">
               {incident && <Flag className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden />}
-              {incident ? "Around the incident at" : "Around"} {fmtClock(center)}
+              {t(incident ? "save.aroundIncident" : "save.around", { clock: fmtClock(center) })}
             </p>
           </div>
-          <button type="button" onClick={onCancel} className="!min-h-9 !px-2 btn-ghost" aria-label="close">
+          <button type="button" onClick={onCancel} className="!min-h-9 !px-2 btn-ghost" aria-label={t("save.close")}>
             <X className="icon" aria-hidden />
           </button>
         </div>
@@ -86,53 +92,56 @@ export function SaveSheet({
         <div className="space-y-4 short:grid short:grid-cols-2 short:gap-5 short:space-y-0">
           <div className="space-y-4 short:space-y-2.5">
             <label className="block text-sm space-y-1.5">
-              <span className="muted">Label</span>
+              <span className="muted">{t("save.label")}</span>
               <input
                 ref={input}
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
                 maxLength={80}
-                placeholder="What happened? (optional)"
+                placeholder={t("save.placeholder")}
                 className="field"
               />
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {TAGS.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  className="seg !min-h-8 !px-3 !rounded-full text-xs"
-                  aria-pressed={label === t}
-                  onClick={() => setLabel(label === t ? "" : t)}
-                >
-                  {t}
-                </button>
-              ))}
+              {TAGS.map((tag) => {
+                const text = t(tag);
+                return (
+                  <button
+                    key={tag}
+                    type="button"
+                    className="seg !min-h-8 !px-3 !rounded-full text-xs"
+                    aria-pressed={label === text}
+                    onClick={() => setLabel(label === text ? "" : text)}
+                  >
+                    {text}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           <div className="space-y-4 short:space-y-2.5 short:flex short:flex-col short:justify-between">
             <div className="space-y-1.5">
-              <span className="text-sm muted">Clip length</span>
+              <span className="text-sm muted">{t("save.length")}</span>
               <div className="grid grid-cols-3 gap-1.5">
                 {LENGTHS.map((l) => (
                   <button key={l.label} type="button" className="seg" aria-pressed={len === l} onClick={() => setLen(l)}>
-                    {l.label}
+                    {(l.before + l.after) / 1000} {t("u.s")}
                   </button>
                 ))}
               </div>
               <p className="text-xs muted">
-                {len.before / 1000} s before and {len.after / 1000} s after, every camera.
+                {t("save.span", { before: len.before / 1000, after: len.after / 1000 })}
               </p>
             </div>
 
             <div className="grid grid-cols-[1fr_2fr] gap-2 pt-1">
               <button type="button" className="btn btn-ghost" onClick={onCancel}>
-                Cancel
+                {t("c.cancel")}
               </button>
               <button type="submit" className="btn btn-brand">
                 <BookmarkPlus className="icon" aria-hidden />
-                Save moment
+                {t("save.submit")}
               </button>
             </div>
           </div>

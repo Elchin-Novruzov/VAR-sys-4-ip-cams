@@ -19,7 +19,8 @@ export function fmtDuration(sec: number): string {
   return `${m}:${String(s % 60).padStart(2, "0")}`;
 }
 
-export function fmtBytes(n: number): string {
-  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+/** `kb` / `mb`: the unit words of the visitor's language (lib/i18n `u.kb`, `u.mb`); English by default. */
+export function fmtBytes(n: number, units: { kb: string; mb: string } = { kb: "KB", mb: "MB" }): string {
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} ${units.kb}`;
+  return `${(n / (1024 * 1024)).toFixed(1)} ${units.mb}`;
 }

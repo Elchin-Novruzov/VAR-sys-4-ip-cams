@@ -2,6 +2,91 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
+## 2026-12-21 — A walk-through of the VAR site as a referee and a player: the header opens the right court, a banner when the sign-in ends (not deployed)
+
+Both users (a referee on a tablet, a player on a phone) from the sign-in page to the last page, in the simulator's local
+VAR copy (`padel_analytics/inout/VAR_WALKTHROUGH_2026-12-21.md`). Found and fixed:
+- **Replay and Cameras in the header never opened a court.** `app/(dashboard)/layout.tsx` assumed one court ("the club
+  today"); the club has four since 17 Dec, so both tabs went to the court list from every page, even from Court 1's own
+  replay (Cameras -> list, not Court 1 live). Now: on a court page they open that court; elsewhere the court last opened
+  (cookie `padel_court`, `lib/last-court.ts`; `components/nav-links.tsx` writes it and reads it again on every render, the
+  layout reads it for the first paint); `/replay` and `/cameras` (the court website's menu uses them) do the same and take
+  `?court=`; the court website writes the cookie from its tablet's VAR court (app.js `rememberVarCourt`). A first visit
+  still gets the list. Tested in a clean browser: first visit -> list, then the last court from Clips, Accounts, the
+  court website, a full load and a client-side tap.
+- **The header on a phone or an upright tablet** gave the menu one and a half tabs: the language switch (three buttons,
+  100 px) came with yesterday's translation. Below 1024 px it is one small button (globe + the language's letters, the
+  system's own picker behind it); 640 px 3 tabs, 820 px 6 (was 1 and 5). A first version showed twice on tablets
+  (`.btn`'s own `display` beats `sm:hidden`: a wrapper hides it; CLAUDE.md already warns that unlayered classes win).
+- The menu strip fades at its right edge when more tabs wait behind a swipe (Cameras and Replay were two swipes away on
+  a phone's Control room with nothing to say so).
+- **A session that ends while the replay or the cameras are open** showed "Recorder unreachable: HTTP 401" / "reconnecting"
+  for ever: the referee took the cameras for broken. `components/session-watch.tsx` (dashboard layout) asks
+  `/api/auth/session` every 30 s and when the tablet wakes; when it is gone a banner says so with a Sign in button that
+  comes back to the same page (tested on the live page, tablet and phone, in Russian); the replay's own message says
+  the same. It also rolls the session on while somebody watches.
+- The court website's links into the VAR part opened a new tab inside the one website; now the same tab (a tablet kept
+  as an app got a stray window; Back returns to the point page: tested).
+- Checks: `pnpm typecheck`, `pnpm lint`; `scripts/checks/tablet-check.mjs` OK on iPad Mini / Mini landscape / gen 7
+  landscape / Galaxy Tab S4 and the full eight with one pre-existing 2 px (iPad Pro 11 landscape, console 2 px taller
+  than its box, the deck itself fully visible); `responsive-audit.mjs` 18 profiles: 19 FAIL lines, every one of them also
+  FAIL on the code as it was before the translation (built from `a45eb4a` in a scratch folder, same recordings): the
+  iPhone SE control room and replay Stats tab, "Save" cut off on tall phones, landscape phones 8-21 px too tall with a
+  mark. They are old (the phone deck keeps its second row behind a sideways scroll by design); not touched.
+- Not deployed: needs the owner's OK (export to the public repo, then the server). Not testable here: saving a clip and
+  the share page (they need the database), the court names ("Kortlar" for the third court of branch 2 is the club's own
+  data in `config/courts.json`).
+
+## 2026-12-21 — The VAR site in English, Russian and Azerbaijani (not deployed)
+
+From a translation check of every page (`padel_analytics/inout/TRANSLATION_CHECK_2026-12-21.md`): this site had no
+translation at all, and its sign-in page is the first thing every player passes. Built by a subagent from a brief,
+then run in the simulator's local VAR copy in all three languages on a tablet and a phone (9 pages + sign-in: no script
+error, no English left but data, nothing cut off after two fixes below).
+- `lib/i18n/` (new): `dict/{shell,players,replay,live}.ts` (520 texts, one `{ en, ru, az }` each, `{name}` placeholders,
+  English is the fallback), `translate.ts` (`translate`, `makeT`, `translateKnown` for the English messages other systems
+  send, `camLabel` for the generic camera words of `config/courts.json`: "North end", "Court camera", "Pi 5 cam 1"),
+  `server.ts` (`getLang`, `getT` from `cookies()` / Accept-Language), `client.tsx` (`I18nProvider`, `useT`, `useLang`),
+  `store.ts` (the cookie and `localStorage`). `t("key")` is type-checked against the dictionary.
+- The language is the cookie `padel_lang` (the court website writes the same cookie, so one choice applies to both:
+  tested both ways), else the first of en / ru / az in Accept-Language (a Russian phone opens in Russian), else English.
+  `components/lang-switch.tsx` (EN RU AZ) in the header, on the sign-in card and on the share page.
+- Every page and component with text now reads the dictionary (login, header, courts, clips, accounts, not-found, share,
+  replay console, live grid, review desk, save sheet, drawn panel, scoreboard, points strip, loader ...); the analytics
+  card drawn on the video canvas too (`lib/overlay-draw.ts`). `components/ball-loader.tsx` split out of `brand.tsx`
+  (client, its word follows the language). `CLAUDE.md`: a rule under "Invariants" (new text = a dictionary entry in all
+  three; the two grammar rules).
+- Fixed after the first run in the browser: the Stats tab of the replay console ("Статистика") ran off a phone's edge, now
+  "Цифры" / "Rəqəmlər"; the camera labels came from the config in English, now `camLabel`; the header's "Games" tab is
+  "История" / "Tarixçə" as on the court website's menu.
+- Left on purpose: court names ("Court 1", "Kort 1": the club's own names), brand and technical words (VAR, IN, OUT,
+  fps, 3D), the installed-app name in `app/manifest.ts`, `scripts/checks/*` (find buttons by English names; a browser with no
+  cookie gets English). Fonts: the `.display` headings use Bebas Neue, which has no Cyrillic: Russian headings use the
+  fallback font (looked right in Chrome here; look at the club's tablets).
+- Checks: `pnpm typecheck`, `pnpm lint`. Not deployed: needs the owner's OK (export to the public repo, then the VPS).
+
+## 2026-12-20 — Every header tab has its name; the home page starts a game (not deployed)
+
+From a walk-through as a player (`padel_analytics/inout/PLAYER_WALKTHROUGH_2026-12-20.md`):
+- `components/nav-links.tsx`: below 1280 px the tabs were bare icons (only the open one named). The name now sits
+  under each icon, so the header keeps its height and the replay screen's layout is unchanged
+  (`tablet-check.mjs` passes on iPad Mini both ways and iPad 7 landscape).
+- `app/(dashboard)/courts/page.tsx`: the home page is the review room and offered no way to play. A "Start or follow
+  a game" button goes to `/court/#/`.
+Typecheck and lint pass. **Not exported or deployed**: waits for the owner's OK.
+
+## 2026-12-19 (4) — Deployed: the score chip and the 3D of any moment (public `615ab4c` = padel-full `f3e6e07`)
+
+On the owner's "commit, push, and deploy this":
+- **Exported** as a normal commit on top of public `e862bf0`. No commits came from the Mac in between. The scan of the
+  added lines found no secret and no address.
+- **On the server:** `git fetch` + `reset --hard` and `up -d --build web` (59 s). MediaMTX was not recreated
+  (`infra/` and `config/` unchanged), so the cameras kept recording.
+- **Live:** `/api/version` `T12SC7gO_EHUkvS2PsO6z` (was `OcHP3_RB5fv15sZpmXLBZ`); `/api/health`, `/login` and the
+  court part `/court/` answer 200.
+- **The court computer's part:** the production court website was already on `f3e6e07`. The PC restarted at 19:49
+  and its startup shortcut started the site again from the new code.
+
 ## 2026-12-19 (3) — The end of a 3D: load the next 30 s or close
 
 The owner, after the first moment 3D on Kort 2: "after it finishes, ask to load more or close".

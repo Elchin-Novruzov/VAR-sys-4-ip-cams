@@ -188,9 +188,10 @@ export function depthAtFraction(f: number, range = REWIND_RANGE_S): number {
   return Math.min(range, Math.max(0, (1 - f) * range));
 }
 
-/** "-12 s" for a depth, whole seconds (the minus sign, not a hyphen). */
-export function fmtDepth(depth: number): string {
-  return `−${Math.round(depth)} s`;
+/** "-12 s" for a depth, whole seconds (the minus sign, not a hyphen); `unit` is the visitor's word for seconds
+ *  (lib/i18n `u.s`: "s", "с", "san"). */
+export function fmtDepth(depth: number, unit = "s"): string {
+  return `−${Math.round(depth)} ${unit}`;
 }
 
 /** holdLiveSync found no getter to hold (said once per page). */

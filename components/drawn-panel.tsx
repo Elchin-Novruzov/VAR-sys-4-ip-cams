@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Pause, Pencil, Play, RotateCcw, X } from "lucide-react";
 import type { CameraConfig } from "@/lib/types";
 import { fmtClock } from "@/lib/time";
+import { useLang, useT } from "@/lib/i18n/client";
+import { camLabel as camWord, translateKnown } from "@/lib/i18n/translate";
 
 /**
  * DRAWN REPLAY (lib/drawn.ts): the detector cameras' recent minutes drawn
@@ -50,6 +52,8 @@ export function DrawnPanel({
   getNewest?: () => number | null;
   onClose: () => void;
 }) {
+  const t = useT();
+  const lang = useLang();
   const [req, setReq] = useState<Req | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [cam, setCam] = useState<string>(cams[0]?.path ?? "");
@@ -121,7 +125,7 @@ export function DrawnPanel({
   const camsKey = [...new Set((req?.chunks ?? []).map((c) => c.cam))].join(" ");
   const camsDrawn = useMemo(() => (camsKey ? camsKey.split(" ") : []), [camsKey]);
   const current = mine[idx];
-  const camLabel = (p: string) => cams.find((c) => c.path === p)?.label ?? p.replace(/^.*-det-/, "");
+  const camLabel = (p: string) => camWord(lang, cams.find((c) => c.path === p)?.label) ?? p.replace(/^.*-det-/, "");
 
   // a camera chosen before any piece of it: the first one that has pieces
   useEffect(() => {
@@ -157,19 +161,20 @@ export function DrawnPanel({
 
   const drawnMs = mine.reduce((s, c) => s + (c.end - c.start), 0);
   const spanMs = req ? req.to - req.from : DEFAULT_SECONDS * 1000;
+  // (what the court computer or the site says -- `err`, `req.message` -- is shown as it came, the known ones translated)
   const status = err
-    ? err
+    ? translateKnown(lang, err)
     : !req
-      ? requesting ? "Requesting video…" : "Choose a time range to draw."
+      ? requesting ? t("drawn.requesting") : t("drawn.choose")
       : req.state === "error"
-        ? req.message ?? "The drawing failed."
+        ? req.message ?? t("drawn.failed")
         : req.state === "waiting" && !req.agentOnline
-          ? "The court computer is not connected: the drawing starts when it is (it must be on, with the Court Control website running)."
+          ? t("drawn.offline")
           : req.state === "waiting"
-            ? "Waiting for the court computer…"
+            ? t("drawn.waiting")
             : req.state === "drawing"
-              ? `Drawing… ${mmss(drawnMs)} of ${mmss(spanMs)} ready${req.message ? ` — ${req.message}` : ""}`
-              : `Drawn: ${mmss(drawnMs)}${req.message ? ` — ${req.message}` : ""}`;
+              ? `${t("drawn.drawing", { a: mmss(drawnMs), b: mmss(spanMs) })}${req.message ? ` — ${req.message}` : ""}`
+              : `${t("drawn.done", { a: mmss(drawnMs) })}${req.message ? ` — ${req.message}` : ""}`;
 
   if (!open) return null;
   return (
@@ -179,7 +184,7 @@ export function DrawnPanel({
         style={{ background: "var(--panel)", border: "1px solid var(--line)" }}
       >
         <Pencil className="icon" aria-hidden style={{ color: "var(--accent)" }} />
-        <span className="display text-lg leading-none pt-0.5">Drawn replay</span>
+        <span className="display text-lg leading-none pt-0.5">{t("drawn.title")}</span>
         <span className="text-xs muted min-w-0 flex-1" role="status">
           {status}
         </span>
@@ -206,20 +211,20 @@ export function DrawnPanel({
           onClick={() => void ask(DEFAULT_SECONDS, getNewest?.() ?? undefined)}
         >
           <RotateCcw className="icon" aria-hidden />
-          Last 2 min
+          {t("drawn.last2")}
         </button>
         <button
           className="!text-xs !min-h-8 px-2"
           disabled={requesting}
-          title="The 60 seconds before the moment the replay shows, and 30 after"
+          title={t("drawn.aroundTip")}
           onClick={() => {
             const w = getWall();
             if (w !== null) void ask(90, w + 30_000);
           }}
         >
-          Around the replay&apos;s moment
+          {t("drawn.around")}
         </button>
-        <button className="!min-h-8 px-2" aria-label="close the drawn replay" onClick={onClose}>
+        <button className="!min-h-8 px-2" aria-label={t("drawn.closeAria")} onClick={onClose}>
           <X className="icon" aria-hidden />
         </button>
       </div>
@@ -239,7 +244,7 @@ export function DrawnPanel({
           />
         ) : (
           <div className="absolute inset-0 grid place-items-center text-sm muted px-4 text-center">
-            {!req || req.state === "error" ? status : "The first 5 seconds appear here as soon as they are drawn."}
+            {!req || req.state === "error" ? status : t("drawn.first5")}
           </div>
         )}
         {current && (
@@ -248,14 +253,14 @@ export function DrawnPanel({
           </span>
         )}
         {waitingNext && (
-          <span className="pill pill-live absolute right-2 top-2">Drawing the next 5 seconds…</span>
+          <span className="pill pill-live absolute right-2 top-2">{t("drawn.next5")}</span>
         )}
       </div>
 
       <div className="shrink-0 flex flex-wrap items-center gap-1.5 px-1 py-1">
         <button
           className="!min-h-9 px-2"
-          aria-label="previous 5 seconds"
+          aria-label={t("drawn.prev5")}
           disabled={idx === 0}
           onClick={() => {
             setWaitingNext(false);
@@ -266,11 +271,11 @@ export function DrawnPanel({
         </button>
         <button className="btn-accent !min-h-9 px-3 inline-flex items-center gap-1.5" onClick={() => setPlaying((p) => !p)}>
           {playing ? <Pause className="icon" aria-hidden /> : <Play className="icon" aria-hidden />}
-          {playing ? "Pause" : "Play"}
+          {playing ? t("c.pause") : t("c.play")}
         </button>
         <button
           className="!min-h-9 px-2"
-          aria-label="next 5 seconds"
+          aria-label={t("drawn.nextAria")}
           disabled={idx + 1 >= mine.length}
           onClick={() => {
             setWaitingNext(false);
@@ -280,7 +285,7 @@ export function DrawnPanel({
           <ChevronRight className="icon" aria-hidden />
         </button>
         <span className="text-xs muted tabular-nums">
-          {mine.length ? `piece ${Math.min(idx + 1, mine.length)} of ${mine.length}` : ""}
+          {mine.length ? t("drawn.piece", { i: Math.min(idx + 1, mine.length), n: mine.length }) : ""}
         </span>
         <span className="flex-1" />
         {RATES.map((r) => (

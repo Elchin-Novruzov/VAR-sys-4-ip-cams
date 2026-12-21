@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, History, Radio, RotateCcw } from "lucide-react";
+import { Activity, ArrowRight, History, Radio, RotateCcw } from "lucide-react";
 import { getCourts } from "@/lib/courts";
 import { mediamtxStatus } from "@/lib/mediamtx";
 import { countClips, listClips, serializeClip } from "@/lib/clips";
@@ -10,23 +10,13 @@ import { CourtArt, Marquee } from "@/components/brand";
 import { ClipCard } from "@/components/clip-card";
 import { CountUp, LiveClock, Reveal, ReviewSteps } from "@/components/control-room";
 import { Tilt } from "@/components/motion";
+import { getT, type ServerT } from "@/lib/i18n/server";
+import { camLabel } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Control room" };
-
-const TICKER = ["Replay", "Mark the incident", "Rock it back and forth", "Slow motion", "Every angle", "Save the moment", "Padel Center Baku"];
-
-const KEYS: { keys: string[]; what: string }[] = [
-  { keys: ["Space"], what: "Play or pause" },
-  { keys: ["J", "L"], what: "Ten seconds back / on" },
-  { keys: ["←", "→"], what: "One frame" },
-  { keys: ["M"], what: "Mark the incident" },
-  { keys: ["R"], what: "Rock it back and forth" },
-  { keys: ["O"], what: "Loop it" },
-  { keys: ["[", "]"], what: "Previous / next incident" },
-  { keys: ["S"], what: "Save the moment" },
-  { keys: ["End"], what: "Back to live" },
-];
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: (await getT())("nav.control") };
+}
 
 /** The recent saved moments and their count; the page works without Mongo. */
 async function savedMoments(): Promise<{ recent: SerializedClip[]; total: number } | null> {
@@ -40,7 +30,27 @@ async function savedMoments(): Promise<{ recent: SerializedClip[]; total: number
 }
 
 export default async function CourtsPage() {
-  const [courts, status, saved] = await Promise.all([getCourts(), mediamtxStatus(), savedMoments()]);
+  const [courts, status, saved, t] = await Promise.all([getCourts(), mediamtxStatus(), savedMoments(), getT()]);
+  const TICKER = [
+    t("courts.tick1"),
+    t("courts.tick2"),
+    t("courts.tick3"),
+    t("courts.tick4"),
+    t("courts.tick5"),
+    t("courts.tick6"),
+    "Padel Center Baku",
+  ];
+  const KEYS: { keys: string[]; what: string }[] = [
+    { keys: ["Space"], what: t("courts.k.play") },
+    { keys: ["J", "L"], what: t("courts.k.ten") },
+    { keys: ["←", "→"], what: t("courts.k.frame") },
+    { keys: ["M"], what: t("courts.k.mark") },
+    { keys: ["R"], what: t("courts.k.rock") },
+    { keys: ["O"], what: t("courts.k.loop") },
+    { keys: ["[", "]"], what: t("courts.k.prevNext") },
+    { keys: ["S"], what: t("courts.k.save") },
+    { keys: ["End"], what: t("courts.k.live") },
+  ];
   const isLive = (c: CameraConfig) => status.publishing.includes(c.path);
   const solo = courts.length === 1;
   const allCams = courts.flatMap((c) => c.cameras);
@@ -57,19 +67,24 @@ export default async function CourtsPage() {
           <div className="space-y-2">
             <div className="eyebrow rise">Padel Center Baku · VAR</div>
             <h1 className="display text-[clamp(3.6rem,11vw,6.5rem)] rise" style={{ ["--d" as string]: "60ms" }}>
-              Control <span className="text-[var(--accent)]">room</span>
+              {t("courts.h1a")} <span className="text-[var(--accent)]">{t("courts.h1b")}</span>
             </h1>
             <p className="muted max-w-xl rise" style={{ ["--d" as string]: "140ms" }}>
-              Replay any moment of the last {hours} hours from both ends of the court, mark the incident, rock it back
-              and forth, and save it for the players.
+              {t("courts.lead", { hours })}
             </p>
+            {/* the players' way in (2026-12-20): the home page is the review room, and nothing on it started a game.
+                The court site shows the running game, or the START page */}
+            <a href="/court/#/" className="btn btn-accent rise !min-h-12 !px-5 mt-2" style={{ ["--d" as string]: "180ms" }}>
+              <Activity className="icon" aria-hidden />
+              {t("courts.startGame")}
+            </a>
           </div>
 
           <div className="card p-4 sm:p-5 rise" style={{ ["--d" as string]: "200ms" }}>
             <div className="flex items-center justify-between gap-3">
               <span className={`pill ${onAir ? "pill-live" : "pill-quiet"}`}>
                 <span className={`dot ${onAir ? "live" : ""} ${onAir ? "rec" : ""}`} />
-                {onAir ? "On air · recording" : "Off air"}
+                {onAir ? t("courts.onAir") : t("courts.offAir")}
               </span>
               <div className={`meter ${onAir ? "on" : ""}`} aria-hidden>
                 <i />
@@ -81,16 +96,14 @@ export default async function CourtsPage() {
             </div>
             <div className="flex items-end justify-between gap-3 pt-3">
               <div>
-                <div className="eyebrow !text-[0.62rem] !text-[color:var(--muted)]">Court time · Baku</div>
+                <div className="eyebrow !text-[0.62rem] !text-[color:var(--muted)]">{t("courts.clock")}</div>
                 <LiveClock className="display text-5xl sm:text-6xl leading-none" />
               </div>
               <div className="text-right text-sm">
                 <div className={status.ok ? "text-[var(--ok-text)]" : "text-[var(--danger-text)]"}>
-                  {status.ok ? "Media server online" : "Media server unreachable"}
+                  {status.ok ? t("courts.mediaOk") : t("courts.mediaDown")}
                 </div>
-                <div className="muted tabular-nums">
-                  {liveCams}/{allCams.length} cameras streaming
-                </div>
+                <div className="muted tabular-nums">{t("courts.camsStreaming", { k: liveCams, n: allCams.length })}</div>
               </div>
             </div>
           </div>
@@ -98,7 +111,7 @@ export default async function CourtsPage() {
 
         {/* ---- the courts ---- */}
         <section className="space-y-4">
-          <SectionHead eyebrow="Choose a court" title="Courts" />
+          <SectionHead eyebrow={t("courts.choose")} title={t("courts.title")} />
           <div className={`grid gap-4 sm:gap-5 ${solo ? "" : "md:grid-cols-2 lg:grid-cols-3"}`}>
             {courts.map((court, i) => {
               const varCams = court.cameras.filter((c) => (c.group ?? "var") === "var");
@@ -114,7 +127,7 @@ export default async function CourtsPage() {
                     <Link
                       href={`/courts/${court.slug}`}
                       className={`block relative p-3 pb-0 ${solo ? "lg:pb-3" : ""}`}
-                      aria-label={`${court.name} replay`}
+                      aria-label={t("courts.replayOf", { court: court.name })}
                     >
                       <div className="relative rounded-2xl overflow-hidden" style={{ background: "#0c1a10" }}>
                         <CourtArt
@@ -123,7 +136,7 @@ export default async function CourtsPage() {
                         />
                         <span className={`pill absolute left-3 top-3 ${liveCount ? "pill-live" : "pill-quiet"} backdrop-blur`}>
                           <span className={`dot ${liveCount ? "live" : ""}`} />
-                          {liveCount ? `${liveCount} of ${court.cameras.length} cameras live` : "No camera streaming"}
+                          {liveCount ? t("courts.liveOf", { k: liveCount, n: court.cameras.length }) : t("courts.noStream")}
                         </span>
                       </div>
                     </Link>
@@ -133,29 +146,29 @@ export default async function CourtsPage() {
                           <h2 className="display text-4xl truncate">{court.name}</h2>
                           <div className="text-sm muted truncate">{court.club}</div>
                         </div>
-                        <span className="pill pill-quiet shrink-0">{court.retentionHours} h replay</span>
+                        <span className="pill pill-quiet shrink-0">{t("courts.hoursReplay", { h: court.retentionHours })}</span>
                       </div>
 
-                      <CameraList title="VAR cameras" cams={varCams} isLive={isLive} />
-                      {detCams.length > 0 && <CameraList title="Detector cameras" cams={detCams} isLive={isLive} compact />}
+                      <CameraList title={t("courts.varCams")} cams={varCams} isLive={isLive} t={t} />
+                      {detCams.length > 0 && <CameraList title={t("courts.detCams")} cams={detCams} isLive={isLive} t={t} compact />}
 
                       <div className="grid grid-cols-2 gap-2 pt-1">
                         <Link href={`/courts/${court.slug}`} className="btn btn-accent">
                           <History className="icon" aria-hidden />
-                          Replay
+                          {t("courts.btnReplay")}
                         </Link>
                         <Link href={`/courts/${court.slug}/live`} className="btn btn-ghost">
                           <Radio className="icon" aria-hidden style={{ color: liveCount ? "var(--live)" : undefined }} />
-                          Live
+                          {t("courts.btnLive")}
                         </Link>
                       </div>
                       {/* one tap to the last seconds, already playing */}
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs muted pr-1 basis-full min-[420px]:basis-auto">Instant replay</span>
+                        <span className="text-xs muted pr-1 basis-full min-[420px]:basis-auto">{t("courts.instant")}</span>
                         {[10, 30, 60].map((s) => (
                           <Link key={s} href={`/courts/${court.slug}?back=${s}`} className="btn btn-ghost !min-h-9 !px-3 text-sm flex-1">
                             <RotateCcw className="icon" aria-hidden />
-                            {s} s
+                            {s} {t("u.s")}
                           </Link>
                         ))}
                       </div>
@@ -169,22 +182,20 @@ export default async function CourtsPage() {
 
         {/* ---- the numbers ---- */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <Stat label="Cameras streaming" value={liveCams} suffix={`/${allCams.length}`} delay={0} />
-          <Stat label="Hours of replay" value={hours} suffix="h" delay={0.08} />
-          <Stat label="Saved moments" value={saved?.total ?? 0} delay={0.16} />
-          <Stat label="Frames a second, top camera" value={maxFps} suffix="fps" delay={0.24} />
+          <Stat label={t("courts.statCams")} value={liveCams} suffix={`/${allCams.length}`} delay={0} />
+          <Stat label={t("courts.statHours")} value={hours} suffix={t("c.hourUnit")} delay={0.08} />
+          <Stat label={t("courts.statSaved")} value={saved?.total ?? 0} delay={0.16} />
+          <Stat label={t("courts.statFps")} value={maxFps} suffix="fps" delay={0.24} />
         </section>
 
         {/* ---- how a review works ---- */}
         <section className="space-y-5">
           <Reveal>
-            <SectionHead eyebrow="How a review works" title="Four taps to the truth" />
+            <SectionHead eyebrow={t("courts.howEyebrow")} title={t("courts.howTitle")} />
           </Reveal>
           <ReviewSteps />
           <Reveal>
-            <p className="text-sm muted text-center">
-              The players decide. The replay shows them what happened, from every angle.
-            </p>
+            <p className="text-sm muted text-center">{t("courts.howNote")}</p>
           </Reveal>
         </section>
 
@@ -192,9 +203,9 @@ export default async function CourtsPage() {
         {saved && saved.recent.length > 0 && (
           <section className="space-y-4">
             <Reveal className="flex items-end justify-between gap-3">
-              <SectionHead eyebrow="Saved moments" title="Recently saved" />
+              <SectionHead eyebrow={t("courts.recentEyebrow")} title={t("courts.recentTitle")} />
               <Link href="/clips" className="btn btn-ghost !min-h-10 text-sm group shrink-0">
-                See all
+                {t("courts.seeAll")}
                 <ArrowRight className="icon transition-transform group-hover:translate-x-1" aria-hidden />
               </Link>
             </Reveal>
@@ -213,10 +224,10 @@ export default async function CourtsPage() {
         {/* ---- keyboard: for the desk, not the phone ---- */}
         <section className="hidden md:desk:block">
           <Reveal className="card p-6 space-y-5">
-            <SectionHead eyebrow="At the desk" title="Pro controls" />
+            <SectionHead eyebrow={t("courts.deskEyebrow")} title={t("courts.deskTitle")} />
             <ul className="grid grid-cols-3 gap-x-6 gap-y-3">
               {KEYS.map((k) => (
-                <li key={k.what} className="kbd-row flex items-center gap-3">
+                <li key={k.keys.join("")} className="kbd-row flex items-center gap-3">
                   <span className="flex gap-1 shrink-0">
                     {k.keys.map((key) => (
                       <kbd key={key} className="kbd">
@@ -261,11 +272,13 @@ function CameraList({
   title,
   cams,
   isLive,
+  t,
   compact = false,
 }: {
   title: string;
   cams: CameraConfig[];
   isLive: (c: CameraConfig) => boolean;
+  t: ServerT;
   compact?: boolean;
 }) {
   const on = cams.filter(isLive).length;
@@ -273,15 +286,13 @@ function CameraList({
     <div className="space-y-2">
       <div className="flex items-center justify-between text-xs">
         <span className="eyebrow !text-[0.66rem] !text-[color:var(--muted)]">{title}</span>
-        <span className="muted tabular-nums">
-          {on}/{cams.length} streaming
-        </span>
+        <span className="muted tabular-nums">{t("courts.streamingK", { k: on, n: cams.length })}</span>
       </div>
       <ul className={compact ? "flex flex-wrap gap-1.5" : "grid gap-1.5"}>
         {cams.map((cam) => {
           const live = isLive(cam);
           // inside the detector group the "Detector · " prefix says nothing
-          const label = compact ? cam.label.replace(/^Detector\s*·\s*/, "") : cam.label;
+          const label = camLabel(t.lang, compact ? cam.label.replace(/^Detector\s*·\s*/, "") : cam.label);
           return (
             <li
               key={cam.path}
@@ -294,7 +305,7 @@ function CameraList({
             >
               <span className={`dot ${live ? "on" : ""}`} />
               <span className="truncate">{label}</span>
-              {!compact && <span className="ml-auto text-xs muted">{live ? "streaming" : "no stream"}</span>}
+              {!compact && <span className="ml-auto text-xs muted">{live ? t("courts.streaming") : t("courts.noSignal")}</span>}
             </li>
           );
         })}

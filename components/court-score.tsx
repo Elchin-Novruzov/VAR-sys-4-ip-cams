@@ -11,6 +11,9 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Activity, Undo2, X } from "lucide-react";
+import { useT } from "@/lib/i18n/client";
+import type { Key } from "@/lib/i18n/dictionary";
+import type { TFn } from "@/lib/i18n/translate";
 import "./court-score.css";
 
 type Team = "A" | "B";
@@ -31,11 +34,14 @@ type Feed = { type: string; phase?: string; var_court?: string | null; score?: V
 const URL_SCORE = "/court/api/score";
 const URL_FEED = "/court/api/events";
 const HEAD = { "X-Padel": "1" };
-const WHY: Record<string, string> = { out: "out", "double bounce": "double bounce", tap: "tapped" };
+/** Why the last point was given (the court computer's word -> dictionary key); an unknown word shows as it is. */
+const WHY: Record<string, Key> = { out: "score.why.out", "double bounce": "score.why.double", tap: "score.why.tap" };
 
 const nameOf = (v: View, t: Team) => v.names?.[t] || t;
-const line = (v: View) =>
-  v.winner ? `${nameOf(v, v.winner)} wins` : `Games ${v.games[0]}–${v.games[1]} · ${v.points[0]}–${v.points[1]}`;
+const line = (v: View, t: TFn) =>
+  v.winner
+    ? t("score.wins", { team: nameOf(v, v.winner) })
+    : t("score.line", { a: v.games[0], b: v.games[1], x: v.points[0], y: v.points[1] });
 
 /** The score of the game on `court`, live; null while there is none to show. */
 export function useCourtScore(court: string): View | null {
@@ -85,20 +91,22 @@ export function useCourtScore(court: string): View | null {
   return view;
 }
 
-async function send(body: object) {
+/** The court computer's own refusal words (`error`) are shown as they come; `fallback` when it says none. */
+async function send(body: object, fallback: string) {
   const r = await fetch(URL_SCORE, {
     method: "POST", credentials: "same-origin", cache: "no-store",
     headers: { ...HEAD, "Content-Type": "application/json" }, body: JSON.stringify(body),
   });
   if (!r.ok) {
     const d = await r.json().catch(() => ({}));
-    throw Error(d.error || "The court computer did not take it.");
+    throw Error(d.error || fallback);
   }
 }
 
 /** The chip and its sheet. `variant`: where it sits (the live page's bar, the replay console's action row). */
 export function CourtScore({ court, variant }: { court: string; variant: "live" | "replay" }) {
   const view = useCourtScore(court);
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ text: string; undo: boolean; bad?: boolean } | null>(null);
@@ -111,8 +119,8 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
     const w = want.current;
     if (!view || !w || (view.points_played ?? 0) <= w.n) return;
     want.current = null;
-    setNote({ text: `Point to ${nameOf(view, w.team)} · ${line(view)}`, undo: true });
-  }, [view]);
+    setNote({ text: t("score.pointTo", { team: nameOf(view, w.team), line: line(view, t) }), undo: true });
+  }, [view, t]);
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => setNote(null), 6000);
@@ -138,14 +146,14 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
   async function point(team: Team) {
     setBusy(true);
     want.current = { team, n: v.points_played ?? 0 };
-    try { await send({ action: "point", team }); }
-    catch (e) { want.current = null; setNote({ text: e instanceof Error ? e.message : "Not taken.", undo: false, bad: true }); }
+    try { await send({ action: "point", team }, t("score.courtRefused")); }
+    catch (e) { want.current = null; setNote({ text: e instanceof Error ? e.message : t("score.notTaken"), undo: false, bad: true }); }
     finally { setTimeout(() => setBusy(false), 350); }
   }
   async function undo() {
     setBusy(true);
-    try { await send({ action: "undo" }); setNote({ text: "The last point was taken back", undo: false }); }
-    catch (e) { setNote({ text: e instanceof Error ? e.message : "Not taken.", undo: false, bad: true }); }
+    try { await send({ action: "undo" }, t("score.courtRefused")); setNote({ text: t("score.undone"), undo: false }); }
+    catch (e) { setNote({ text: e instanceof Error ? e.message : t("score.notTaken"), undo: false, bad: true }); }
     finally { setTimeout(() => setBusy(false), 350); }
   }
 
@@ -153,37 +161,41 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
   const lp = v.last_point;
   const sheet = (
     <div className="cs-layer" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
-      <div className="cs-sheet" role="dialog" aria-modal="false" aria-label="Score">
+      <div className="cs-sheet" role="dialog" aria-modal="false" aria-label={t("score.title")}>
         <div className="cs-head">
-          <span className="cs-title">Score</span>
-          {v.tiebreak && <span className="cs-badge">{v.match_tiebreak ? "Match tie-break" : "Tie-break"}</span>}
-          {v.golden_point && <span className="cs-badge">Golden point</span>}
-          <button className="cs-close" onClick={() => setOpen(false)} aria-label="Close the score"><X aria-hidden /></button>
+          <span className="cs-title">{t("score.title")}</span>
+          {v.tiebreak && <span className="cs-badge">{v.match_tiebreak ? t("score.matchTiebreak") : t("score.tiebreak")}</span>}
+          {v.golden_point && <span className="cs-badge">{t("score.golden")}</span>}
+          <button className="cs-close" onClick={() => setOpen(false)} aria-label={t("score.closeSheet")}><X aria-hidden /></button>
         </div>
         <div className="cs-board">
-          {(["A", "B"] as Team[]).map((t, i) => (
-            <div key={t} className={`cs-row cs-${t}`}>
+          {(["A", "B"] as Team[]).map((team, i) => (
+            <div key={team} className={`cs-row cs-${team}`}>
               <span className="cs-bar" aria-hidden />
-              <span className="cs-name">{nameOf(v, t)}</span>
+              <span className="cs-name">{nameOf(v, team)}</span>
               <span className="cs-sets">{sets.map((s, k) => <span key={k}>{s[i]}</span>)}</span>
-              <span className="cs-games" aria-label="games"><span key={v.games[i]} className="cs-roll">{v.games[i]}</span></span>
-              <b className="cs-pts" aria-label="points"><span key={v.points[i]} className="cs-roll">{v.winner ? "–" : v.points[i]}</span></b>
-              <button ref={i === 0 ? first : undefined} className={`cs-plus cs-${t}`} disabled={busy || !!v.winner}
-                onClick={() => point(t)} aria-label={`Point for ${nameOf(v, t)}`}>+1</button>
+              <span className="cs-games" aria-label={t("score.games")}><span key={v.games[i]} className="cs-roll">{v.games[i]}</span></span>
+              <b className="cs-pts" aria-label={t("score.points")}><span key={v.points[i]} className="cs-roll">{v.winner ? "–" : v.points[i]}</span></b>
+              <button ref={i === 0 ? first : undefined} className={`cs-plus cs-${team}`} disabled={busy || !!v.winner}
+                onClick={() => point(team)} aria-label={t("score.pointFor", { team: nameOf(v, team) })}>+1</button>
             </div>
           ))}
         </div>
         <div className="cs-foot">
-          <button className="cs-undo" onClick={undo} disabled={busy || !(v.points_played ?? 0)}><Undo2 aria-hidden />Undo</button>
+          <button className="cs-undo" onClick={undo} disabled={busy || !(v.points_played ?? 0)}><Undo2 aria-hidden />{t("c.undo")}</button>
           <span className="cs-last">
-            {v.winner ? `${nameOf(v, v.winner)} wins` : lp ? `Last point: ${nameOf(v, lp.team)} (${WHY[lp.why] ?? lp.why})` : ""}
+            {v.winner
+              ? t("score.wins", { team: nameOf(v, v.winner) })
+              : lp
+                ? t("score.last", { team: nameOf(v, lp.team), why: WHY[lp.why] ? t(WHY[lp.why]) : lp.why })
+                : ""}
           </span>
-          <a className="cs-game" href="/court/#/live"><Activity aria-hidden />Game page</a>
+          <a className="cs-game" href="/court/#/live"><Activity aria-hidden />{t("score.gamePage")}</a>
         </div>
         {note && (
           <div className={`cs-note${note.bad ? " is-bad" : ""}`} role="status">
             <span>{note.text}</span>
-            {note.undo && <button onClick={() => { setNote(null); undo(); }}><Undo2 aria-hidden />Undo</button>}
+            {note.undo && <button onClick={() => { setNote(null); undo(); }}><Undo2 aria-hidden />{t("c.undo")}</button>}
           </div>
         )}
       </div>
@@ -193,8 +205,8 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
   return (
     <>
       <button ref={chip} className={`cs-chip cs-${variant}`} aria-expanded={open} aria-haspopup="dialog"
-        onClick={() => setOpen(!open)} title="The game's score: +1 and Undo"
-        aria-label={`Score: ${nameOf(v, "A")} ${v.games[0]} games ${v.points[0]}, ${nameOf(v, "B")} ${v.games[1]} games ${v.points[1]}`}>
+        onClick={() => setOpen(!open)} title={t("score.chipTip")}
+        aria-label={t("score.chipAria", { a: nameOf(v, "A"), ga: v.games[0], pa: v.points[0], b: nameOf(v, "B"), gb: v.games[1], pb: v.points[1] })}>
         <span className="cs-bar cs-A" aria-hidden />
         <span className="cs-cg">{v.games[0]}</span>
         <b className="cs-cp"><span key={v.points[0]} className="cs-roll">{v.points[0]}</span></b>

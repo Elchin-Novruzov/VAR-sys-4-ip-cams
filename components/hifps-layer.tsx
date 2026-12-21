@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { CameraPlayer } from "@/lib/replay-player";
+import { useLang, useT } from "@/lib/i18n/client";
+import { translateKnown, type TFn } from "@/lib/i18n/translate";
 
 /**
  * THE 120 FPS VIEW of a maximized detector camera (lib/drawn.ts, kind "plain").
@@ -62,6 +64,8 @@ export function HiFpsLayer({
   getPlayer: () => CameraPlayer | undefined;
   onStatus: (s: HiFpsStatus) => void;
 }) {
+  const tr = useT(); // (the frame loop's `t` below is a moment)
+  const lang = useLang();
   const [reqs, setReqs] = useState<Req[]>([]);
   const [active, setActive] = useState<string | null>(null);
   const vids = useRef<Record<string, HTMLVideoElement | null>>({});
@@ -70,7 +74,8 @@ export function HiFpsLayer({
     onStatus: (s: HiFpsStatus) => void;
     getPlayer: () => CameraPlayer | undefined;
     ask: (at: number, before?: number) => Promise<void>;
-  }>({ reqs, onStatus, getPlayer, ask: async () => {} });
+    tr: TFn;
+  }>({ reqs, onStatus, getPlayer, ask: async () => {}, tr });
   const asking = useRef(false);
   const lastAsk = useRef(0);
   const offlineUntil = useRef(0);
@@ -127,7 +132,7 @@ export function HiFpsLayer({
       });
     } catch (e) {
       failed.current.push({ from: at - 2_000, to: at + 2_000, until: Date.now() + 30_000 });
-      status({ mode: "unavailable", msg: (e as Error).message });
+      status({ mode: "unavailable", msg: translateKnown(lang, (e as Error).message) });
     } finally {
       asking.current = false;
     }
@@ -135,7 +140,7 @@ export function HiFpsLayer({
 
   // the latest props and state for the frame loop (the console re-renders ten times a second)
   useEffect(() => {
-    live.current = { reqs, onStatus, getPlayer, ask };
+    live.current = { reqs, onStatus, getPlayer, ask, tr };
   });
 
   // the frame loop: which piece holds the moment on screen, keep it on the console's clock, ask for more
@@ -201,13 +206,13 @@ export function HiFpsLayer({
       if (!c) {
         const err = rs.find((r) => r.state === "error" && r.message !== "superseded" && r.from <= t && t < r.to);
         if (waitingOffline || now < offlineUntil.current) {
-          status({ mode: "unavailable", msg: "120 fps: the court computer is not connected" });
+          status({ mode: "unavailable", msg: live.current.tr("hf.notConnected") });
         } else if (untaken && untaken.from <= t && t < untaken.to) {
-          status({ mode: "unavailable", msg: "120 fps: the court computer did not answer (its Court Control website may need a restart)" });
+          status({ mode: "unavailable", msg: live.current.tr("hf.noAnswer") });
         } else if (err) {
-          status({ mode: "unavailable", msg: err.message ?? "120 fps: not available for this moment" });
+          status({ mode: "unavailable", msg: err.message ?? live.current.tr("hf.notAvailable") });
         } else if (holding || asking.current) {
-          status({ mode: "waiting", msg: "Getting 120 fps from the court computer…" });
+          status({ mode: "waiting", msg: live.current.tr("hf.getting") });
         } else if (!judging) {
           status({ mode: "idle" });
         }

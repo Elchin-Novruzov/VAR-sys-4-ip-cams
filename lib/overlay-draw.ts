@@ -7,6 +7,8 @@
  *  before asking. Browser only. */
 
 import { fmtClock } from "./time";
+import { translate, type Vars } from "./i18n/translate";
+import type { Lang } from "./i18n/langs";
 import type {
   OverlayAvailability,
   OverlayChunk,
@@ -419,6 +421,8 @@ export type HudArgs = {
   /** The camera's Align offset: times shown are on the court clock. */
   offsetMs: number;
   colors: OverlayColors;
+  /** The visitor's language: the card's words (the canvas redraws when it changes, components/overlay-canvas.tsx). */
+  lang: Lang;
 };
 
 /** Clear of the camera label (top left), the zoom buttons (top right), the
@@ -439,7 +443,8 @@ function card(ctx: CanvasRenderingContext2D, c: OverlayColors, x: number, y: num
 /** The Analytics layer: a top-down court with the players and the ball, and
  *  the rally card; on a detector camera, its last IN / OUT call. */
 export function drawHud(ctx: CanvasRenderingContext2D, a: HudArgs) {
-  const { w, h, st, view, t, offsetMs, colors: c } = a;
+  const { w, h, st, view, t, offsetMs, colors: c, lang } = a;
+  const L = (key: Parameters<typeof translate>[1], vars?: Vars) => translate(lang, key, vars);
   // a small tile (a phone, three or more cameras): smaller text, a shorter card
   const compact = w < 320 || h < 200;
   const fs = compact ? 10 : w < 420 ? 11 : 12;
@@ -456,7 +461,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, a: HudArgs) {
     if (k < 0) return;
     const e = ev[k];
     const col = e.color === "in" ? c.in : e.color === "out" ? c.out : c.text;
-    const word = e.label || (e.color === "in" ? "IN" : e.color === "out" ? "OUT" : "CALL");
+    const word = e.label || (e.color === "in" ? "IN" : e.color === "out" ? "OUT" : L("ov.call"));
     const cw = Math.min(Math.max(140, w * 0.34), 240, w - 16);
     const ch = 30 + lh * (e.detail ? 2 : 1) + 8;
     if (h < TOP_LEFT + ch + BOTTOM - 20) return;
@@ -467,7 +472,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, a: HudArgs) {
     ctx.font = font;
     ctx.fillStyle = c.muted;
     const ago = Math.max(0, Math.round((t - e.t) / 1000));
-    ctx.fillText(fit(ctx, `last call · ${fmtClock(e.t + offsetMs)} · ${ago} s ago`, cw - 16), 16, TOP_LEFT + 30 + lh / 2 + 2);
+    ctx.fillText(fit(ctx, L("ov.lastCall", { clock: fmtClock(e.t + offsetMs), n: ago }), cw - 16), 16, TOP_LEFT + 30 + lh / 2 + 2);
     if (e.detail) {
       ctx.fillStyle = c.text;
       ctx.fillText(fit(ctx, e.detail, cw - 16), 16, TOP_LEFT + 30 + lh * 1.5 + 2);
@@ -480,7 +485,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, a: HudArgs) {
   const p = i >= 0 && t - ps[i][0] <= PANEL_WITHIN ? ps[i][1] : null;
   if (!p) {
     ctx.font = font;
-    chip(ctx, "No analytics at this moment", 8, TOP_LEFT + 18, 1, c.card, c.muted, font);
+    chip(ctx, L("ov.noAnalytics"), 8, TOP_LEFT + 18, 1, c.card, c.muted, font);
     return;
   }
 
@@ -559,17 +564,17 @@ export function drawHud(ctx: CanvasRenderingContext2D, a: HudArgs) {
 
   // the rally card: time, shots, the last shot, each player's distance, the score
   const lines: { text: string; col: string; font: string }[] = [];
-  const shots = p.shots !== null ? `${p.shots} shot${p.shots === 1 ? "" : "s"}` : null;
-  const rally = p.rally_s !== null ? `Rally ${p.rally_s.toFixed(1)} s` : shots ? "Rally" : "Between rallies";
+  const shots = p.shots !== null ? (p.shots === 1 ? L("ov.shot1") : L("ov.shots", { n: p.shots })) : null;
+  const rally = p.rally_s !== null ? L("ov.rallyS", { s: p.rally_s.toFixed(1) }) : shots ? L("ov.rally") : L("ov.between");
   lines.push({ text: shots ? `${rally} · ${shots}` : rally, col: c.text, font: bold });
   if (p.last_shot) {
     const ls = p.last_shot;
-    const parts = [ls.kmh !== null ? `${Math.round(ls.kmh)} km/h` : null, ls.by || null, ls.type || null].filter(Boolean);
-    if (parts.length) lines.push({ text: compact ? parts.slice(0, 2).join(" · ") : `Last shot ${parts.join(" · ")}`, col: c.text, font });
+    const parts = [ls.kmh !== null ? `${Math.round(ls.kmh)} ${L("u.kmh")}` : null, ls.by || null, ls.type || null].filter(Boolean);
+    if (parts.length) lines.push({ text: compact ? parts.slice(0, 2).join(" · ") : L("ov.lastShot", { parts: parts.join(" · ") }), col: c.text, font });
   }
   const withDist = compact ? [] : p.players.filter((pl) => pl.dist_m !== null);
   for (let k = 0; k < withDist.length; k += 2) {
-    const two = withDist.slice(k, k + 2).map((pl) => `${pl.label || "?"} ${Math.round(pl.dist_m as number)} m`);
+    const two = withDist.slice(k, k + 2).map((pl) => `${pl.label || "?"} ${Math.round(pl.dist_m as number)} ${L("u.m")}`);
     lines.push({ text: two.join("   "), col: c.muted, font });
   }
   if (p.score) lines.push({ text: p.score, col: c.ball, font: bold });
