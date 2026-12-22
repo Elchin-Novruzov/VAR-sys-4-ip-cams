@@ -22,6 +22,14 @@ export function clipFilePath(clip: ClipDoc, cameraPath: string): string | undefi
   return path.join(clipsDir(), clip._id.toHexString(), cam.file);
 }
 
+/** A share link works this many days from the save, as the court website's player links do (court_web/players.py
+ *  LINK_DAYS). The clip itself stays for the staff, under Clips. */
+const SHARE_DAYS = 30;
+
+function shareUntil(c: ClipDoc): Date {
+  return new Date(c.createdAt.getTime() + SHARE_DAYS * 86_400_000);
+}
+
 export type CreateClipInput = {
   courtSlug: string;
   start: Date;
@@ -93,10 +101,12 @@ export async function getClip(id: string): Promise<ClipDoc | null> {
   return db.collection<ClipDoc>("clips").findOne({ _id: new ObjectId(id) });
 }
 
+/** The clip of a share link; null when the token is unknown or its time is over. */
 export async function getClipByToken(token: string): Promise<ClipDoc | null> {
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(token)) return null;
   const db = await getDb();
-  return db.collection<ClipDoc>("clips").findOne({ shareToken: token });
+  const clip = await db.collection<ClipDoc>("clips").findOne({ shareToken: token });
+  return clip && shareUntil(clip).getTime() > Date.now() ? clip : null;
 }
 
 export function serializeClip(c: ClipDoc): SerializedClip {
@@ -110,5 +120,6 @@ export function serializeClip(c: ClipDoc): SerializedClip {
     createdBy: c.createdBy,
     createdAt: c.createdAt.toISOString(),
     shareToken: c.shareToken,
+    shareUntil: shareUntil(c).toISOString(),
   };
 }

@@ -3,7 +3,22 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
-## 2026-12-22 — UX swarm fixes: one menu, calmer look, clearer replay (not deployed)
+## 2026-12-22 — A share link ends 30 days after the save (NOT deployed)
+
+A `/share/<token>` link worked for ever. Now `getClipByToken` (`lib/clips.ts`, `SHARE_DAYS`) answers nothing after 30 days, for the page and for the video files, as
+the court website's player links already do. The clip stays for the staff; its page shows the end date beside the link, or says that the link has ended. Read-only
+check against the real list: of 4 clips, 1 link still works and 3 end at the deploy. Nothing deletes old clips yet. `tsc` and eslint pass; not looked at in a browser.
+
+---
+
+## 2026-12-22 — Highlights in the shared menu (NOT deployed)
+
+The court website has a Highlights page (`padel_analytics/inout/COURT_WEB.md`, "Highlights"); the two sites keep one menu, so the item is here too. Deploy it
+only after the court website has the page, or the item opens the court page instead. `tsc --noEmit` and eslint pass; not looked at in a browser yet.
+
+---
+
+## 2026-12-22 — UX swarm fixes: one menu, calmer look, clearer replay (DEPLOYED 06:50, public f6d5163)
 
 From `padel_analytics/inout/ux_swarm_2026-12-22/REPORT.md`; record in its `fix_round/FIX_ROUND.md`.
 - Header: the same items, words and order as the court website; three items plus More on phones; players get Live game,

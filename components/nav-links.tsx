@@ -12,6 +12,7 @@ import {
   LogOut,
   Radio,
   Settings,
+  Star,
   Trophy,
   User,
   Users,
@@ -21,8 +22,8 @@ import { useT } from "@/lib/i18n/client";
 import { COURT_COOKIE, courtFromPath } from "@/lib/last-court";
 
 /** The header's menu, the same on both websites (2026-12-22, the UX swarm; the court pages build it in padel_analytics
- *  inout/court_web/static/app.js siteMenu): Courts · Live game · Cameras · Replay · Results · Clips, then Admin for
- *  admins. A player gets three: Live game · Results · Players -- the rest are the referees' pages (C028).
+ *  inout/court_web/static/app.js siteMenu): Courts · Live game · Cameras · Replay · Results · Highlights · Clips, then Admin for
+ *  admins. A player gets four: Live game · Results · Highlights · Players -- the rest are the referees' pages (C028).
  *  This VAR part's items are Links; the court part's (/court, another server behind the same address) are plain
  *  links: whole pages, no Next prefetch. Right of it: the language, then the person (My account, Accounts, Sign out
  *  with a question). Below 700 px the menu keeps three items and "More" with the rest and the account. Below 1280 px
@@ -106,6 +107,7 @@ export function NavLinks({
     !player && { id: "cameras", href: liveHref, label: t("nav.cameras"), Icon: Radio, on: path === "/cameras" || /^\/courts\/[^/]+\/live$/.test(path) },
     !player && { id: "replay", href: replayHref, label: t("nav.replay"), Icon: History, on: path === "/replay" || /^\/courts\/[^/]+$/.test(path) },
     { id: "results", href: "/court/#/games", label: t("nav.games"), Icon: Trophy, court: true },
+    { id: "highlights", href: "/court/#/highlights", label: t("nav.highlights"), Icon: Star, court: true },
     !player && { id: "clips", href: "/clips", label: t("nav.clips"), Icon: Clapperboard, on: path === "/clips" || path.startsWith("/clips/") },
     player && { id: "players", href: "/court/u", label: t("nav.players"), Icon: Users, court: true },
     role === "admin" && { id: "admin", href: "/court/#/admin", label: t("nav.admin"), Icon: Settings, court: true },

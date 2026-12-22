@@ -67,6 +67,7 @@ export const SHELL = {
   "nav.replay": { en: "Replay", ru: "Повтор", az: "Təkrar" },
   "nav.clips": { en: "Clips", ru: "Клипы", az: "Kliplər" },
   "nav.games": { en: "Results", ru: "Результаты", az: "Nəticələr" },
+  "nav.highlights": { en: "Highlights", ru: "Моменты", az: "Anlar" },
   "nav.players": { en: "Players", ru: "Игроки", az: "Oyunçular" },
   "nav.admin": { en: "Admin", ru: "Админ", az: "Admin" },
   "nav.more": { en: "More", ru: "Ещё", az: "Daha" },
@@ -251,9 +252,14 @@ export const SHELL = {
   "clip.copy": { en: "Copy share link", ru: "Скопировать ссылку", az: "Linki kopyala" },
   "clip.copyPrompt": { en: "Copy this link", ru: "Скопируйте ссылку", az: "Linki kopyalayın" },
   "clip.anyone": {
-    en: "Anyone with this link can watch the clip: {url}",
-    ru: "Любой, у кого есть ссылка, может посмотреть клип: {url}",
-    az: "Bu linki olan hər kəs klipə baxa bilər: {url}",
+    en: "Anyone with this link can watch the clip until {date}: {url}",
+    ru: "Любой, у кого есть ссылка, может посмотреть клип до {date}: {url}",
+    az: "Bu linki olan hər kəs {date} tarixinədək klipə baxa bilər: {url}",
+  },
+  "clip.ended": {
+    en: "The share link of this clip has ended. You can still download the clip here.",
+    ru: "Срок ссылки на этот клип истёк. Сам клип можно скачать здесь.",
+    az: "Bu klipin linkinin vaxtı bitib. Klipi buradan yükləmək olar.",
   },
 
   // ---- the quick labels of a saved moment (they fill the label, which is then the club's data) ----

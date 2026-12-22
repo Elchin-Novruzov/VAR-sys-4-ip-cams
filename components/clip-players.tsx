@@ -57,6 +57,9 @@ export function ClipPlayers({
     all().forEach((v) => (v.playbackRate = r));
   };
 
+  const until = new Date(clip.shareUntil).getTime();
+  // read once, when the page opens: a clock read during render is not allowed, and a link ends on a day, not a second
+  const [ended] = useState(() => until <= Date.now());
   const shareUrl = `${origin}/share/${clip.shareToken}`;
   const copy = async () => {
     try {
@@ -128,7 +131,7 @@ export function ClipPlayers({
             </button>
           ))}
         </div>
-        {showShare && (
+        {showShare && !ended && (
           <button onClick={copy} className="btn-brand ml-auto whitespace-nowrap inline-flex items-center gap-1.5">
             {copied ? <Check className="icon" aria-hidden /> : <Link2 className="icon" aria-hidden />}
             {copied ? t("clip.copied") : t("clip.copy")}
@@ -144,8 +147,8 @@ export function ClipPlayers({
         ))}
       </div>
       {showShare && origin && (
-        <p className="text-xs break-all muted">
-          {t("clip.anyone", { url: shareUrl })}
+        <p className="text-xs break-words muted">
+          {ended ? t("clip.ended") : t("clip.anyone", { url: shareUrl, date: fmtDateTime(until).slice(0, 10) })}
         </p>
       )}
     </div>

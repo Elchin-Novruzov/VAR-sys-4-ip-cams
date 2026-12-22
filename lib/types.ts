@@ -62,6 +62,8 @@ export type SerializedClip = {
   createdBy: string;
   createdAt: string;
   shareToken: string;
+  /** The share link works until then (lib/clips.ts SHARE_DAYS). */
+  shareUntil: string;
 };
 
 
