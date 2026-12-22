@@ -1,15 +1,7 @@
 /* The live desk shares the replay player's court, camera and transport hierarchy.
    Scope all controls here so the app navigation and clip viewer stay independent. */
 .live-station {
-  --bg: #090b0d;
-  --panel: #111316;
-  --panel-2: #21252a;
-  --line: #2b2f34;
-  --text: #f1f3f5;
-  --muted: #a2abb5;
-  --accent: #e2f551;
-  --on-accent: #10120a;
-  --live: #ff5b4b;
+  /* colours are the site's own tokens (globals.css :root): one lime, one black, one set of lines (C022) */
   --ls-pad: clamp(12px, 1.5vw, 28px);
   display: flex;
   flex-direction: column;
@@ -28,7 +20,8 @@
   z-index: 60;
   padding-top: env(safe-area-inset-top);
 }
-.live-station :is(button, a, .ls-focus) {
+/* (the score chip keeps its own look, court-score.css: the same chip on Live as on Replay) */
+.live-station :is(button, a, .ls-focus):where(:not(.cs-chip)) {
   min-height: 44px;
   min-width: 44px;
   padding: 0 12px;
@@ -53,7 +46,7 @@
 .live-station .dot.live::after { animation: none; }
 .live-station :is(a,button):focus-visible, .ls-focus:focus-within { outline: 2px solid var(--accent); outline-offset: -3px; }
 @media (hover: hover) {
-  .live-station :is(button:enabled,a,.ls-focus):hover { color: var(--text); background-color: #282c31; border-color: transparent; }
+  .live-station :is(button:enabled,a,.ls-focus):where(:not(.cs-chip)):hover { color: var(--text); background-color: var(--panel-2); border-color: transparent; }
 }
 
 /* Header and camera selection */
@@ -70,7 +63,7 @@
   display: flex; align-items: center; gap: 8px; min-width: 0;
 }
 .ls-title { margin-left: max(-10px, calc(-1 * var(--ls-pad))); gap: 4px; }
-.ls-title h1 { font-size: 15px; font-weight: 650; margin: 0; }
+.ls-title h1 { font-size: 24px; margin: 0; padding-top: 2px; } /* (.display: Bebas, as on Replay and the courts page) */
 .ls-name, .ls-title h1, .ls-focus span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ls-status { grid-column: 3; justify-content: flex-end; gap: 16px; }
 .ls-sync { font-size: 12px; color: var(--muted); white-space: nowrap; }
@@ -81,6 +74,7 @@
 .live-station .ls-delayed { color: var(--accent); }
 .ls-delayed svg { width: 14px; height: 14px; }
 .live-station .pill-bad { color: var(--live); }
+.live-station .pill-quiet { color: var(--muted); }
 .ls-views { align-self: stretch; gap: 0; color: var(--muted); }
 .ls-views :is(button,.ls-focus) {
   height: 100%; border-radius: 0; padding-inline: 14px;
@@ -164,7 +158,7 @@
 /* Transport stays in the same position across live, play and hold. */
 .ls-deck { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }
 .ls-position { padding: 3px var(--ls-pad); gap: 16px; }
-.ls-time { min-width: 62px; color: var(--muted); font-size: 12px; }
+.ls-time { min-width: 62px; color: var(--muted); font: 400 16px/1 var(--display); letter-spacing: .02em; }
 .ls-rail { flex: 1; min-width: 0; }
 .ls-rail [role="slider"] {
   border: 0 !important; background: transparent !important;
@@ -173,16 +167,16 @@
 .ls-rail [role="slider"]::before, .ls-rail [role="slider"] > div:first-child {
   height: 4px; top: calc(50% - 2px); bottom: auto; border-radius: 3px; opacity: 1 !important;
 }
-.ls-rail [role="slider"]::before { content: ""; position: absolute; left: 0; right: 0; background: #383d44; }
+.ls-rail [role="slider"]::before { content: ""; position: absolute; left: 0; right: 0; background: var(--line-strong); }
 .ls-rail [role="slider"] > span { display: none; }
 .ls-rail [role="slider"] > div:nth-last-child(2) { display: none; }
 .ls-rail [role="slider"] > div:last-child { border: 2px solid var(--panel); outline: 1px solid var(--accent); }
-.ls-position .ls-return { min-width: 112px; gap: 9px; background: #23262a; border-color: #363b40; }
+.ls-position .ls-return { min-width: 112px; gap: 9px; background: var(--panel-2); border-color: var(--line-strong); }
 .ls-position .ls-return:disabled { opacity: 1; background: none; border-color: transparent; color: var(--text); }
-.ls-actions { min-height: 71px; padding-block: 9px; border-top: 1px solid var(--line); background: #16181c; }
+.ls-actions { min-height: 71px; padding-block: 9px; border-top: 1px solid var(--line); background: var(--panel); }
 .ls-jumps .ls-last { color: var(--on-accent); background: var(--accent); font-weight: 660; }
-.ls-jumps .ls-last:enabled:hover { color: var(--on-accent); background: #edff7a; }
-.ls-jumps button:last-child, .ls-actions .ls-open a { border-color: #353941; background: #22252b; }
+.ls-jumps .ls-last:enabled:hover { color: var(--on-accent); background: var(--accent-hover); }
+.ls-jumps button:last-child, .ls-actions .ls-open a { border-color: var(--line-strong); background: var(--panel-2); }
 .ls-transport { justify-content: center; gap: 14px; }
 .ls-transport button { position: relative; padding: 0; }
 .ls-transport button svg { width: 26px; height: 26px; }
@@ -210,7 +204,10 @@
 @media (max-width: 735px) and (min-height: 501px) {
   .live-station { --ls-pad: 10px; }
   .ls-bar { min-height: 44px; grid-template-columns: minmax(0,1fr) auto; gap: 0; }
-  .ls-status { grid-column: 2; }
+  .ls-status { grid-column: 2; gap: 8px; }
+  /* the court's name stays whole beside the score chip and the status */
+  .ls-title h1 { font-size: 21px; }
+  .live-station .ls-status .cs-chip { gap: 4px; padding-inline: 7px; }
   .ls-views { grid-column: 1 / -1; grid-row: 2; justify-content: center; height: 44px; }
   .ls-views :is(button,.ls-focus) { flex: 1; padding-inline: 4px; gap: 4px; }
   .ls-focus span { max-width: 68px; }

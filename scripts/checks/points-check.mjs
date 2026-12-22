@@ -68,7 +68,7 @@ const p1 = s0 + 9_000 - 4_000;
 ok(w !== null && w - p1 > 1500 && w - p1 < 4000, `next point: point 1 from 4 s before its contact (${((w - p1) / 1000).toFixed(2)} s in)`);
 ok(await playing(), "... and it plays");
 ok(/#1/.test(await strip.textContent()) || /OUT|IN/.test(await strip.textContent()), `the strip names it: "${(await strip.textContent()).replace(/\s+/g, " ").slice(0, 70)}"`);
-// Contact: stop on point 1's OUT, its verdict in the strip and over the pictures
+// Contact: stop on point 1's OUT, its verdict docked in the strip (never over the video where the ball landed)
 await page.locator('button[aria-label="go to the contact"]').click();
 await page.waitForTimeout(1800);
 w = await wall();
@@ -76,8 +76,9 @@ ok(Math.abs(w - (s0 + 9_000)) < 60, `Contact: on the call's frame (${(w - (s0 + 
 ok(!(await playing()), "... paused there");
 const st = (await strip.textContent()).replace(/\s+/g, " ");
 ok(/OUT/.test(st) && /glass first/.test(st), `the verdict in the strip: "${st.slice(0, 80)}"`);
-const card = (await page.locator(".verdict-card").textContent().catch(() => "")) ?? "";
-ok(/OUT/.test(card) && /glass first · N/.test(card) && /both cameras agree/.test(card), `the verdict over the pictures while paused: "${card.replace(/\s+/g, " ").slice(0, 70)}"`);
+const card = (await page.locator(".verdict-docked").textContent().catch(() => "")) ?? "";
+ok(/OUT/.test(card) && /glass first · N/.test(card) && /both cameras agree/.test(card), `the verdict large in the strip while paused: "${card.replace(/\s+/g, " ").slice(0, 70)}"`);
+ok((await page.locator(".verdict-card:visible").count()) === 0, "... and no card over the two pictures");
 await page.screenshot({ path: `${OUT}/points_${W}_contact.png` });
 // keys: N twice -> point 3; P -> back to point 2 (point 3 just begun: P goes to the one before)
 await page.keyboard.press("n"); await page.waitForTimeout(600);
@@ -99,11 +100,11 @@ await page.keyboard.press("n"); await page.waitForTimeout(400);
 await page.keyboard.press("n"); await page.waitForTimeout(400);
 await page.keyboard.press("n"); await page.waitForTimeout(1200);
 await page.keyboard.press("c"); await page.waitForTimeout(1500);
-const card5 = (await page.locator(".verdict-card").textContent().catch(() => "")) ?? "";
+const card5 = (await page.locator(".verdict-docked").textContent().catch(() => "")) ?? "";
 ok(/fixed by the players/.test(card5), `a call the players fixed says so: "${card5.replace(/\s+/g, " ").slice(0, 80)}"`);
 await page.locator('button[aria-label="Play"]').first().click();
 await page.waitForTimeout(600);
-ok((await page.locator(".verdict-card").count()) === 0, "playing: the verdict card goes");
+ok((await page.locator(".verdict-docked, .verdict-card").count()) === 0, "playing: the verdict goes");
 await page.locator('button[aria-label="Pause"]').first().click();
 await page.keyboard.press("c"); await page.waitForTimeout(1200);
 const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

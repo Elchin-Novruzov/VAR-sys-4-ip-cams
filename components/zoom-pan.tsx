@@ -15,10 +15,13 @@ const DOUBLE_TAP_PX = 30;
  *  Touch behaviour: while unzoomed, a single finger is left to the page (so
  *  a stacked layout on a phone can still scroll) and two fingers pinch; once
  *  zoomed, a single finger pans the picture. */
-export function ZoomPan({ children, className = "", skip, detail = false }: {
+export function ZoomPan({ children, className = "", skip, detail = false, label }: {
   children: ReactNode; className?: string; skip?: (seconds: number) => void; detail?: boolean;
+  /** The picture's name (its camera), so each tile's zoom buttons have their own spoken name (UX C132). */
+  label?: string;
 }) {
   const tr = useT(); // (`t` below is the zoom transform)
+  const named = (words: string) => (label ? `${words}, ${label}` : words);
   const box = useRef<HTMLDivElement>(null);
   const [t, setT] = useState<T>({ s: 1, x: 0, y: 0 });
   // Pointer handlers need the latest transform without re-binding on every
@@ -201,7 +204,7 @@ export function ZoomPan({ children, className = "", skip, detail = false }: {
         onPointerDown={(e) => e.stopPropagation()}
         onDoubleClick={(e) => e.stopPropagation()}
       >
-        <button type="button" onClick={() => zoomCenter(1 / 1.5)} disabled={t.s <= 1} className="zoom-btn zoom-step" aria-label={tr("zp.out")}>
+        <button type="button" onClick={() => zoomCenter(1 / 1.5)} disabled={t.s <= 1} className="zoom-btn zoom-step" aria-label={named(tr("zp.out"))}>
           −
         </button>
         <button
@@ -209,12 +212,12 @@ export function ZoomPan({ children, className = "", skip, detail = false }: {
           onClick={() => setT({ s: 1, x: 0, y: 0 })}
           className="zoom-btn zoom-reset tabular-nums"
           style={{ minWidth: "3.25rem" }}
-          aria-label={tr("zp.reset")}
+          aria-label={named(tr("zp.reset"))}
           title={tr("zp.reset")}
         >
           {t.s > 1 ? `${t.s.toFixed(1)}×` : "1×"}
         </button>
-        <button type="button" onClick={() => zoomCenter(1.5)} disabled={t.s >= MAX} className="zoom-btn zoom-step" aria-label={tr("zp.in")}>
+        <button type="button" onClick={() => zoomCenter(1.5)} disabled={t.s >= MAX} className="zoom-btn zoom-step" aria-label={named(tr("zp.in"))}>
           +
         </button>
       </div>

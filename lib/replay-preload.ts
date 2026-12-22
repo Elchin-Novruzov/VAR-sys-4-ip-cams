@@ -17,7 +17,7 @@
 import type { CourtConfig } from "./types";
 import type { CameraReplayState } from "./replay-state";
 import { replayIndex } from "./recordings";
-import { isHere, OPEN_LEAD_SEC, openingFromQuery, openingLeader, openingMoment, shownIn } from "./replay-opening";
+import { expiredMoment, isHere, LIVE_LAG_SEC, OPEN_LEAD_SEC, openingFromQuery, openingLeader, openingMoment, shownIn } from "./replay-opening";
 
 /** An iPhone before iOS 17.1 has no Media Source (not even Managed Media Source): the page plays HLS natively. */
 function nativeHls(userAgent: string): boolean {
@@ -46,14 +46,18 @@ export async function openingPreloads(
       asked && (info[asked]?.segments ?? 0) > 0 && court.cameras.some((c) => c.path === asked) ? asked : "all";
     // the moment (replay-console's opening effect, then its players' effect)
     const o = openingFromQuery(search, state.now, Date.now(), process.env.NODE_ENV !== "production");
+    // a moment no longer kept: the page opens live (replay-console's banner)
+    const expired =
+      o.tooOld !== undefined ||
+      (o.at !== null && expiredMoment(o.at, state.now, court.retentionHours * 3600_000, info));
     const wall =
-      o.at ??
+      (expired ? null : o.at) ??
       (o.ago !== null
         ? null
         : openingMoment(
             court.cameras.filter((c) => shownIn(focus, c) && isHere(c, info)),
             info,
-            o.back ?? OPEN_LEAD_SEC,
+            expired ? LIVE_LAG_SEC : (o.back ?? OPEN_LEAD_SEC),
           ));
     if (wall === null) return [];
     const leader = openingLeader(

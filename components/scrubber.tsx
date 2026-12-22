@@ -49,6 +49,7 @@ export function Scrubber({
   onCommit,
   thumbAt,
   filmCamera = "",
+  filmHold = false,
   onThumbError,
 }: {
   from: number;
@@ -69,6 +70,9 @@ export function Scrubber({
   /** The keyframe thumbnail of moment `ms` on the camera the clock follows -- its URL and the keyframe's own moment,
    *  up to a GOP (1-2 s) before `ms` -- or null (none, or not known). */
   filmCamera?: string;
+  /** The video is playing (2026-12-21, the owner: the strip must show while it plays too): the window pages along with
+   *  the playhead, and the strip on screen stays until the next window's pictures are in, so it does not blink. */
+  filmHold?: boolean;
   thumbAt?: (ms: number) => Thumb | null;
   /** A thumbnail from thumbAt failed to load (the console stops asking for a while after a few). */
   onThumbError?: (url: string) => void;
@@ -102,19 +106,37 @@ export function Scrubber({
     return [v, v + s];
   };
   const [vFrom, vTo] = drag ? [drag.vFrom, drag.vTo] : viewFor(current, anchor);
-  // A short strip on the paused camera only. Give full-resolution seeks and frame stepping priority.
+  // A short strip of keyframes under the bar, paused or playing (it was paused only, to give full-resolution seeks and frame
+  // stepping priority; the pictures are small, immutable and fetched at low priority, and a drag still hides the strip).
+  // Playing, the window pages along with the playhead: the strip on screen stays until the next one's pictures are in.
   const thumbReader = useRef(thumbAt);
   useEffect(()=>{thumbReader.current=thumbAt;},[thumbAt]);
+  const holdRef = useRef(filmHold);
+  useEffect(()=>{holdRef.current=filmHold;},[filmHold]);
   const stripKey = filmCamera && !drag && s<=60_000 ? [filmCamera,vFrom,vTo].join("/") : "";
   const [strip,setStrip]=useState<{key:string;urls:string[]}>({key:"",urls:[]});
   useEffect(()=>{
     if(!stripKey || (navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData)return;
+    let alive=true;
+    let late:ReturnType<typeof setTimeout>|undefined;
     const timer=setTimeout(()=>{
       const n=Math.min(14,Math.max(4,Math.floor((track.current?.clientWidth||400)/90)));
       const urls=Array.from({length:n},(_,i)=>thumbReader.current?.(vFrom+(vTo-vFrom)*(i+.5)/n)?.url||"");
-      if(urls.some(Boolean))setStrip({key:stripKey,urls});
-    },380);
-    return ()=>clearTimeout(timer);
+      if(!urls.some(Boolean))return;
+      const apply=()=>{if(alive)setStrip({key:stripKey,urls});};
+      if(!holdRef.current)return apply();
+      // playing: load them first (then the strip swaps in whole), or after 1.5 s with whatever has come
+      let left=urls.filter(Boolean).length;
+      const one=()=>{if(--left<=0)apply();};
+      for(const u of urls){
+        if(!u)continue;
+        const im=new Image();
+        im.fetchPriority="low";
+        im.onload=one;im.onerror=one;im.src=u;
+      }
+      late=setTimeout(apply,1500);
+    },holdRef.current?120:380);
+    return ()=>{alive=false;clearTimeout(timer);if(late)clearTimeout(late);};
   },[stripKey,vFrom,vTo]);
   const vSpan = Math.max(1, vTo - vFrom);
   const pct = (ms: number) => ((ms - vFrom) / vSpan) * 100;
@@ -206,7 +228,9 @@ export function Scrubber({
   return (
     <div className="space-y-1 select-none">
       <div className="flex items-center gap-1 text-xs" style={{ color: "var(--muted)" }}>
-        <span className="tabular-nums">{fmtClock(vFrom)}</span>
+        {/* on a phone the two window times and the chips do not fit one line (2026-12-22): the chips keep it, the clock in
+            the header and the label above the finger still say the time */}
+        <span className="tabular-nums max-[440px]:hidden">{fmtClock(vFrom)}</span>
         <div className="flex-1 flex justify-center gap-1 min-w-0">
           {SPANS.filter((z) => z.ms === null || z.ms < full).map((z) => (
             <button
@@ -219,7 +243,7 @@ export function Scrubber({
             </button>
           ))}
         </div>
-        <span className="tabular-nums">{fmtClock(vTo)}</span>
+        <span className="tabular-nums max-[440px]:hidden">{fmtClock(vTo)}</span>
       </div>
 
       {zoomed && (
@@ -297,7 +321,7 @@ export function Scrubber({
           onPointerCancel={end}
           onPointerLeave={() => !drag && setHover(null)}
         >
-          {stripKey && stripKey===strip.key && <div className="rd-film" aria-hidden>
+          {stripKey && strip.urls.length>0 && (stripKey===strip.key || filmHold) && <div className="rd-film" aria-hidden>
             {strip.urls.map((url,i)=><div key={i}>
               {/* eslint-disable-next-line @next/next/no-img-element -- authenticated keyframes with immutable URLs */}
               {url && <img key={url} alt="" src={url} decoding="async" fetchPriority="low"

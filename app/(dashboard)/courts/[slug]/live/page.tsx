@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { getCourt, liveCameras } from "@/lib/courts";
+import { neverConnected } from "@/lib/court-presence";
+import { CourtWaiting } from "@/components/court-waiting";
 import { knownOffsets } from "@/lib/offsets";
 import type { CourtConfig } from "@/lib/types";
 import { LiveGrid } from "@/components/live-grid";
@@ -15,6 +17,8 @@ export default async function CourtLivePage({ params }: { params: Promise<{ slug
   // brings them -- the poll leaves them out until they are known, never sends made-up zeros.
   const [court, offsets] = await Promise.all([getCourt(slug), knownOffsets()]);
   if (!court) notFound();
+  // no camera has ever connected: one calm line instead of black tiles and dead buttons
+  if (await neverConnected(court)) return <CourtWaiting court={court} />;
   // The club's cameras always get a tile; the detector cameras only while the
   // detector PC is publishing them (most of the time it is not at the court).
   // The grid asks /api/live/cameras and picks up a detector camera that

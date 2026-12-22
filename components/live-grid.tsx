@@ -141,6 +141,8 @@ const AWAY_MS = 30_000;
 /** How often the page asks which cameras to show (ms): the detector PC's high-speed cameras join an open page when
  *  its run starts, and leave when it stops. The answer also brings the Align offsets. */
 const CAMERAS_EVERY_MS = 6000;
+/** A tile with no picture and no reported failure is "connecting" this long, then "no signal". */
+const CONNECT_GRACE_MS = 12_000;
 /** A detector camera that leaves the publishing list keeps its tile this long, reconnecting (ms): a short upload
  *  drop caught by the poll used to remove the tile and rebuild it cold at the next poll, 6-12 s later. */
 const LINGER_MS = 15_000;
@@ -702,6 +704,7 @@ export function HlsPlayer({
   className,
   onClock,
   onLive,
+  onDown,
   onBlocked,
 }: {
   src: string;
@@ -720,6 +723,8 @@ export function HlsPlayer({
   onClock?: (clock: LiveClock | null) => void;
   /** Whether the tile shows a moving picture (the page's "Live" reads it). */
   onLive?: (live: boolean) => void;
+  /** Whether it failed to get one (not merely still connecting). */
+  onDown?: (down: boolean) => void;
   /** Whether the browser refused to play without a tap. */
   onBlocked?: (blocked: boolean) => void;
 }) {
@@ -730,15 +735,27 @@ export function HlsPlayer({
   const [playing, setPlaying] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const latest = useRef({ active, delay, rewound, onClock, onLive, onBlocked });
+  const latest = useRef({ active, delay, rewound, onClock, onLive, onDown, onBlocked });
   useEffect(() => {
-    latest.current = { active, delay, rewound, onClock, onLive, onBlocked };
+    latest.current = { active, delay, rewound, onClock, onLive, onDown, onBlocked };
   });
   const live = active && playing && !stalled && !err && !blocked;
+  // a camera that left the list says it reconnects (unless its picture still moves)
+  const message: Key | null = gone && (!playing || err) ? "lg.reconnecting" : err;
   useEffect(() => {
     latest.current.onLive?.(live);
   }, [live]);
   useEffect(() => () => latest.current.onLive?.(false), []);
+  // the page says "No signal" only for a tile that reported a failure, or that has been trying for a while: every
+  // opening used to flash it in red while the pictures were still on their way
+  useEffect(() => {
+    const report = (down: boolean) => latest.current.onDown?.(down);
+    if (!active || live || blocked) return report(false);
+    if (message) return report(true);
+    // (no "false" here: a tile that failed stays failed while it retries, until its picture moves)
+    const t = setTimeout(report, CONNECT_GRACE_MS, true);
+    return () => clearTimeout(t);
+  }, [active, live, message, blocked]);
 
   useEffect(() => {
     const video = ref.current;
@@ -770,8 +787,6 @@ export function HlsPlayer({
     if (kick) tile.current?.kick();
   }, [kick]);
 
-  // a camera that left the list says it reconnects (unless its picture still moves)
-  const message: Key | null = gone && (!playing || err) ? "lg.reconnecting" : err;
   return (
     <div className="relative w-full h-full">
       <video
@@ -996,6 +1011,8 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   // the tiles showing a moving picture now
   const [liveSet, setLiveSet] = useState<Record<string, boolean>>({});
   const liveNow = useRef<Record<string, boolean>>({});
+  // the tiles that reported no signal (a failure, or too long without a picture)
+  const [downSet, setDownSet] = useState<Record<string, boolean>>({});
   // the tiles whose browser wants a tap before playing, and the page's answer to that tap
   const [blockedSet, setBlockedSet] = useState<Record<string, boolean>>({});
   const [kick, setKick] = useState(0);
@@ -1188,8 +1205,10 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   const liveCount = onScreen.filter((c) => liveSet[c.path]).length;
   const blocked = onScreen.some((c) => blockedSet[c.path]);
   const anyLive = liveCount > 0;
+  // red "No signal" only when every tile on screen reported it; until then they are connecting
+  const allDown = onScreen.every((c) => downSet[c.path]);
 
-  const tileLive = (path: string, club: boolean, on: boolean) => {
+  const tileLive =(path: string, club: boolean, on: boolean) => {
     liveNow.current[path] = on;
     setLiveSet((m) => (!!m[path] === on ? m : { ...m, [path]: on }));
     // the club's angles had the line to themselves until their first pictures: now the high-speed cameras start
@@ -1308,6 +1327,10 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   };
   /** -10 s / -30 s (J): `by` s further back (negative: forward). */
   const rewindBy = (by: number) => move((from) => from + by);
+
+  /** "Replay last 10 s" / "-30 s" (2026-12-21, the owner: it should open the replay page): the replay page, `back` s before
+   *  the frame on screen, playing. It used to rewind the live tiles in place; that is still the J key and the strip. */
+  const replayBack = (back: number) => handOff(moving(), back, false);
 
   const skip = (seconds: number, path?: string) => {
     // Forward from the live edge must never open the archive with a future date.
@@ -1508,13 +1531,13 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
       <div className="ls-bar">
         <div className="ls-title">
           <Link href="/courts" prefetch={false} aria-label={T("c.backToCourts")}><ArrowLeft aria-hidden /></Link>
-          <h1>{court.name}</h1>
+          <h1 className="display">{court.name}</h1>
         </div>
         {cams.length > 1 && !fullShown && (
           <div className="ls-views" role="group" aria-label={T("lg.cameraShown")}>
             <button aria-pressed={focusNow === "all"} onClick={() => chooseFocus("all")}>
               <Grid2X2 aria-hidden />{cams.length === 2 ? T("lg.both") : T("lg.all")}
-              {cams.length > 2 && <span aria-hidden>{cams.length}</span>}
+              {cams.length > 2 && <span>{cams.length}</span>}
             </button>
             {groups.length > 1 && groups.map(g => (
               <button key={g} aria-pressed={focusNow === `group:${g}`} onClick={() => chooseFocus(`group:${g}`)}>
@@ -1527,7 +1550,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
               <span>{camLabel(lang, cams.find(c => c.path === focusNow)?.label) ?? T("lg.focus")}</span>
               <ChevronDown aria-hidden />
               <select
-                aria-label={T("lg.showOne")}
+                aria-label={`${T("lg.focus")}: ${T("lg.showOne")}`}
                 value={cams.some(c => c.path === focusNow) ? focusNow : ""}
                 onChange={e => chooseFocus(e.target.value || "all")}
               >
@@ -1551,9 +1574,11 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
               {rw.paused ? T("lg.paused") : T("c.replay")}{rw.depth >= .5 && ` · ${fmtDepth(rw.depth, T("u.s"))}`}
             </span>
           ) : (
-            <span className={`pill ${liveCount ? "pill-live" : "pill-bad"}`} title={T("lg.camsTip", { k: liveCount, n: onScreen.length })}>
+            <span className={`pill ${liveCount ? "pill-live" : allDown ? "pill-bad" : "pill-quiet"}`} title={T("lg.camsTip", { k: liveCount, n: onScreen.length })}>
               {liveCount > 0 && <span className="dot live" />}
-              {liveCount ? (liveCount < onScreen.length ? T("lg.liveK", { k: liveCount, n: onScreen.length }) : T("c.live")) : T("lg.noSignal")}
+              {liveCount
+                ? liveCount < onScreen.length ? T("lg.liveK", { k: liveCount, n: onScreen.length }) : T("c.live")
+                : allDown ? T("lg.noSignal") : `${T("c.connecting")}…`}
             </span>
           )}
         </div>
@@ -1591,7 +1616,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
                     </button>
                   </div>
                 )}
-                <ZoomPan className="ls-video" skip={seconds => skip(seconds, cam.path)}>
+                <ZoomPan className="ls-video" skip={seconds => skip(seconds, cam.path)} label={camLabel(lang, cam.label)}>
                   <HlsPlayer
                     src={`/api/video/hls/${encodeURIComponent(cam.path)}/index.m3u8`}
                     active={shown && (club || detectorsMayStart)}
@@ -1608,6 +1633,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
                       }
                     }}
                     onLive={(on) => tileLive(cam.path, club, on)}
+                    onDown={(on) => setDownSet((m) => (!!m[cam.path] === on ? m : { ...m, [cam.path]: on }))}
                     onBlocked={(on) => setBlockedSet((m) => (!!m[cam.path] === on ? m : { ...m, [cam.path]: on }))}
                   />
                 </ZoomPan>
@@ -1637,16 +1663,17 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
         <div className="ls-position">
           <span className="ls-time">{rw ? fmtDepth(rw.depth, T("u.s")) : T("lg.lastN", { n: REWIND_RANGE_S })}</span>
           <LiveRewindBar depth={rw?.depth ?? 0} held={rw?.held ?? liveHeld} onSeek={seekDepth} className="ls-rail" />
-          <button className="ls-return" onClick={goLive} title={T("lg.backLiveTip")} aria-label={T("c.liveCaps")} disabled={!rw}>
-            <span className="dot live" aria-hidden />{rw ? T("lg.backLive") : T("c.live")}
+          <button className="ls-return" onClick={goLive} title={T("lg.backLiveTip")} disabled={!rw}>
+            {/* red only while there is a live picture to speak of */}
+            <span className={`dot ${anyLive || rw ? "live" : ""}`} aria-hidden />{rw ? T("lg.backLive") : T("c.live")}
           </button>
         </div>
         <div className="instant-row ls-actions">
           <div className="ls-jumps">
-            <button className="ls-last" onClick={() => rewindBy(10)} title={T("lg.back10Tip")} aria-label={T("lg.back10")}>
+            <button className="ls-last" onClick={() => replayBack(10)} title={T("lg.back10Tip")}>
               <History aria-hidden /><span className="ls-wide">{T("lg.replay10")}</span><span className="ls-short">{T("lg.back10")}</span>
             </button>
-            <button onClick={() => rewindBy(30)} title={T("lg.back30Tip")}>{T("lg.back30")}</button>
+            <button onClick={() => replayBack(30)} title={T("lg.back30Tip")}>{T("lg.back30")}</button>
           </div>
           <div className="ls-transport" role="group" aria-label={T("lg.playback")}>
             <button onClick={() => skip(-3)} aria-label={T("lg.back3")} title={T("lg.back3Tip")}>
@@ -1662,7 +1689,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
           </div>
           <div className="ls-open">
             <span className="ls-hint">{T("lg.hint")}</span>
-            <Link href={`/courts/${court.slug}`} prefetch={false} onClick={onReplayClick} aria-label={T("c.replay")}
+            <Link href={`/courts/${court.slug}`} prefetch={false} onClick={onReplayClick}
               title={T("lg.fullTip")}>
               <SlidersHorizontal aria-hidden /><span className="ls-wide">{T("lg.fullReplay")}</span><span className="ls-short">{T("c.replay")}</span>
             </Link>

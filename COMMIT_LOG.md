@@ -2,6 +2,53 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
+
+## 2026-12-22 — UX swarm fixes: one menu, calmer look, clearer replay (not deployed)
+
+From `padel_analytics/inout/ux_swarm_2026-12-22/REPORT.md`; record in its `fix_round/FIX_ROUND.md`.
+- Header: the same items, words and order as the court website; three items plus More on phones; players get Live game,
+  Results and Players; skip links; Sign out asks first.
+- Courts is the control room: one status line, Replay / Live / last 10-30-60 s per court; courts with no camera are quiet
+  cards; `/cameras` and `/replay` ask which court instead of redirecting; branded error pages.
+- Replay: the camera that made the call is taken and tagged; the verdict no longer covers the landing spot; the skip
+  buttons carry their unit; Frame and Timeline are labelled; an expired `?at=` says so.
+- Look: the separate blue-grey palettes removed, decorative animations and glows removed, narrower Russian and Azerbaijani
+  face, fewer spaced capitals.
+- Checks: `tsc --noEmit`, eslint on the changed files, staged build, `tablet-check.mjs` 24 of 24, screenshots EN / RU / AZ.
+  Not tried with real cameras.
+
+---
+
+## 2026-12-21 — The replay bar's picture strip shows while the video plays (not deployed)
+
+The owner: the preview strip under the bar showed only when the video was paused ("I need to see it when a video is playing too").
+- `components/replay-console.tsx` gave the scrubber a film camera only when `!ui.playing` ("paused only, to give seeks and frame stepping
+  priority"). Now it always does, plus `filmHold={ui.playing}`. `components/scrubber.tsx`: playing, the 30 s / 1 m window pages along with
+  the playhead, so the strip on screen STAYS until the next window's pictures are in (preloaded at low priority, swapped in whole, or after
+  1.5 s with what has come; 120 ms debounce instead of 380) instead of blanking at each page turn. A drag still hides it, the data-saver
+  opt-out is kept, paused behaves as before. The pictures are the same small immutable keyframe JPEGs the server already makes.
+- Checked in Chrome on the simulation: 129 samples over 14 s of playback (two page turns): the strip was never missing, 13 of 13 pictures
+  loaded at every sample; the hover preview bubble works while playing ("PREVIEW -1.0 s"); paused unchanged; typecheck and lint clean.
+
+## 2026-12-21 — The live page's "Replay last 10 s" opens the replay page (not deployed)
+
+The owner, looking at the live page in the simulation: "when I click Replay last 10 s it should navigate me to the replay page". It used to
+rewind the live tiles in place (a "REPLAY · -10 s" strip with Back to live); only the "Full replay" link opened the replay page.
+- `components/live-grid.tsx`: **Replay last 10 s** and **-30 s** now call `replayBack(back)` = the existing `handOff(moving(), back, false)`: the
+  replay page `back` s before the frame on screen (`?ago=` = the tile's latency + back, on the court clock), playing. The J key, the strip and
+  the double-tap skips still rewind in place (and still hand off to the replay page when the picture cannot hold the moment).
+- The two tooltips (they said "Back 10 seconds on these pictures (J)") reworded in EN / RU / AZ: "Open the replay page, 10 seconds back".
+- Checked in Chrome on the simulation's VAR site: the click went to `/courts/court1?ago=13.089` (3.1 s of delay + 10), not paused; the replay
+  clock advanced 3 s in 3 s with both pictures playing; -30 s went to `?ago=33.089`; typecheck and lint clean. **Not deployed:** the VPS has
+  the previous version (build qJksf72Dn24rgRhkTAIfu); it needs an export and a deploy.
+
+## 2026-12-21 — Deployed: the site in English, Russian and Azerbaijani, and the walk-through fixes (public 87b6cc6, build qJksf72Dn24rgRhkTAIfu)
+
+On the owner's "push all changes and deploy". Exported to the public repository (50 files: lib/i18n, the language switch, the session
+banner, the header's court memory; nothing deleted; the secret scan found placeholders only), on the server `git fetch` + `reset --hard
+origin/main` + `up -d --build web` (99 s; infra unchanged, so MediaMTX was not touched). Checked: `/api/health` ok with 8 cameras listed, the
+new build id, the login page in RU / AZ / EN from the server itself, the public address 200, no errors in the web log. Previous: 615ab4c.
+
 ## 2026-12-21 — A walk-through of the VAR site as a referee and a player: the header opens the right court, a banner when the sign-in ends (not deployed)
 
 Both users (a referee on a tablet, a player on a phone) from the sign-in page to the last page, in the simulator's local

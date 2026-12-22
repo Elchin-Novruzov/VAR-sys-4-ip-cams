@@ -85,7 +85,7 @@ export function ClipPlayers({
             className="relative aspect-video rounded-xl overflow-hidden"
             style={{ background: "#000", border: "1px solid var(--line)" }}
           >
-            <ZoomPan className="w-full h-full">
+            <ZoomPan className="w-full h-full" label={cam.label}>
               <video
                 ref={(el) => {
                   refs.current[cam.path] = el;

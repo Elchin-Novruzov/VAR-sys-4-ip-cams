@@ -1,21 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
-import {
-  animate,
-  motion,
-  useInView,
-  useMotionValue,
-  useReducedMotion,
-  useScroll,
-  useSpring,
-  useTransform,
-} from "motion/react";
-import { ArrowLeftRight, BookmarkPlus, Flag, Link2, RotateCcw, ScanEye } from "lucide-react";
+import { useEffect, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
+import { CirclePlay } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
-import type { Key } from "@/lib/i18n/dictionary";
 
-/** The moving parts of the courts page, the club's VAR control room. */
+/** The parts of the courts page that change while it is open. */
 
 // one shared one-second clock for every LiveClock on the page
 const second = {
@@ -45,138 +35,88 @@ export function LiveClock({ className = "" }: { className?: string }) {
   );
 }
 
-/** A number that counts up when it scrolls into view. */
-export function CountUp({ to, className = "" }: { to: number; className?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true, margin: "-40px" });
-  const reduce = useReducedMotion();
-  const value = useMotionValue(0);
-  const text = useTransform(value, (v) => String(Math.round(v)));
-  useEffect(() => {
-    if (!inView) return;
-    if (reduce) {
-      value.set(to);
-      return;
-    }
-    const c = animate(value, to, { duration: 1.4, ease: [0.2, 0.7, 0.2, 1] });
-    return () => c.stop();
-  }, [inView, reduce, to, value]);
-  return (
-    <motion.span ref={ref} className={`tabular-nums ${className}`}>
-      {text}
-    </motion.span>
-  );
+/** The court computer behind /court (the court website's own API), asked once for every card on the page. */
+type CourtPc =
+  | { kind: "asking" }
+  | { kind: "none" } // no court computer for this visitor: no /court part here, or it does not know this session
+  | { kind: "down" }
+  | { kind: "ok"; slugs: string[]; running: boolean; varCourt: string | null };
+
+const ASKING: CourtPc = { kind: "asking" };
+let pc: CourtPc = ASKING;
+const watchers = new Set<() => void>();
+let again: ReturnType<typeof setTimeout> | undefined;
+
+async function askPc(): Promise<CourtPc> {
+  try {
+    // (manual: where the site has no /court part the request is redirected to a page, which is not an answer)
+    const res = await fetch("/court/api/courts", { cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(8000) });
+    if (res.type === "opaqueredirect" || [401, 403, 404].includes(res.status)) return { kind: "none" };
+    if (!res.ok) return { kind: "down" };
+    if (!res.headers.get("content-type")?.includes("json")) return { kind: "none" };
+    const data = (await res.json()) as { courts?: { slug: string }[]; status?: { phase?: string; var_url?: string | null } };
+    return {
+      kind: "ok",
+      slugs: (data.courts ?? []).map((c) => c.slug),
+      running: ["preparing", "starting", "recording", "stopping"].includes(data.status?.phase ?? ""),
+      // while a game records to this site the court computer says which court it is (".../courts/court1/live")
+      varCourt: /\/courts\/([^/]+)\/live$/.exec(data.status?.var_url ?? "")?.[1] ?? null,
+    };
+  } catch {
+    return { kind: "down" };
+  }
 }
 
-/** Slides a section up into place the first time it scrolls into view. */
-export function Reveal({ children, className = "", delay = 0 }: { children: ReactNode; className?: string; delay?: number }) {
-  return (
-    <motion.div
-      className={className}
-      initial={{ opacity: 0, y: 28 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-60px" }}
-      transition={{ duration: 0.7, delay, ease: [0.2, 0.7, 0.2, 1] }}
-    >
-      {children}
-    </motion.div>
-  );
+async function poll() {
+  clearTimeout(again);
+  if (!watchers.size) return;
+  if (pc === ASKING || document.visibilityState === "visible") {
+    pc = await askPc();
+    watchers.forEach((f) => f());
+  }
+  clearTimeout(again);
+  if (watchers.size) again = setTimeout(poll, pc.kind === "none" ? 60_000 : 15_000);
 }
 
-/** The four steps: their words are dictionary keys (`ctl.sN.title` / `.text`), looked up where they are drawn. */
-const STEPS: { n: 1 | 2 | 3 | 4; art: ReactNode }[] = [
-  {
-    n: 1,
-    art: (
-      <div className="relative grid place-items-center h-full">
-        <RotateCcw className="demo-rewind h-10 w-10 text-[var(--accent)]" aria-hidden />
-        <span className="absolute display text-[0.9rem] text-[var(--accent)] pt-0.5">10</span>
-      </div>
-    ),
+const courtPc = {
+  subscribe(cb: () => void) {
+    watchers.add(cb);
+    if (watchers.size === 1) void poll();
+    return () => {
+      watchers.delete(cb);
+      if (!watchers.size) clearTimeout(again);
+    };
   },
-  {
-    n: 2,
-    art: (
-      <div className="relative h-full flex items-center px-4">
-        <div className="relative w-full h-3 rounded-full bg-[var(--panel-2)] border border-[var(--line)]">
-          <div className="absolute inset-y-0 left-[30%] w-[34%] review-window rounded-sm" />
-          <Flag className="absolute -top-6 left-[47%] h-4 w-4 text-[var(--ball)]" aria-hidden />
-          <div className="demo-rock absolute -top-1.5 -bottom-1.5 w-1 -ml-0.5 rounded-full bg-[var(--accent)] shadow-[0_0_10px_rgba(206,255,101,0.8)]" />
-        </div>
-        <ArrowLeftRight className="absolute right-3 bottom-2 h-4 w-4 muted" aria-hidden />
-      </div>
-    ),
-  },
-  {
-    n: 3,
-    art: (
-      <div className="h-full flex items-center justify-center gap-3">
-        <div className="h-12 w-16 rounded-md border border-[var(--line-strong)] bg-[#0c1a10] grid place-items-center">
-          <ScanEye className="h-5 w-5 muted" aria-hidden />
-        </div>
-        <div className="demo-sync h-0.5 w-8 bg-[var(--accent)] shadow-[0_0_8px_rgba(206,255,101,0.8)]" />
-        <div className="h-12 w-16 rounded-md border border-[var(--line-strong)] bg-[#0c1a10] grid place-items-center">
-          <ScanEye className="h-5 w-5 muted" aria-hidden />
-        </div>
-      </div>
-    ),
-  },
-  {
-    n: 4,
-    art: (
-      <div className="h-full grid place-items-center">
-        <div className="demo-pop flex items-center gap-2 rounded-full px-3 py-1.5 bg-[var(--accent-2)] text-[var(--accent)] text-sm font-semibold">
-          <BookmarkPlus className="h-4 w-4" aria-hidden />
-          <SavedWord />
-          <Link2 className="h-4 w-4" aria-hidden />
-        </div>
-      </div>
-    ),
-  },
-];
+  now: () => pc,
+};
 
-function SavedWord() {
-  return <>{useT()("ctl.saved")}</>;
-}
-
-/** "How a review works": four steps, a lime line that fills as the page
- *  scrolls through them (down the side on a phone, along the top on a
- *  bigger screen), each card rising in turn. */
-export function ReviewSteps() {
+/** On the card of the court the court computer serves: START (that court's START page), or the running game.
+ *  `fallback` is the court it serves when no game says so (COURT_PC_COURT, else court1). */
+export function CourtPcLink({ court, fallback }: { court: string; fallback: string }) {
   const t = useT();
-  const ref = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({ target: ref, offset: ["start 85%", "end 55%"] });
-  const progress = useSpring(scrollYProgress, { stiffness: 120, damping: 24 });
+  const s = useSyncExternalStore(courtPc.subscribe, courtPc.now, () => ASKING);
+  if (s.kind === "none" || court !== ((s.kind === "ok" && s.varCourt) || fallback)) return null;
+  // the same height while asking, so the card does not jump when the answer comes
+  if (s.kind === "asking") return <div className="col-span-2 min-h-11" aria-hidden />;
+  if (s.kind === "down") return <p className="col-span-2 min-h-11 grid place-items-center text-center text-sm muted">{t("cr.noPc")}</p>;
+  const href = s.running ? "/court/#/live" : s.slugs.length === 1 ? `/court/#/court/${encodeURIComponent(s.slugs[0])}` : "/court/#/";
   return (
-    <div ref={ref} className="relative">
-      {/* the line: vertical on a phone, horizontal from md up */}
-      <div className="md:hidden absolute left-[1.15rem] top-2 bottom-2 w-px bg-[var(--line)]" aria-hidden>
-        <motion.div className="absolute inset-0 origin-top bg-[var(--accent)]" style={{ scaleY: progress }} />
-      </div>
-      <div className="hidden md:block absolute left-6 right-6 top-[1.15rem] h-px bg-[var(--line)]" aria-hidden>
-        <motion.div className="absolute inset-0 origin-left bg-[var(--accent)]" style={{ scaleX: progress }} />
-      </div>
-      <ol className="relative grid gap-4 md:grid-cols-4">
-        {STEPS.map((s, i) => (
-          <motion.li
-            key={s.n}
-            className="relative pl-12 md:pl-0 flex flex-col"
-            initial={{ opacity: 0, y: 24 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-40px" }}
-            transition={{ duration: 0.6, delay: i * 0.12, ease: [0.2, 0.7, 0.2, 1] }}
-          >
-            <span className="absolute left-0 md:static grid place-items-center h-[2.3rem] w-[2.3rem] rounded-full display text-xl pt-0.5 bg-[var(--bg)] border border-[var(--accent)] text-[var(--accent)] md:mb-4">
-              {i + 1}
-            </span>
-            <div className="card p-4 space-y-3 flex-1">
-              <div className="h-20 rounded-xl bg-black/30 border border-[var(--line)] overflow-hidden">{s.art}</div>
-              <h3 className="display text-2xl">{t(`ctl.s${s.n}.title` as Key)}</h3>
-              <p className="text-sm muted">{t(`ctl.s${s.n}.text` as Key)}</p>
-            </div>
-          </motion.li>
-        ))}
-      </ol>
-    </div>
+    // (a plain link: /court is the court computer's own site, not a page of this one)
+    <a href={href} className="btn btn-ghost col-span-2">
+      {s.running ? <span className="dot live" aria-hidden /> : <CirclePlay className="icon text-[var(--accent)]" aria-hidden />}
+      {t(s.running ? "cr.openGame" : "cr.start")}
+    </a>
   );
+}
+
+/** Asks the server for the page again while it is on screen: a court waiting for its first camera opens by itself. */
+export function RefreshWhileVisible({ seconds }: { seconds: number }) {
+  const router = useRouter();
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, seconds * 1000);
+    return () => clearInterval(id);
+  }, [router, seconds]);
+  return null;
 }

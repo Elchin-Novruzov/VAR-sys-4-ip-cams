@@ -12,12 +12,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function Heading({ t }: { t: ServerT }) {
   return (
-    <div className="space-y-1">
-      <div className="eyebrow rise">Padel Center Baku · VAR</div>
-      <h1 className="display text-6xl sm:text-7xl rise" style={{ ["--d" as string]: "60ms" }}>
-        {t("clips.title")}
-      </h1>
-    </div>
+    <h1 className="display text-5xl sm:text-6xl rise">
+      {t("clips.title")}
+    </h1>
   );
 }
 

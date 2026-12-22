@@ -94,24 +94,13 @@ export function CourtArt({
   );
 }
 
-/** What an end camera sees: a light wedge into the court with a scan line
- *  sweeping across it while the camera streams. */
+/** What an end camera sees: a light wedge into the court while the camera streams (still: the sweeping scan line
+ *  and the blinking lamp went on 2026-12-22, a control room does not perform). */
 function ViewCone({ x, dir, on }: { x: number; dir: 1 | -1; on: boolean }) {
   const reach = x + dir * 122;
   return (
     <g style={{ opacity: on ? 1 : 0.35 }}>
       <path d={`M ${x} 50 L ${reach} -4 L ${reach} 104 Z`} fill="#ceff65" fillOpacity={on ? 0.07 : 0.03} />
-      {on && (
-        <line x1={x} y1={50} x2={reach} y2={50} stroke="#ceff65" strokeOpacity="0.55" strokeWidth="0.6">
-          <animateTransform
-            attributeName="transform"
-            type="rotate"
-            values={`-22 ${x} 50;22 ${x} 50;-22 ${x} 50`}
-            dur={dir === 1 ? "5s" : "5.6s"}
-            repeatCount="indefinite"
-          />
-        </line>
-      )}
     </g>
   );
 }
@@ -120,9 +109,7 @@ function CamMark({ x, on }: { x: number; on: boolean }) {
   return (
     <g transform={`translate(${x} 50)`}>
       <rect x="-4.5" y="-4.5" width="9" height="9" rx="2.5" fill="#080908" stroke={on ? "#ceff65" : "#3a4a3e"} strokeWidth="1" />
-      <circle r="1.8" fill={on ? "#ceff65" : "#3a4a3e"}>
-        {on && <animate attributeName="opacity" values="1;0.35;1" dur="1.6s" repeatCount="indefinite" />}
-      </circle>
+      <circle r="1.8" fill={on ? "#ceff65" : "#3a4a3e"} />
     </g>
   );
 }

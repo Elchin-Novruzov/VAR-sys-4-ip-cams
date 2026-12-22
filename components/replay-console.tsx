@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeftRight,
   BookmarkPlus,
   ChartGantt,
-  Box, Crosshair, Eye, Focus, Grid3x2, PanelsTopLeft, Scan, Activity,
+  Box, Clock3, Crosshair, Eye, Focus, Grid3x2, PanelsTopLeft, Scan, Activity,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -41,12 +42,13 @@ import {
   type CourtPoint,
 } from "./points-strip";
 import { fmtClock } from "@/lib/time";
+import { teamName } from "@/lib/team-name";
 import { useLang, useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import { camLabel, translateKnown, type Vars } from "@/lib/i18n/translate";
 import { AHEAD, BEHIND, CameraPlayer, pickEngine, type Engine, type WallRange } from "@/lib/replay-player";
 // where the page opens and which camera leads: shared with the server, which preloads that camera's first segment
-import { isHere, OPEN_LEAD_SEC, openingFromQuery, openingLeader, openingMoment, shownIn } from "@/lib/replay-opening";
+import { expiredMoment, isHere, LIVE_LAG_SEC, OPEN_LEAD_SEC, openingFromQuery, openingLeader, openingMoment, shownIn } from "@/lib/replay-opening";
 export { openingFromQuery, openingLeader } from "@/lib/replay-opening";
 import { ZoomPan } from "./zoom-pan";
 import { Scrubber } from "./scrubber";
@@ -64,9 +66,6 @@ const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
  *  stretch a review rocks back and forth over. */
 const REVIEW_BEFORE_MS = 2000;
 const REVIEW_AFTER_MS = 1000;
-/** "Live" plays this far behind the newest segment, so playback never runs
- *  into the edge and stalls while the next two seconds are recorded. */
-const LIVE_LAG_SEC = 6;
 const STATE_EVERY_MS = 5000;
 const TICK_MS = 100;
 /** A tile shows its spinner only after waiting this long (no flicker on
@@ -124,6 +123,11 @@ const OVERLAY_EVERY_MS = 10_000;
 
 /** The 120 fps view of a maximized detector camera: on unless the viewer turned it off (components/hifps-layer.tsx). */
 const HIFPS_PREF_KEY = "var.hifps";
+/** The timeline switch (filmstrip, bar, range chips) as the viewer left it on this device. */
+const TIMELINE_KEY = "var.timeline";
+/** A tablet on its side with little height: the timeline starts off there. Up to 850 px, so an iPad Pro 11 (834)
+ *  too: with the timeline, the point strip and an incident its second deck row fell off the screen. */
+const SHORT_TOUCH = "(pointer: coarse) and (min-width: 640px) and (min-height: 600px) and (max-height: 850px) and (orientation: landscape)";
 /** Incidents marked on this court, kept in this browser so a reload (or the page reopened from the live
  *  page) does not lose a judge's marks; the ones older than the buffer drop out by themselves. */
 const MARKS_KEY = (court: string) => `var.marks.${court}`;
@@ -297,16 +301,53 @@ export function exactReachable(edges: (number | null)[], target: number): boolea
  *
  *  `initialState`: the body of /api/replay/state rendered with the page (app/(dashboard)/courts/[slug]/page.tsx),
  *  so the players start at hydration instead of after a first poll; null when the server could not make it. */
+/** The width of the black bar beside the picture of camera `path` (its video is object-contain in its tile), while
+ *  `path` is given: the verdict of the call on screen goes there, never over the picture (UX C044). 0 = no bar. */
+function useSideBar(
+  path: string | undefined,
+  tiles: React.RefObject<Record<string, HTMLDivElement | null>>,
+  videos: React.RefObject<Record<string, HTMLVideoElement | null>>,
+): number {
+  const [bar, setBar] = useState<{ path: string; w: number } | null>(null);
+  useEffect(() => {
+    const tile = path ? tiles.current[path] : null;
+    const video = path ? videos.current[path] : null;
+    if (!path || !tile || !video) return;
+    const measure = () => {
+      const r = tile.getBoundingClientRect();
+      const ar = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 16 / 9;
+      setBar({ path, w: Math.floor((r.width - Math.min(r.width, r.height * ar)) / 2) });
+    };
+    // (the observer reports once on observe, then on every resize)
+    const ro = new ResizeObserver(measure);
+    ro.observe(tile);
+    video.addEventListener("resize", measure);
+    return () => {
+      ro.disconnect();
+      video.removeEventListener("resize", measure);
+    };
+  }, [path, tiles, videos]);
+  return path && bar?.path === path ? bar.w : 0;
+}
+/** The verdict card needs this much black bar beside the picture to sit in it. */
+const SIDE_CARD_MIN_PX = 132;
+
 export function ReplayConsole({
   court,
   initialState = null,
+  marksExpected = false,
 }: {
   court: CourtConfig;
   initialState?: { now?: number; cameras: Record<string, unknown> } | null;
+  /** The court PC sent calls or points inside the buffer: the point strip's place is kept while they load. */
+  marksExpected?: boolean;
 }) {
   // the visitor's language (lib/i18n): `T("key", { vars })`; `lang` for the server's own messages
   const T = useT();
   const lang = useLang();
+  // opened from the live page (its Replay, its rewinds: ?ago= / ?back=): back goes there, else to the courts
+  const query = useSearchParams();
+  const fromLive = query.has("ago") || query.has("back");
   const cams = court.cameras;
   const [engine, setEngine] = useState<Engine | null | undefined>(undefined);
   const initialCams = (initialState?.cameras ?? {}) as Record<string, CamInfo>;
@@ -366,6 +407,7 @@ export function ReplayConsole({
   const [overlays, setOverlays] = useState<{ drawings: boolean; analytics: boolean }>({ drawings: false, analytics: false });
   /** The court PC's line calls and points, per game (lib/marks.ts), on each mark's camera clock. */
   const [markGames, setMarkGames] = useState<CourtMarks[]>([]);
+  const [courtMarksIn, setCourtMarksIn] = useState(false);
   const tracker = useCallReview();
   const [modelOpen,setModelOpen] = useState(false);
   const [detail,setDetail] = useState(false);
@@ -391,8 +433,16 @@ export function ReplayConsole({
   const stingerTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [flashKey, setFlashKey] = useState(0);
   const openLead = useRef(OPEN_LEAD_SEC);
+  /** 0.25× set by going to a contact: live, an instant replay or a point puts 1× back (UX C140). */
+  const autoSlow = useRef(false);
   /** `?ago=` waiting for a server clock (no state came with the page): the first state poll's clock resolves it. */
   const pendingAgo = useRef<number | null>(null);
+  /** `?at=` with no state with the page: whether it is still kept is judged on the first state poll. */
+  const pendingAt = useRef<number | null>(null);
+  /** A moment asked for that the recorder no longer keeps (the court's retention, 4 h): the page opened live and a
+   *  banner says so, until it is closed. */
+  const [tooOld, setTooOld] = useState<number | null>(null);
+  const keptMs = court.retentionHours * 3600_000;
   /** A paused opening at an exact moment (?at=, ?ago=) the recordings may not reach yet: the live page's Replay asks
    *  for the frame it showed, ~3 s behind live, while the newest recorded segment trails arrival by 2-5 s, so the
    *  players open on the newest frame they have. Once the playlist reaches the moment (within `until`), the tick
@@ -522,9 +572,22 @@ export function ReplayConsole({
       // a development build: any moment, for old test recordings
       process.env.NODE_ENV !== "production",
     );
+    // a moment no longer kept: open live and say so, never show another moment as if it were that one
+    const gone =
+      o.tooOld ??
+      (o.at !== null && typeof init?.now === "number" &&
+      expiredMoment(o.at, init.now, keptMs, init.cameras as Record<string, CamInfo>)
+        ? o.at
+        : undefined);
+    if (gone !== undefined) {
+      openLead.current = LIVE_LAG_SEC;
+      const t = setTimeout(() => setTooOld(gone), 0);
+      return () => clearTimeout(t);
+    }
     if (o.paused) wantPlay.current = false;
     if (o.at !== null) {
       const at = o.at;
+      if (!init && o.ago === null) pendingAt.current = at;
       lastWall.current = at;
       if (o.paused) openExact.current = { wall: at, until: performance.now() + OPEN_EXACT_MS };
       const t = setTimeout(() => act.current.showStinger("rc.stReplay", fmtClock(at)), 0);
@@ -540,7 +603,7 @@ export function ReplayConsole({
     openLead.current = back;
     const t = setTimeout(() => act.current.showStinger("rc.stReplay", { key: "rc.stLast", vars: { n: back } }), 0);
     return () => clearTimeout(t);
-  }, []);
+  }, [keptMs]);
 
   const refreshInfo = useCallback(async () => {
     try {
@@ -548,13 +611,26 @@ export function ReplayConsole({
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { now?: number; cameras: Record<string, CamInfo> };
       // ?ago= without a state rendered with the page: this answer's clock is the server's (lib/replay-state.ts)
-      if (pendingAgo.current !== null && typeof data.now === "number") {
-        const at = data.now - pendingAgo.current * 1000;
+      const asked =
+        pendingAgo.current !== null && typeof data.now === "number"
+          ? data.now - pendingAgo.current * 1000
+          : pendingAt.current;
+      if (asked !== null && typeof data.now === "number") {
+        const ago = pendingAgo.current !== null;
         pendingAgo.current = null;
+        pendingAt.current = null;
         if (Object.keys(players.current).length === 0) {
-          lastWall.current = at;
-          if (!wantPlay.current) openExact.current = { wall: at, until: performance.now() + OPEN_EXACT_MS };
-          act.current.showStinger("rc.stReplay", fmtClock(at));
+          if (expiredMoment(asked, data.now, keptMs, data.cameras)) {
+            lastWall.current = null;
+            openExact.current = null;
+            openLead.current = LIVE_LAG_SEC;
+            wantPlay.current = true;
+            setTooOld(asked);
+          } else if (ago) {
+            lastWall.current = asked;
+            if (!wantPlay.current) openExact.current = { wall: asked, until: performance.now() + OPEN_EXACT_MS };
+            act.current.showStinger("rc.stReplay", fmtClock(asked));
+          }
         }
       }
       // a camera that stopped streaming has a closed playlist; when it records
@@ -587,7 +663,7 @@ export function ReplayConsole({
     } catch (e) {
       setInfoError((e as Error).message);
     }
-  }, [court.slug]);
+  }, [court.slug, keptMs]);
 
   useEffect(() => {
     // the server's state starts the players at hydration, one round trip and the state's work earlier (readers
@@ -659,6 +735,7 @@ export function ReplayConsole({
         last = text;
         const data = JSON.parse(text) as { games?: CourtMarks[] };
         setMarkGames(data.games ?? []);
+        setCourtMarksIn(true);
       } catch {
         // offline for a moment: keep what we had
       }
@@ -722,6 +799,29 @@ export function ReplayConsole({
       if (on) setHifps(null);
       return !on;
     });
+  };
+  // the filmstrip, the bar and the range chips: the viewer's switch, remembered on this device; off at first on a
+  // short touch screen (a tablet on its side), where they left the pictures a quarter of the screen (UX C041)
+  useEffect(() => {
+    const t = setTimeout(() => {
+      let saved: string | null = null;
+      try {
+        saved = localStorage.getItem(TIMELINE_KEY);
+      } catch {
+        // blocked storage: the default
+      }
+      if (saved === "off" || (saved === null && window.matchMedia(SHORT_TOUCH).matches)) setScrubVisible(false);
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const toggleTimeline = () => {
+    const next = !scrubVisible;
+    setScrubVisible(next);
+    try {
+      localStorage.setItem(TIMELINE_KEY, next ? "on" : "off");
+    } catch {
+      // not remembered, still switched
+    }
   };
   const toggleOverlay = (which: "drawings" | "analytics") => {
     setOverlays(o=>({...o,[which]:!o[which]}));
@@ -1517,6 +1617,7 @@ export function ReplayConsole({
 
   const replayLast = (sec: number) => {
     endReview();
+    leaveContactSpeed();
     const until = limits().until;
     if (until === null) return;
     seekWall(until - sec * 1000, true);
@@ -1524,6 +1625,7 @@ export function ReplayConsole({
   };
   const goLive = () => {
     endReview();
+    leaveContactSpeed();
     const until = limits().until;
     if (until !== null) seekWall(until - LIVE_LAG_SEC * 1000, true);
   };
@@ -1572,13 +1674,24 @@ export function ReplayConsole({
   /** A point from LEAD_MS before its deciding contact, playing at the speed chosen. */
   const goToPoint = (p: CourtPoint) => {
     endReview();
+    leaveContactSpeed();
     seekWall(p.start, true);
-    showStinger("rc.stPoint", `${p.team_name} · ${p.score}`, { n: p.n });
+    showStinger("rc.stPoint", `${teamName(p.team_name, p.team, T)} · ${p.score}`, { n: p.n });
   };
-  /** Stop on a call's contact frame; paused there, its verdict shows over the pictures (verdictNow). */
+  /** Stop on a call's contact frame; paused there, its verdict shows (verdictNow). At 1× the speed goes to 0.25×,
+   *  so Play goes on slowly past the contact; a speed the referee chose stays (UX C140). */
   const goToContact = (c: CourtCall) => {
     endReview();
+    slowAtContact();
     seekWall(c.at, false);
+  };
+  const slowAtContact = () => {
+    if (rateRef.current !== 1) return;
+    changeRate(0.25);
+    autoSlow.current = true;
+  };
+  const leaveContactSpeed = () => {
+    if (autoSlow.current) changeRate(1);
   };
   /** Loop or rock the selected incident (marking the moment on screen if
    *  none is); the same button again stops it. Starts in slow motion. */
@@ -1604,6 +1717,7 @@ export function ReplayConsole({
   };
 
   const changeRate = (r: number) => {
+    autoSlow.current = false;
     rateRef.current = r;
     setRateState(r);
     for (const p of Object.values(players.current)) p.video.playbackRate = r;
@@ -1780,7 +1894,9 @@ export function ReplayConsole({
         const target = fullCam ?? (cams.some((c) => c.path === focusRef.current) ? focusRef.current : visiblePaths()[0]);
         if (target) toggleFull(target);
       } else if (fullCam !== null && (k === "," || k === ".")) switchFull(k === "," ? -1 : 1);
-      else if (e.key === "Escape" && review.current) {
+      else if (e.key === "Escape" && callList) {
+        setCallList(false);
+      } else if (e.key === "Escape" && review.current) {
         endReview();
         pause();
       } else if (e.key === "Escape" && fullCam !== null) {
@@ -2066,6 +2182,24 @@ export function ReplayConsole({
   const gameStart = activeGame?.g.start ? Math.max(ui.from??0,activeGame.start) : ui.from;
   const gamePoints = activeGame ? barPoints.filter(p=>p.run===activeGame.g.run) : barPoints;
   const single = shownCams.length===1;
+  // paused on a contact: the verdict in the black bar beside the one picture, else in the point strip -- never over
+  // the video where the ball landed (UX C044)
+  const verdictPaused = !!verdictNow && !ui.playing && !modelOpen;
+  const barCam = verdictPaused && !overlays.drawings && single && !detail ? shownCams[0]?.path : undefined;
+  const sideBar = useSideBar(barCam, tileRefs, videoRefs);
+  const verdictWords = verdictNow ? verdictText(verdictNow, labelOf, T) : null;
+  const verdictBody = verdictNow && verdictWords && (
+    <>
+      <span className="verdict-label">{T("rc.verdict")}</span>
+      <span className="verdict-row">
+        <span className={`verdict-call display ${verdictNow.call === "IN" ? "is-in" : "is-out"}`}>{verdictNow.call}</span>
+        <span className="verdict-text">
+          <b>{verdictWords.head.slice(verdictNow.call.length + 3)}</b>
+          <span>{verdictWords.how}</span>
+        </span>
+      </span>
+    </>
+  );
   const colorSeen = shownCams.some(c=>c.group!=="detector" && info[c.path]?.segments);
   const view = tracker.review;
   const flightTime = view && wall!=null ? Number(view.call.key.split(":").at(-1))+(wall-view.call.at)/1000 : null;
@@ -2099,10 +2233,18 @@ export function ReplayConsole({
   const changeEnd = () => {
     if(here.length)setFocus(here[(here.findIndex(c=>c.path===focusNow)+1)%here.length].path);
   };
-  const watchContact = (call:{at:number}) => { endReview();seekWall(call.at,false);setCallList(false); };
+  const watchContact = (call:{at:number}) => { endReview();slowAtContact();seekWall(call.at,false);setCallList(false); };
   const pairs = [here.filter(c=>c.group!=="detector"),...detectorHere.filter((_,n)=>n%2===0).map((_,n)=>detectorHere.slice(2*n,2*n+2))].filter(a=>a.length>=2);
   const pairKey=(n:number)=>"pair:"+pairs[n].slice(0,2).map(c=>c.path).join(",");
   const cyclePair=()=>{if(pairs.length)choose(pairKey((pairs.findIndex((_,n)=>pairKey(n)===focusNow)+1)%pairs.length));};
+  // while a call is current, Focus and Detail take the camera that made it (its tile says so) and Compare that side's
+  // two cameras first: a referee checking a call looks at the picture the call came from (UX C040). `by` is null when
+  // the call has no one deciding camera: today's behaviour then
+  const calledBy = currentCall?.by && here.some(c=>c.path===currentCall.by) ? currentCall.by : null;
+  const sideCam = calledBy ?? (currentCall && here.some(c=>c.path===currentCall.cam && c.group==="detector") ? currentCall.cam : null);
+  const callPair = sideCam ? pairs.findIndex(a=>a.slice(0,2).some(c=>c.path===sideCam)) : -1;
+  const focusCam = () => calledBy ?? shownCams[0]?.path ?? "all";
+  const compare = () => { if(callPair>=0 && focusNow!==pairKey(callPair)) choose(pairKey(callPair)); else cyclePair(); };
   const modelClock=()=>{const p=masterPlayer();return p?.frameTime!=null?p.wallAt(p.frameTime):p?.wallNow()??null;};
 
   return (
@@ -2121,13 +2263,19 @@ export function ReplayConsole({
         className={`rd-top shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
         style={{ borderBottom: "1px solid var(--line)" }}
       >
-        <Link href="/courts" className="grid place-items-center h-8 w-8 -ml-1 rounded-full muted hover:!text-[var(--accent)]" aria-label={T("c.backToCourts")}>
-          <ChevronLeft className="icon" aria-hidden />
+        <Link
+          href={fromLive ? `/courts/${court.slug}/live` : "/courts"}
+          className="inline-flex max-sm:flex-col items-center justify-center gap-0.5 max-sm:gap-0 h-11 short:h-9 min-w-11 -ml-1 pr-1.5 max-sm:pr-0 rounded-full text-sm font-semibold whitespace-nowrap muted hover:!text-[var(--accent)]"
+          aria-label={fromLive ? T("rc.backToCameras") : T("c.backToCourts")}
+        >
+          <ChevronLeft className="icon shrink-0" aria-hidden />
+          {/* a phone's header is full (name, clock, camera list): the word goes under the arrow there */}
+          <span className="max-sm:text-[10px] max-sm:leading-3">{fromLive ? T("nav.cameras") : T("nav.courts")}</span>
         </Link>
         <span className="display text-xl sm:text-2xl pt-0.5 truncate min-w-0">{court.name}</span>
         <span
           data-clock
-          className="text-sm sm:text-base font-semibold tabular-nums flex-1 min-w-0 text-right sm:text-left sm:flex-none tracking-tight"
+          className="text-sm sm:text-base font-semibold tabular-nums flex-1 min-w-fit text-right sm:text-left sm:flex-none tracking-tight"
         >
           {wall !== null ? `${fmtClock(wall)}.${centis(wall)}` : "--:--:--"}
         </span>
@@ -2155,9 +2303,9 @@ export function ReplayConsole({
         </span>
         <div className="rd-tabs" aria-label={T("rc.layout")}>
           <button aria-pressed={focusNow==="all"&&!modelOpen&&!stats} onClick={()=>choose("all")}><Grid3x2/>{T("rc.allN",{n:here.length})}</button>
-          {pairs.length>0&&<button aria-pressed={focusNow.startsWith("pair:")&&!modelOpen} onClick={cyclePair}><PanelsTopLeft/>{T("rc.compare")}</button>}
-          <button aria-pressed={single&&!detail&&!modelOpen&&!stats} onClick={()=>choose(shownCams[0]?.path??"all")}><Focus/>{T("rc.focus")}</button>
-          <button aria-pressed={detail} onClick={()=>choose(shownCams[0]?.path??"all",true)}><Scan/>{T("rc.detail")}</button>
+          {pairs.length>0&&<button aria-pressed={focusNow.startsWith("pair:")&&!modelOpen} onClick={compare}><PanelsTopLeft/>{T("rc.compare")}</button>}
+          <button aria-pressed={single&&focusNow!=="all"&&!detail&&!modelOpen&&!stats} onClick={()=>choose(focusCam())}><Focus/>{T("rc.focus")}</button>
+          <button aria-pressed={detail} onClick={()=>choose(focusCam(),true)}><Scan/>{T("rc.detail")}</button>
           <button aria-pressed={modelOpen} onClick={()=>{if(modelOpen){setModelOpen(false);if(!overlays.drawings)tracker.clear();}else open3d();}}><Box/>3D</button>
           <button aria-pressed={stats} onClick={()=>{setModelOpen(false);setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>
         </div>
@@ -2170,7 +2318,8 @@ export function ReplayConsole({
               {here.map(c=><option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
             </select>
             <button
-              className="seg !text-xs !min-h-8 px-2 whitespace-nowrap max-[399px]:!hidden short:!hidden"
+              // (under 480 px the header holds the court's name and the labelled back control instead)
+              className="seg !text-xs !min-h-8 px-2 whitespace-nowrap max-[479px]:!hidden short:!hidden"
               aria-pressed={align.open}
               onClick={() => (align.open ? setAlign((a) => ({ ...a, open: false })) : openAlign())}
               title={T("rc.alignTip")}
@@ -2179,13 +2328,19 @@ export function ReplayConsole({
             </button>
           </div>
       </div>
-      {callList && <div className="rd-calls">
-        <button aria-label={T("rc.closeCalls")} onClick={()=>setCallList(false)}>×</button>
-        {clubCam && wall!==null && <div><button onClick={()=>open3d(momentNow())}><Box size={14}/>{T("rc.moment3d")}</button></div>}
-        {barCalls.length===0 ? <span>{T("rc.noCalls")}</span> :
-          [...barCalls].reverse().map(c=><div key={c.run+c.key}><button onClick={()=>watchContact(c)}>{fmtClock(c.at)} · {c.sideName} · {c.call}</button>
-            <button onClick={()=>{watchContact(c);open3d(c);}}><Box size={14}/>3D</button></div>)}
-      </div>}
+      {tooOld !== null && (
+        <div
+          className="shrink-0 flex items-center gap-2 px-2 sm:px-3 py-1 text-sm"
+          style={{ borderBottom: "1px solid var(--line)", background: "var(--panel)" }}
+          role="status"
+        >
+          <Info className="h-4 w-4 shrink-0" aria-hidden style={{ color: "var(--accent)" }} />
+          <span className="min-w-0 flex-1">{T("rc.tooOld", { clock: fmtClock(tooOld), h: court.retentionHours })}</span>
+          <button className="shrink-0 grid place-items-center h-11 w-11" aria-label={T("rc.closeNote")} onClick={() => setTooOld(null)}>
+            <X className="icon" aria-hidden />
+          </button>
+        </div>
+      )}
       {stats && <div className="rd-stats">
         <b>{T("rc.matchStats")}</b><span>{T("rc.nPoints",{n:gamePoints.length})}</span>
         <span>{T("rc.nCalls",{n:barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length})}</span>
@@ -2305,17 +2460,12 @@ export function ReplayConsole({
             </div>
           </div>
         )}
-        {verdictNow && !ui.playing && !modelOpen && !overlays.drawings && (
-          // the in/out system's call of the contact on screen, while paused there (components/points-strip.tsx)
-          <div className="verdict-card" role="status" aria-live="polite">
-            <span className="verdict-label">{T("rc.verdict")}</span>
-            <span className="verdict-row">
-              <span className={`verdict-call display ${verdictNow.call === "IN" ? "is-in" : "is-out"}`}>{verdictNow.call}</span>
-              <span className="verdict-text">
-                <b>{verdictText(verdictNow, labelOf, T).head.slice(verdictNow.call.length + 3)}</b>
-                <span>{verdictText(verdictNow, labelOf, T).how}</span>
-              </span>
-            </span>
+        {verdictPaused && !overlays.drawings && shownMarks.length > 0 && (
+          // the in/out system's call of the contact on screen, while paused there (components/points-strip.tsx): the
+          // point strip carries it, docked; this card only where the strip makes way for the incident strip (short
+          // screens), and the side card (in the tile) only where there is a black bar for it
+          <div className="verdict-card verdict-short" role="status" aria-live="polite">
+            {verdictBody}
           </div>
         )}
         {flashKey > 0 && <div key={flashKey} className="shutter-flash" aria-hidden />}
@@ -2370,7 +2520,7 @@ export function ReplayConsole({
               className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
               style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)" }}
             >
-              <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail}>
+              <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail} label={camLabel(lang, cam.label)}>
                 {/* the player attaches the stream itself (hls.js or the
                     browser's HLS); React never sets src */}
                 <video
@@ -2432,12 +2582,20 @@ export function ReplayConsole({
                   <button className="zoom-btn !px-2" onClick={() => switchFull(1)} aria-label={T("c.nextCamera")} title={T("c.nextCameraTip")}>
                     <ChevronRight className="icon" aria-hidden />
                   </button>
+                  {calledBy === cam.path && <span className="called-tag">{T("rc.calledIt")}</span>}
                 </div>
               ) : (
                 <div className="absolute left-2 top-2 tile-label pointer-events-none">
                   {camLabel(lang, cam.label)}
                   <span className="tile-extra">{shownFps(cam.path) > 30 ? ` · ${shownFps(cam.path)} fps` : ""}</span>
                   {align.open && align.camera === cam.path ? ` · ${T("rc.aligning")}` : ""}
+                </div>
+              )}
+              {calledBy === cam.path && !isFull && <span className="called-tag called-tag-tile">{T("rc.calledIt")}</span>}
+              {barCam === cam.path && sideBar >= SIDE_CARD_MIN_PX && (
+                // the verdict in the black bar beside the picture: never over the video (hidden when zoomed in)
+                <div className="verdict-card verdict-side" style={{ width: Math.min(sideBar - 16, 232) }} role="status" aria-live="polite">
+                  {verdictBody}
                 </div>
               )}
               {isFull && cam.group === "detector" && (
@@ -2458,8 +2616,10 @@ export function ReplayConsole({
                   {T("c.preview")}{pv.ahead >= 0.1 ? ` −${pv.ahead.toFixed(1)} ${T("u.s")}` : ""}
                 </div>
               ) : (
-                t.kind === "ok" && (
-                  <div className={`tile-badge ${reviewMode ? "is-review" : atLive ? "is-live" : ""}`} aria-hidden>
+                // LIVE / REPLAY is said once, by the clock and the pill above; a tile says VAR review (and, maximized
+                // on a phone on its side, where the top strip is gone, its state) (UX C126)
+                t.kind === "ok" && (reviewMode || isFull) && (
+                  <div className={`tile-badge ${reviewMode ? "is-review" : `tile-badge-full ${atLive ? "is-live" : ""}`}`} aria-hidden>
                     {atLive && !reviewMode && <span className="dot live" />}
                     {reviewMode === "rock" && <ArrowLeftRight className="h-3 w-3" />}
                     {reviewMode === "loop" && <Repeat className="h-3 w-3" />}
@@ -2493,6 +2653,34 @@ export function ReplayConsole({
         {modelOpen&&!fullShown&&<AnalysisPane message={tracker.message} busy={tracker.busy} review={view} clock={modelClock}
           close={()=>{setModelOpen(false);if(!overlays.drawings)tracker.clear();}} retry={()=>open3d()} back={()=>view&&watchContact(view.call)}
           here={clubCam?()=>open3d(momentNow()):undefined}/>}
+        {callList && (
+          // the court's calls as a sheet over the pictures, by the thumb and the strip, the pictures keep their
+          // size (UX C085)
+          <div className="rd-sheet" role="dialog" aria-label={T("rc.calls")}>
+            <div className="rd-sheet-head">
+              <b>{T("rc.calls")}</b>
+              {clubCam && wall!==null && <button onClick={()=>open3d(momentNow())}><Box size={14}/>{T("rc.moment3d")}</button>}
+              <button className="rd-sheet-close" aria-label={T("rc.closeCalls")} onClick={()=>setCallList(false)}><X className="icon" aria-hidden /></button>
+            </div>
+            <ul>
+              {barCalls.length===0 ? <li className="muted px-3 py-2">{T("rc.noCalls")}</li> :
+                [...barCalls].reverse().map(c => {
+                  const n = barPoints.find(p=>p.run===c.run && p.key===c.key)?.n;
+                  return (
+                    <li key={c.run+c.key}>
+                      <button className="rd-sheet-call" onClick={()=>watchContact(c)} aria-current={c.key===currentCall?.key && c.run===currentCall?.run ? "true" : undefined}>
+                        <span className="rd-sheet-n">{n !== undefined ? `#${n}` : ""}</span>
+                        <span className={`call-chip ${c.call === "IN" ? "is-in" : "is-out"}`}>{c.call}</span>
+                        <span className="rd-sheet-kind">{verdictText(c, labelOf, T).head.slice(c.call.length + 3)}</span>
+                        <span className="rd-sheet-time">{fmtClock(c.at)}</span>
+                      </button>
+                      <button onClick={()=>{watchContact(c);open3d(c);}}><Box size={14}/>3D</button>
+                    </li>
+                  );
+                })}
+            </ul>
+          </div>
+        )}
       </div>
 
       {/* bottom bar */}
@@ -2508,17 +2696,31 @@ export function ReplayConsole({
           {/* the game's score while the court computer records one on this court, first in the row so a phone shows
               it without scrolling the row (stays on screen beside the 3D pane) */}
           <CourtScore court={court.slug} variant="replay" />
-          <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);}}><Crosshair/>{T("rc.calls")}</button>
+          <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);setDrawnOpen(false);}}><Crosshair/>{T("rc.calls")}</button>
           <button aria-pressed={overlays.drawings} onClick={drawings} title={T("rc.drawingsTip")}><Eye/>{T("rc.drawings")}<i/></button>
           <button aria-pressed={writing} disabled={!ready} onClick={()=>{pause();setWriting(!writing);if(!writing)setOverlays(o=>({...o,drawings:true}));}}><Pencil/>{writing?T("rc.done"):T("rc.annotate")}</button>
           {colorSeen && overlays.drawings && !visibleFlight && !tracker.busy && barCalls.length>0 &&
             <button onClick={()=>{const c=currentCall??nearestCall;if(c){watchContact(c);void tracker.request(c,modelOpen);}}}>{currentCall?T("rc.trackShot"):T("rc.trackNearest")}</button>}
           {single && here.length>1 && <button className="rd-next" onClick={changeEnd}><ArrowLeftRight/>{T("rc.changeEnd")}</button>}
         </div>
-        {gameStart!=null && ui.until!=null && ui.until>gameStart && wall!=null && scrubVisible &&
+        {/* (the rows keep their place while the moment, the game and its marks load: "--:--", never the 4 h
+            buffer's length as the match clock, and no jump under a finger -- UX C138) */}
+        {scrubVisible && anyRecording && (wall===null || (marksExpected && !courtMarksIn)) ?
+          <div className="rd-rail" aria-hidden>
+            <div className="rd-time"><b>--:--</b> / --:--</div>
+            <span className="flex-1" />
+            <button type="button" className="rd-goto" disabled tabIndex={-1}><Clock3 size={16}/>{T("rd.goTime")}</button>
+          </div>
+        : gameStart!=null && ui.until!=null && ui.until>gameStart && wall!=null && scrubVisible &&
           <MatchRail from={gameStart} wall={wall} to={ui.until} match={!!activeGame?.g.start} points={gamePoints}
             seek={ms=>{endReview();seekWall(ms,false);}} startScrub={onScrubStart} scrub={onScrub}
             finishScrub={(ms,cancelled)=>onCommit(ms,!cancelled)}/>}
+        {marksExpected && !courtMarksIn && barPoints.length === 0 && barCalls.length === 0 && (
+          <div className={`controls-row flex items-center gap-1 text-sm ${shownMarks.length > 0 ? "short:!hidden [@media(max-height:640px)]:!hidden" : ""}`} aria-hidden>
+            <span className="pill pill-quiet !py-1 max-[399px]:!hidden">–/–</span>
+            <button type="button" className="!min-h-9 !px-2 muted" disabled tabIndex={-1}>…</button>
+          </div>
+        )}
         {(barPoints.length > 0 || barCalls.length > 0) && (
           // the points strip: the court PC's points and calls (previous / next point, the verdict, the contact)
           <PointsStrip
@@ -2529,6 +2731,7 @@ export function ReplayConsole({
             labelOf={labelOf}
             onGo={goToPoint}
             onContact={goToContact}
+            docked={verdictPaused}
             hideShort={shownMarks.length > 0}
           />
         )}
@@ -2606,9 +2809,19 @@ export function ReplayConsole({
             onScrub={onScrub}
             onCommit={onCommit}
             thumbAt={thumbForBar}
-            filmCamera={!ui.playing && !drawnOpen && wall!==null ? focusNow : ""}
+            filmCamera={!drawnOpen && wall!==null ? focusNow : ""}
+            filmHold={ui.playing}
             onThumbError={barThumbFailed}
           />
+        )}
+        {scrubVisible && ui.from === null && anyRecording && (
+          // the bar's place (range chips + bar) while the first state comes
+          <div className="space-y-1" aria-hidden>
+            <div className="flex justify-center">
+              <button type="button" className="seg !min-h-8 short:!min-h-7 !text-xs px-2 !rounded-full" disabled tabIndex={-1}>…</button>
+            </div>
+            <div className="h-11 sm:h-12 short:!h-9 rounded-lg" style={{ background: "var(--panel-2)" }} />
+          </div>
         )}
 
         {/* the control deck. Phones and desks: three groups that wrap. Tablets (app/globals.css "Tablets"): two
@@ -2616,14 +2829,19 @@ export function ReplayConsole({
             mark + timeline / save -- every button stretched to fill its row */}
         <div className="controls-row control-deck flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
           <div className="cg-transport flex gap-1">
-            <button onClick={() => nudge(-10)} disabled={!ready} title={T("rc.back10")} className="tabular-nums">
-              −10
+            {/* the seek buttons carry their unit, under the number where there is room: each keeps its width (UX C083).
+                A phone's −10 stays bare */}
+            <button onClick={() => nudge(-10)} disabled={!ready} title={T("rc.back10")} className="deck-nudge tabular-nums">
+              <span>−10</span>
+              <span className="deck-unit deck-unit-wide">{T("u.s")}</span>
             </button>
-            <button onClick={() => nudge(-1)} disabled={!ready} title={T("rc.back1")} className="max-[359px]:!hidden short:!hidden">
-              −1{T("u.s")}
+            <button onClick={() => nudge(-1)} disabled={!ready} title={T("rc.back1")} className="deck-nudge max-[359px]:!hidden short:!hidden">
+              <span>−1</span>
+              <span className="deck-unit">{T("u.s")}</span>
             </button>
-            <button onClick={() => step(-1)} disabled={!ready} title={T("rc.stepBackTip")} aria-label={T("rc.stepBack")}>
+            <button onClick={() => step(-1)} disabled={!ready} title={T("rc.stepBackTip")} aria-label={T("rc.stepBack")} className="deck-stack">
               <StepBack className="icon" aria-hidden />
+              <span className="deck-word">{T("rc.frameWord")}</span>
             </button>
             <button
               onClick={togglePlay}
@@ -2641,14 +2859,17 @@ export function ReplayConsole({
               )}
               <span className="hidden sm:inline">{reviewMode ? T("c.stop") : ui.playing ? T("c.pause") : T("c.play")}</span>
             </button>
-            <button onClick={() => step(1)} disabled={!ready} title={T("rc.stepFwdTip")} aria-label={T("rc.stepFwd")}>
+            <button onClick={() => step(1)} disabled={!ready} title={T("rc.stepFwdTip")} aria-label={T("rc.stepFwd")} className="deck-stack">
               <StepForward className="icon" aria-hidden />
+              <span className="deck-word">{T("rc.frameWord")}</span>
             </button>
-            <button onClick={() => nudge(1)} disabled={!ready} title={T("rc.fwd1")} className="max-[359px]:!hidden short:!hidden">
-              +1{T("u.s")}
+            <button onClick={() => nudge(1)} disabled={!ready} title={T("rc.fwd1")} className="deck-nudge max-[359px]:!hidden short:!hidden">
+              <span>+1</span>
+              <span className="deck-unit">{T("u.s")}</span>
             </button>
-            <button onClick={() => nudge(10)} disabled={!ready} title={T("rc.fwd10")} className="tabular-nums">
-              +10
+            <button onClick={() => nudge(10)} disabled={!ready} title={T("rc.fwd10")} className="deck-nudge tabular-nums">
+              <span>+10</span>
+              <span className="deck-unit deck-unit-wide">{T("u.s")}</span>
             </button>
           </div>
 
@@ -2658,11 +2879,15 @@ export function ReplayConsole({
                 key={s}
                 onClick={() => replayLast(s)}
                 disabled={!ready}
-                className="btn-accent whitespace-nowrap inline-flex items-center gap-1"
+                className="btn-accent whitespace-nowrap deck-stack"
                 title={T("rc.replayLast", { n: s })}
               >
-                <RotateCcw className="icon" aria-hidden />
-                {s}{T("u.s")}
+                {/* "↺ last 10s", not to be read as the −10s above it (UX C083) */}
+                <span className="deck-top">
+                  <RotateCcw className="icon" aria-hidden />
+                  <span className="deck-word">{T("rc.lastWord")}</span>
+                </span>
+                <span>{s}{T("u.s")}</span>
               </button>
             ))}
             <button
@@ -2707,23 +2932,25 @@ export function ReplayConsole({
             </div>
             <div className="cg-tools flex items-center gap-1">
             <button
-              onClick={() => setScrubVisible((v) => !v)}
-              className="text-sm ml-1 max-[359px]:!hidden short:!hidden"
+              onClick={toggleTimeline}
+              className="text-sm ml-1 max-[359px]:!hidden short:!hidden deck-stack"
               title={T("rc.timelineTip")}
               aria-label={T("rc.timeline")}
               aria-pressed={scrubVisible}
               style={scrubVisible ? undefined : { color: "var(--muted)" }}
             >
               <ChartGantt className="icon" aria-hidden />
+              <span className="deck-word">{T("rc.timelineWord")}</span>
             </button>
             <button
               onClick={openSave}
               disabled={!ready || save.status === "saving"}
               className="btn-brand whitespace-nowrap inline-flex items-center gap-1.5"
               title={T("rc.saveTip")}
+              aria-label={T("c.save")}
             >
               <BookmarkPlus className="icon" aria-hidden />
-              {save.status === "saving" ? T("rc.saving") : T("c.save")}
+              <span className="save-word">{save.status === "saving" ? T("rc.saving") : T("c.save")}</span>
             </button>
             </div>
           </div>

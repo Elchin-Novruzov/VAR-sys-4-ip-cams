@@ -14,18 +14,26 @@ export async function generateMetadata(): Promise<Metadata> {
  *  Admins only, the role read again from the database. The court PC's own accounts stay for its club network. */
 export default async function AccountsPage() {
   const [session, t] = await Promise.all([auth(), getT()]);
-  const admin = isDbConfigured() ? await adminById(session?.user?.id) : null;
+  // no database (the practice and test sites), or the test login (auth.ts devLogin, not in any database): there is
+  // no account store to show, which is not the same as not being an admin
+  const store = isDbConfigured() && session?.user?.id !== "dev";
+  const admin = store ? await adminById(session?.user?.id) : null;
   return (
     <div className="stage min-h-[calc(100dvh-var(--chrome-top))]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
-        <div className="space-y-1">
-          <div className="eyebrow rise">{t("acc.eyebrow")}</div>
-          <h1 className="display text-6xl sm:text-7xl rise" style={{ ["--d" as string]: "60ms" }}>
+        <div className="space-y-2">
+          <h1 className="display text-5xl sm:text-6xl rise">
             {t("acc.title")}
           </h1>
           <p className="muted max-w-2xl">{t("acc.lead")}</p>
         </div>
-        {admin ? <AccountsAdmin /> : <p className="alert rounded-xl px-3 py-2 inline-block">{t("acc.adminOnly")}</p>}
+        {!store ? (
+          <p className="muted">{t("acc.noDb")}</p>
+        ) : admin ? (
+          <AccountsAdmin />
+        ) : (
+          <p className="alert rounded-xl px-3 py-2 inline-block">{t("acc.adminOnly")}</p>
+        )}
       </div>
     </div>
   );

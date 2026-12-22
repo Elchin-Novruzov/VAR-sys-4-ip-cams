@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Bebas_Neue, Inter } from "next/font/google";
+import { Bebas_Neue, Fira_Sans_Extra_Condensed, Inter } from "next/font/google";
 import { AutoReload } from "@/components/auto-reload";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getT } from "@/lib/i18n/server";
@@ -16,6 +16,17 @@ import "./globals.css";
 // (measured 2026-12-10). The plain Latin files stay preloaded.
 const display = Bebas_Neue({ weight: "400", subsets: ["latin"], variable: "--font-bebas", display: "swap" });
 const sans = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
+// Russian and Azerbaijani headings and menu (2026-12-22): Bebas has no Cyrillic and no capital Ə, so those
+// words were drawn by a wide stand-in Arial ("ПУЛЬТ" thin, "TəKRAR" with a small ə). Fira Sans Extra Condensed
+// 600, as the court website does; `--display` switches to it for :lang(ru) / :lang(az) (globals.css). Not
+// preloaded: an English page never fetches it.
+const condensed = Fira_Sans_Extra_Condensed({
+  weight: "600",
+  subsets: ["latin", "latin-ext", "cyrillic"],
+  variable: "--font-fira",
+  display: "swap",
+  preload: false,
+});
 
 const staticMetadata: Metadata = {
   manifest: "/manifest.webmanifest",
@@ -49,7 +60,7 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const { lang } = await getT();
   return (
-    <html lang={lang} className={`${display.variable} ${sans.variable}`}>
+    <html lang={lang} className={`${display.variable} ${sans.variable} ${condensed.variable}`}>
       <body className="min-h-dvh">
         <I18nProvider lang={lang}>
           <AutoReload />

@@ -18,9 +18,22 @@
   --line-strong: #3a4a3e;
   --text: #f3f5ec;
   --muted: #97a59a;
-  /* lime: primary actions, the playhead, the selected option */
+  /* lime has one job (2026-12-22): a lime FILL is the one main action of a screen (and the menu's open page);
+     a selected option is the soft tint with a lime outline (.seg); labels and small headings are never lime */
   --accent: #ceff65;
+  --accent-hover: #d9ff85;
+  --accent-soft: rgba(206, 255, 101, 0.12);
   --on-accent: #0b1400;
+  /* warnings only */
+  --warn: #f5c04a;
+  /* three corners: badges and tile labels, fields and menu rows, cards and sheets; full only for status pills.
+     Buttons (.btn) stay pill-shaped on both sites */
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+  --r-full: 999px;
+  /* the one shadow, for what floats: menus, sheets, toasts */
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
   /* the club's green: saving and other "keep this" actions */
   --accent-2: #235834;
   --on-accent-2: #ceff65;
@@ -60,6 +73,12 @@
      the controls leave) */
   --tiles-min: clamp(140px, 38dvh, 520px);
 }
+/* Bebas Neue has Latin letters only: Russian headings fell back to a wide Arial stand-in, and Azerbaijani's Ə was
+   drawn small. Both use Fira Sans Extra Condensed 600 (app/layout.tsx), like the court website. */
+:root:lang(ru),
+:root:lang(az) {
+  --display: var(--font-fira), "Arial Narrow", sans-serif;
+}
 
 /* small phones upright (iPhone SE, a browser with its bars): the pictures
    give way before the controls do */
@@ -69,15 +88,23 @@
   }
 }
 
-/* narrow phones (320-400 px): the replay's button rows must fit the width,
-   or the whole console slides sideways */
-@media (max-width: 400px) {
+/* phones (320-439 px): the replay's button rows must fit the width, or the whole console slides sideways and the
+   last button is cut off (it was at 412 px, a common Android width) */
+@media (max-width: 439px) {
   .controls-row button {
     padding-left: 0.45rem;
     padding-right: 0.45rem;
   }
   .controls-row .play-btn {
     min-width: 3rem;
+  }
+}
+/* and the narrowest ones: the words a little smaller (Azerbaijani "10san", "Saxla" ran off a 360 px screen) */
+@media (max-width: 379px) {
+  .controls-row.control-deck button {
+    padding-left: 0.25rem !important;
+    padding-right: 0.25rem !important;
+    font-size: 14px !important;
   }
 }
 
@@ -155,7 +182,8 @@
     .live-page select,
     .live-page a.btn,
     .app-header a,
-    .app-header button {
+    .app-header button,
+    .app-header label.btn {
       min-height: 44px !important;
       min-width: 44px !important;
     }
@@ -261,6 +289,14 @@
   }
 }
 
+/* a narrow phone in Russian: "Сохранить" does not fit beside the five speeds (it was cut off at the screen's
+   edge); the bookmark says it, and the button keeps its name for a screen reader */
+@media (max-width: 439px) {
+  :root:lang(ru) .control-deck .save-word {
+    display: none;
+  }
+}
+
 /* the notch and the rounded corners of a phone on its side */
 body {
   padding-left: env(safe-area-inset-left);
@@ -333,6 +369,7 @@ button:disabled {
 select {
   background-color: var(--panel);
   border: 1px solid var(--line);
+  border-radius: var(--r-md);
 }
 input[type="checkbox"] {
   accent-color: var(--accent);
@@ -340,20 +377,20 @@ input[type="checkbox"] {
 
 /* ---------- type ---------- */
 
-/* Bebas Neue, the club's heading face: always upper case, a little air. */
+/* Bebas Neue (Fira for RU / AZ), the club's heading face: always upper case, a little air. */
 .display {
   font-family: var(--display);
   font-weight: 400;
   text-transform: uppercase;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   line-height: 0.95;
 }
+/* a line of context over or beside a heading, only where it adds something: grey, sentence case, no tracking
+   (it was lime spaced capitals repeating the heading under it) */
 .eyebrow {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
 }
 .muted {
   color: var(--muted);
@@ -377,41 +414,25 @@ input[type="checkbox"] {
     background-color 0.15s,
     border-color 0.15s,
     color 0.15s,
-    transform 0.12s,
-    box-shadow 0.2s;
+    transform 0.12s;
 }
 .btn:active {
   transform: scale(0.97);
 }
-/* lime, the club's call to action: a light sweeps across it on hover */
+/* lime, the club's call to action: one per screen */
 .btn-accent {
-  position: relative;
-  overflow: hidden;
-  isolation: isolate;
   background: var(--accent) !important;
   color: var(--on-accent) !important;
   border-color: transparent !important;
   font-weight: 700;
 }
-.btn-accent::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
-  transform: translateX(-120%);
-}
 @media (hover: hover) {
   .btn-accent:not(:disabled):hover {
-    box-shadow: 0 0 0 4px rgba(206, 255, 101, 0.16), 0 8px 24px -8px rgba(206, 255, 101, 0.55);
-  }
-  .btn-accent:not(:disabled):hover::after {
-    transform: translateX(120%);
-    transition: transform 0.7s ease;
+    background: var(--accent-hover) !important;
   }
   .btn-ghost:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+    border-color: var(--line-strong);
+    background: var(--panel-2);
   }
 }
 .btn-brand {
@@ -439,10 +460,11 @@ input[type="checkbox"] {
   background: transparent;
   border: 1px solid var(--line);
 }
+/* chosen: the soft tint with a lime outline, so it does not compete with a lime action beside it */
 .seg[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-  border-color: transparent;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: var(--accent);
   font-weight: 600;
 }
 
@@ -483,7 +505,8 @@ input[type="checkbox"] {
   color: var(--danger-text);
 }
 
-/* a status dot; .on pulses a ring outward like a broadcast light */
+/* a status dot: lime = on, red = live. Still: the only thing that keeps moving is a REC dot (.rec), as on the
+   court website (2026-12-22: a ring pulsed round every live camera's dot, a dozen at once) */
 .dot {
   position: relative;
   display: inline-block;
@@ -498,25 +521,6 @@ input[type="checkbox"] {
 }
 .dot.live {
   background: var(--live);
-}
-.dot.on::after,
-.dot.live::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: inherit;
-  animation: dot-ring 1.8s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
-}
-@keyframes dot-ring {
-  from {
-    transform: scale(1);
-    opacity: 0.7;
-  }
-  to {
-    transform: scale(3.2);
-    opacity: 0;
-  }
 }
 
 /* A camera tile (replay and live) is a size container: what is drawn over the picture adapts to the
@@ -551,7 +555,7 @@ input[type="checkbox"] {
   display: inline-block;
   line-height: 1.35;
   padding: 0.2rem 0.55rem;
-  border-radius: 999px;
+  border-radius: var(--r-sm);
   font-size: 0.75rem;
   font-weight: 600;
   background: rgba(8, 9, 8, 0.82);
@@ -560,23 +564,10 @@ input[type="checkbox"] {
 
 /* ---------- surfaces ---------- */
 
-/* Header: frosted black with the club's lime-to-green hairline. */
+/* Header: solid, one line under it (it was see-through, and the page's big title read through the menu) */
 .app-header {
-  background: rgba(8, 9, 8, 0.82);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  background: var(--bg);
   border-bottom: 1px solid var(--line);
-}
-.app-header::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -1px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--accent) 30%, var(--accent-2) 70%, transparent);
-  opacity: 0.55;
-  pointer-events: none;
 }
 /* the open tab's lime pill (components/nav-links.tsx): it pops in where you land, transform and opacity only.
    CSS since 2026-12-10: the motion library's sliding pill loaded 44 KB with every replay and live open. */
@@ -591,36 +582,176 @@ input[type="checkbox"] {
   }
 }
 
-/* Pages around the pictures (login, courts, clips): a green glow from the
-   corner, like light over an indoor court. Never behind the replay console. */
-.stage {
-  background:
-    radial-gradient(70rem 36rem at 100% -10%, rgba(35, 88, 52, 0.42), transparent 62%),
-    radial-gradient(50rem 30rem at -10% 110%, rgba(206, 255, 101, 0.07), transparent 60%),
-    var(--bg);
+/* ---------- the one menu (2026-12-22; the court website's bar is built to the same order and look) ---------- */
+
+.brand-tag {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  color: var(--text);
+}
+/* EN / RU / AZ: the chosen one marked, never lime */
+.lang-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.lang-btn[aria-pressed="true"] {
+  background: var(--panel-2);
+  border-color: rgba(243, 245, 236, 0.55);
+  color: var(--text);
+}
+/* "More" on a phone (below 700 px the menu keeps three items and More); the profile button from there up */
+.app-header .nav-more {
+  display: none;
+  min-height: 44px;
+  min-width: 48px;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 16px;
+  background: transparent;
+}
+.app-header .nav-profile {
+  min-width: 44px;
+  padding: 0 0.7rem;
+}
+@media (max-width: 699px) {
+  .app-header .nav-more {
+    display: flex;
+  }
+  .app-header .nav-profile {
+    display: none;
+  }
+}
+.header-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 8px;
+  z-index: 30;
+  width: min(19rem, calc(100vw - 16px));
+  max-height: calc(100dvh - var(--chrome-top) - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  box-shadow: var(--shadow-float);
+  color: var(--text);
+}
+.header-menu .hm-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: var(--r-md);
+  background: transparent;
+  text-align: left;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.header-menu .hm-row.display {
+  font-size: 1.25rem;
+}
+.header-menu .hm-row[aria-current="page"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+@media (hover: hover) {
+  .header-menu .hm-row:not([aria-current="page"]):hover {
+    background: var(--panel-2);
+  }
+}
+.header-menu .hm-who {
+  padding: 0.55rem 0.75rem 0.45rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.header-menu .hm-sep {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--line);
+}
+@media (min-width: 700px) {
+  .header-menu .hm-phone {
+    display: none;
+  }
+}
+/* a keyboard user's way past the header (and, on the replay and live pages, to the player's buttons) */
+.skip-link {
+  position: fixed;
+  left: 8px;
+  top: calc(var(--safe-top) + 8px);
+  z-index: 50;
+  padding: 0.7rem 1rem;
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 700;
+  transform: translateY(calc(-100% - var(--safe-top) - 16px));
+}
+.skip-link:focus-visible {
+  transform: none;
+}
+#main:focus,
+#main:focus-visible {
+  outline: none;
 }
 
+/* Pages around the pictures (login, courts, clips): the plain dark ground */
+.stage {
+  background: var(--bg);
+}
+
+/* one flat surface: a hover only brightens its border */
 .card {
   position: relative;
-  border-radius: 1.5rem;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.01)), var(--panel);
+  border-radius: var(--r-lg);
+  background: var(--panel);
   border: 1px solid var(--line);
-  transition:
-    border-color 0.25s,
-    box-shadow 0.3s,
-    transform 0.3s;
+  transition: border-color 0.25s;
 }
 @media (hover: hover) {
   .card-hover:hover {
-    border-color: rgba(206, 255, 101, 0.45);
-    box-shadow: 0 24px 60px -28px rgba(206, 255, 101, 0.35);
+    border-color: var(--line-strong);
   }
 }
 .glass {
-  background: rgba(16, 20, 17, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+/* a court to choose (the Cameras and Replay choosers): the drawn court is the button */
+.court-pick {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.75rem;
+  height: 100%;
+}
+.court-pick-art {
+  width: 7.5rem;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  overflow: hidden;
+  background: #0c1a10;
+}
+@media (min-width: 640px) {
+  .court-pick {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.75rem;
+  }
+  .court-pick-art {
+    width: auto;
+  }
 }
 /* glass over the pictures (each tile's full-screen button, the 120 fps switch, the "Moment saved" toast) is
    solid, the save sheet's panel colour: no blur over a playing picture (see .tile-label) */
@@ -632,7 +763,7 @@ input[type="checkbox"] {
 
 .field {
   width: 100%;
-  border-radius: 0.85rem;
+  border-radius: var(--r-md);
   padding: 0 0.9rem;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--line);
@@ -685,7 +816,7 @@ input[type="checkbox"] {
   }
 }
 
-/* the ticker along the bottom of the brand pages */
+/* the ticker along the bottom of the brand pages: still (nothing on a page moves at rest but a REC dot) */
 .marquee {
   display: flex;
   overflow: hidden;
@@ -698,12 +829,6 @@ input[type="checkbox"] {
   align-items: center;
   gap: 2.25rem;
   padding-right: 2.25rem;
-  animation: marquee 38s linear infinite;
-}
-@keyframes marquee {
-  to {
-    transform: translateX(-100%);
-  }
 }
 .outline-text {
   color: transparent;
@@ -768,13 +893,11 @@ input[type="checkbox"] {
   background: var(--accent);
   transform: skewX(-14deg) translateX(-125%);
   animation: stinger-band 0.95s cubic-bezier(0.7, 0, 0.2, 1) forwards;
-  box-shadow: 0 0 40px rgba(206, 255, 101, 0.35);
 }
 .stinger-band-2 {
   background: var(--accent-2);
   animation-delay: 0.05s;
   top: calc(50% + 0.5rem);
-  box-shadow: none;
 }
 @keyframes stinger-band {
   0% {
@@ -796,9 +919,9 @@ input[type="checkbox"] {
   animation: stinger-text 0.95s ease forwards;
 }
 .stinger-sub {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 @keyframes stinger-text {
@@ -847,10 +970,10 @@ input[type="checkbox"] {
   align-items: center;
   gap: 0.5rem;
   padding: 0.5rem 0.5rem 0.5rem 0.6rem;
-  border-radius: 1.1rem;
+  border-radius: var(--r-lg);
   transform: translateX(-50%);
   animation: toast-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.9);
+  box-shadow: var(--shadow-float);
 }
 @keyframes toast-in {
   from {
@@ -873,6 +996,28 @@ input[type="checkbox"] {
   from {
     transform: scale(0);
   }
+}
+
+/* "Camera that called it": the picture the in/out call on screen came from (replay, UX C040) */
+.called-tag {
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--r-sm);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: var(--on-accent);
+  background: var(--accent);
+  pointer-events: none;
+}
+.called-tag-tile {
+  position: absolute;
+  left: 0.5rem;
+  top: 2.25rem;
+  z-index: 2;
+  max-width: calc(100% - 1rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* LIVE / REPLAY / VAR REVIEW in the corner of each picture */
@@ -898,6 +1043,15 @@ input[type="checkbox"] {
 .tile-badge.is-live {
   color: #fff;
   border-color: rgba(255, 59, 59, 0.5);
+}
+/* the replay's maximized tile: only where the top strip (with its LIVE pill) is hidden, a phone on its side */
+.tile-badge.tile-badge-full {
+  display: none;
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .tile-badge.tile-badge-full {
+    display: inline-flex;
+  }
 }
 .tile-badge.is-review {
   background: var(--accent);
@@ -1008,6 +1162,49 @@ input[type="checkbox"] {
   color: var(--muted);
   font-size: 0.8rem;
 }
+/* one picture on screen: the card sits in the black bar beside it, never over the video (UX C044) */
+.verdict-card.verdict-side {
+  left: 8px;
+  top: 50%;
+  bottom: auto;
+  transform: translateY(-50%);
+  justify-items: center;
+  text-align: center;
+  padding: 10px 8px 12px;
+}
+.verdict-side .verdict-row {
+  flex-direction: column;
+  gap: 6px;
+}
+.verdict-side .verdict-call {
+  font-size: 3rem;
+}
+.tile:has(.zoom-ctl[data-zoomed="1"]) .verdict-side {
+  display: none;
+}
+/* paused on a contact, the point chip in the strip below the video carries the verdict */
+.verdict-docked.is-in {
+  border-color: var(--ov-in) !important;
+}
+.verdict-docked.is-out {
+  border-color: var(--ov-out) !important;
+}
+.verdict-docked .call-chip {
+  font-family: var(--display);
+  font-size: 1.15rem;
+  font-weight: 400;
+  padding: 0 8px;
+}
+/* where the point strip makes way for the incident strip (a short screen), the card over the pictures is the only
+   place left for the verdict */
+.verdict-card.verdict-short {
+  display: none;
+}
+@media (max-height: 640px), (max-height: 520px) and (orientation: landscape) {
+  .verdict-card.verdict-short {
+    display: grid;
+  }
+}
 @media (max-width: 639px) {
   .verdict-card {
     bottom: 6px;
@@ -1055,7 +1252,7 @@ input[type="checkbox"] {
 }
 .mark-flag.is-active {
   opacity: 1;
-  box-shadow: 0 0 8px var(--ball);
+  width: 3px;
 }
 .review-window {
   background: repeating-linear-gradient(135deg, rgba(206, 255, 101, 0.28) 0 6px, rgba(206, 255, 101, 0.12) 6px 12px);
@@ -1067,8 +1264,9 @@ input[type="checkbox"] {
 /* the save sheet */
 .sheet-backdrop {
   background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(3px);
+  /* the -webkit- line first: the build kept only the last of the pair, and Chrome ignores -webkit- */
   -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
   animation: fade 0.2s ease both;
 }
 .sheet {
@@ -1088,79 +1286,7 @@ input[type="checkbox"] {
 
 /* ---------- the control room (courts page) ---------- */
 
-/* a light running round the border of a card whose court is on air */
-@property --spin {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-.on-air::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  border-radius: inherit;
-  padding: 1.5px;
-  background: conic-gradient(from var(--spin), transparent 0 62%, var(--accent) 80%, var(--ball) 86%, transparent 94%);
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
-  animation: onair-spin 5s linear infinite;
-  pointer-events: none;
-}
-/* not "spin": that is Tailwind's animate-spin (the replay spinner) */
-@keyframes onair-spin {
-  to {
-    --spin: 360deg;
-  }
-}
-
-/* signal meter of the control-room panel */
-.meter {
-  display: flex;
-  align-items: flex-end;
-  gap: 3px;
-  height: 22px;
-}
-.meter i {
-  width: 4px;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--accent);
-  transform-origin: bottom;
-  transform: scaleY(0.2);
-}
-.meter.on i {
-  animation: meter 1.1s ease-in-out infinite alternate;
-}
-.meter i:nth-child(2) {
-  animation-delay: -0.3s;
-}
-.meter i:nth-child(3) {
-  animation-delay: -0.7s;
-}
-.meter i:nth-child(4) {
-  animation-delay: -0.15s;
-}
-.meter i:nth-child(5) {
-  animation-delay: -0.5s;
-}
-.meter:not(.on) i {
-  background: var(--line-strong);
-}
-@keyframes meter {
-  0% {
-    transform: scaleY(0.25);
-  }
-  50% {
-    transform: scaleY(0.9);
-  }
-  100% {
-    transform: scaleY(0.45);
-  }
-}
+/* the recording dot: the one thing that keeps moving (the court website does the same) */
 .rec {
   animation: rec 1.2s steps(1) infinite;
 }
@@ -1170,9 +1296,9 @@ input[type="checkbox"] {
   }
 }
 
-/* "how a review works" illustrations */
+/* "how a review works" illustrations: each plays once, then stands still */
 .demo-rewind {
-  animation: demo-rewind 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+  animation: demo-rewind 2.4s cubic-bezier(0.6, 0, 0.3, 1) both;
 }
 @keyframes demo-rewind {
   0%,
@@ -1185,7 +1311,7 @@ input[type="checkbox"] {
   }
 }
 .demo-rock {
-  animation: demo-rock 2.6s ease-in-out infinite alternate;
+  animation: demo-rock 2.6s ease-in-out both;
 }
 @keyframes demo-rock {
   from {
@@ -1196,19 +1322,18 @@ input[type="checkbox"] {
   }
 }
 .demo-sync {
-  animation: demo-sync 1.8s ease-in-out infinite;
+  animation: demo-sync 1.8s ease-in-out both;
 }
 @keyframes demo-sync {
-  0%,
-  100% {
+  0% {
     opacity: 0.25;
   }
-  50% {
+  100% {
     opacity: 1;
   }
 }
 .demo-pop {
-  animation: demo-pop 2.2s cubic-bezier(0.2, 0.9, 0.3, 1.5) infinite;
+  animation: demo-pop 1.2s cubic-bezier(0.2, 0.9, 0.3, 1.5) both;
 }
 @keyframes demo-pop {
   0%,
@@ -1216,14 +1341,9 @@ input[type="checkbox"] {
     transform: scale(0.6);
     opacity: 0;
   }
-  35%,
-  80% {
+  100% {
     transform: none;
     opacity: 1;
-  }
-  100% {
-    transform: translateY(-10px);
-    opacity: 0;
   }
 }
 
@@ -1233,33 +1353,19 @@ input[type="checkbox"] {
   min-width: 2.1rem;
   height: 2.1rem;
   padding: 0 0.5rem;
-  border-radius: 0.55rem;
-  font-weight: 700;
+  border-radius: var(--r-sm);
+  font-weight: 600;
   font-size: 0.8rem;
-  background: linear-gradient(180deg, #1d261f, #121813);
+  background: var(--panel-2);
   border: 1px solid var(--line-strong);
-  box-shadow: 0 3px 0 #050605;
-  transition:
-    transform 0.12s,
-    box-shadow 0.12s,
-    color 0.12s;
-}
-@media (hover: hover) {
-  .kbd-row:hover .kbd {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 #050605;
-    color: var(--accent);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rise,
   .fade,
   .draw,
-  .marquee-track,
   .bounce-ball,
   .bounce-shadow,
-  .dot::after,
   .stinger,
   .stinger *,
   .shutter-flash,
@@ -1270,8 +1376,6 @@ input[type="checkbox"] {
   .nav-pill,
   .sheet,
   .sheet-backdrop,
-  .on-air::after,
-  .meter i,
   .rec,
   .demo-rewind,
   .demo-rock,

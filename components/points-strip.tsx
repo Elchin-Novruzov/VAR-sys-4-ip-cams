@@ -1,10 +1,11 @@
 "use client";
 
-import { Box, ChevronsLeft, ChevronsRight, Crosshair, Trophy } from "lucide-react";
+import { Box, ChevronsLeft, ChevronsRight, Crosshair, ExternalLink, Trophy } from "lucide-react";
 import type { MarkCall, MarkPoint } from "@/lib/types";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { TFn } from "@/lib/i18n/translate";
+import { teamName } from "@/lib/team-name";
 
 /** A call or a point of the court PC's marks (lib/marks.ts) on the console's court clock: `at` = its time on
  *  its camera's recording clock + that camera's Align offset. A point's `start` is where its replay begins:
@@ -24,11 +25,16 @@ const CONTACT_NEAR_MS = 6000;
 
 const KIND: Record<MarkCall["kind"], Key> = { in: "ps.kind.in", wall: "ps.kind.wall", double: "ps.kind.double" };
 
+/** The court profile's stored end names ("n" / "s", the same on every language's page) as words. */
+const ENDS: Record<string, Key> = { n: "ps.north", s: "ps.south" };
+
 /** A side's name as the court PC gave it (data), else "side 1" in the visitor's language. */
 export function sideLabel(sides: Record<string, string>, side: number | null, t: TFn): string {
   if (side === null) return "";
   const n = (sides[String(side)] ?? "").trim();
   if (!n) return t("ps.side", { n: side });
+  const end = ENDS[n.toLowerCase()];
+  if (end) return t(end);
   return n.length <= 2 ? n.toUpperCase() : n;
 }
 
@@ -104,6 +110,7 @@ export function PointsStrip({
   labelOf,
   onGo,
   onContact,
+  docked = false,
   hideShort = false,
 }: {
   points: CourtPoint[];
@@ -113,6 +120,8 @@ export function PointsStrip({
   labelOf: (path: string) => string;
   onGo: (p: CourtPoint) => void;
   onContact: (c: CourtCall) => void;
+  /** Paused on a contact: the point chip carries the verdict, large -- it is off the video there (UX C044). */
+  docked?: boolean;
   /** A phone on its side, or a small one upright (under 640 px tall), has room for one strip: hidden there while
    *  the incident strip shows. */
   hideShort?: boolean;
@@ -147,14 +156,15 @@ export function PointsStrip({
         <ChevronsLeft className="icon" aria-hidden />
       </button>
       <button
-        className="!min-h-9 !px-2 inline-flex items-center gap-1.5 min-w-0 max-w-[60vw] sm:max-w-none"
+        className={`!min-h-9 !px-2 inline-flex items-center gap-1.5 min-w-0 max-w-[60vw] sm:max-w-none ${docked && verdict ? (verdict.call === "IN" ? "verdict-docked is-in" : "verdict-docked is-out") : ""}`}
         onClick={() => cur && onGo(cur)}
         disabled={!ready || !cur}
         title={cur ? t("ps.replayTip", { n: cur.n, s: LEAD_MS / 1000 }) : undefined}
-        aria-label={cur ? t("ps.pointAria", { n: cur.n, team: cur.team_name, how: pointText(cur, t), score: cur.score }) : t("ps.none")}
+        aria-label={cur ? t("ps.pointAria", { n: cur.n, team: teamName(cur.team_name, cur.team, t), how: pointText(cur, t), score: cur.score }) : t("ps.none")}
       >
         {v && verdict ? (
           <>
+            {docked && <span className="verdict-label max-md:!hidden whitespace-nowrap">{t("rc.verdict")}</span>}
             <span className={`call-chip ${verdict.call === "IN" ? "is-in" : "is-out"}`}>{verdict.call}</span>
             <span className="truncate">
               {v.head.slice(verdict.call.length + 3)}
@@ -165,7 +175,10 @@ export function PointsStrip({
           <>
             <span className="font-semibold tabular-nums">#{cur.n}</span>
             <span className="truncate">
-              {cur.team_name} <span className="muted max-[479px]:!hidden">· {pointText(cur, t)} ·</span>{" "}
+              {/* a phone: "Blue" / "Red" for a team nobody named, so the score stays in sight */}
+              <span className="max-[479px]:hidden">{teamName(cur.team_name, cur.team, t)}</span>
+              <span className="min-[480px]:hidden">{teamName(cur.team_name, cur.team, t, true)}</span>{" "}
+              <span className="muted max-[479px]:!hidden">· {pointText(cur, t)} ·</span>{" "}
               <span className="font-semibold tabular-nums">{cur.score}</span>
             </span>
           </>
@@ -196,6 +209,8 @@ export function PointsStrip({
         >
           <Box className="icon" aria-hidden />
           <span>3D</span>
+          {/* it opens a new tab: the site's mark for that */}
+          <ExternalLink className="h-3.5 w-3.5 opacity-70 max-[479px]:!hidden" aria-hidden />
         </a>
       )}
       <button

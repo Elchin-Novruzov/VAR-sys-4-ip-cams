@@ -13,6 +13,21 @@ import type { WallRange } from "./replay-player";
 export const OPEN_LEAD_SEC = 30;
 /** `?ago=` and `?at=` reach at most this far back (the buffer keeps 4 h). */
 export const MAX_BACK_MS = 6 * 3600_000;
+/** "Live" on the replay page: this many seconds behind the newest moment. */
+export const LIVE_LAG_SEC = 6;
+
+/** A moment asked for that the recorder no longer keeps: older than the court's retention AND no camera has it (a
+ *  development build keeps old test recordings). The page then opens live and says so, instead of quietly showing
+ *  another moment as if it were that one. */
+export function expiredMoment(
+  asked: number,
+  serverNow: number,
+  keptMs: number,
+  info: Record<string, { ranges: WallRange[] } | undefined>,
+): boolean {
+  if (asked >= serverNow - keptMs) return false;
+  return !Object.values(info).some((ci) => ci?.ranges.some(([a, b]) => asked >= a - 1000 && asked <= b + 1000));
+}
 
 /** Where the page opens, from its address (court clock, ms):
  *  - `?at=<epoch ms>`: that moment (the court website's point page);
@@ -25,13 +40,14 @@ export const MAX_BACK_MS = 6 * 3600_000;
  *  - `?back=<seconds>`: that long before the newest moment the cameras have (the instant-replay buttons);
  *  - `&paused=1` (with any of them): open paused on that frame.
  *  `now` is this browser's clock (only to keep `?at` within the buffer); `anyAge` lets `?at` name any moment (a
- *  development build's old test recordings). */
+ *  development build's old test recordings). An `?at` further back than the buffer is returned as `tooOld` (the page
+ *  opens live and says so); one between the court's retention and MAX_BACK_MS is judged by expiredMoment. */
 export function openingFromQuery(
   search: string,
   serverNow: number | null,
   now: number,
   anyAge = false,
-): { at: number | null; ago: number | null; back: number | null; paused: boolean } {
+): { at: number | null; ago: number | null; back: number | null; paused: boolean; tooOld?: number } {
   const q = new URLSearchParams(search);
   const paused = q.get("paused") === "1";
   const num = (key: string) => {
@@ -40,6 +56,7 @@ export function openingFromQuery(
   };
   const at = num("at");
   if (at > (anyAge ? 1.6e12 : now - MAX_BACK_MS) && at < now + 60_000) return { at, ago: null, back: null, paused };
+  if (at > 1.6e12 && at <= now - MAX_BACK_MS) return { at: null, ago: null, back: null, paused: false, tooOld: at };
   const ago = num("ago");
   if (ago >= 0 && ago * 1000 <= MAX_BACK_MS) {
     return { at: serverNow !== null ? serverNow - ago * 1000 : null, ago, back: null, paused };

@@ -13,9 +13,9 @@ export const SHELL = {
   // ---- page titles and the install name ----
   "meta.title": { en: "VAR Replay · Padel Center Baku", ru: "VAR-повтор · Padel Center Baku", az: "VAR təkrarı · Padel Center Baku" },
   "meta.desc": {
-    en: "Padel Center Baku court replay: rewind, slow motion, zoom, save the moment.",
-    ru: "Повтор игры на кортах Padel Center Baku: перемотка, замедление, увеличение, сохранение момента.",
-    az: "Padel Center Baku kortlarının təkrarı: geri çəkmə, yavaş hərəkət, böyütmə, anı saxlama.",
+    en: "Padel Center Baku court replay: rewind, slow motion, zoom, save a clip.",
+    ru: "Повтор игры на кортах Padel Center Baku: перемотка, замедление, увеличение, сохранение клипа.",
+    az: "Padel Center Baku kortlarının təkrarı: geriyə sarıma, yavaş hərəkət, böyütmə, klip saxlama.",
   },
 
   // ---- the words every page shares ----
@@ -35,7 +35,8 @@ export const SHELL = {
   "c.connecting": { en: "Connecting", ru: "Подключение", az: "Qoşulur" },
   "c.tryAgain": { en: "Try again", ru: "Ещё раз", az: "Yenidən" },
   "c.preview": { en: "Preview", ru: "Превью", az: "Önizləmə" },
-  "c.allCameras": { en: "All cameras", ru: "Все камеры", az: "Bütün kameralar" },
+  // the camera pickers' first option: short words in RU / AZ (they were cut: "Все камер", "Bütün kam")
+  "c.allCameras": { en: "Cameras", ru: "Камеры", az: "Kameralar" }, // short: a phone's header has about 100 px for it
   "c.prevCamera": { en: "previous camera", ru: "предыдущая камера", az: "əvvəlki kamera" },
   "c.nextCamera": { en: "next camera", ru: "следующая камера", az: "növbəti kamera" },
   "c.prevCameraTip": { en: "Previous camera (,)", ru: "Предыдущая камера (,)", az: "Əvvəlki kamera (,)" },
@@ -58,24 +59,36 @@ export const SHELL = {
   // ---- language switch ----
   "lang.label": { en: "Language", ru: "Язык", az: "Dil" },
 
-  // ---- the header menu (the same names and order as the court website's own bar) ----
-  "nav.control": { en: "Control room", ru: "Пульт", az: "Pult" },
+  // ---- the header menu (the same names and order as the court website's own bar); a menu word is its page's title ----
+  "nav.control": { en: "Courts", ru: "Корты", az: "Kortlar" }, // the courts page's title (it was "Control room")
   "nav.courts": { en: "Courts", ru: "Корты", az: "Kortlar" },
-  "nav.game": { en: "Game", ru: "Игра", az: "Oyun" },
+  "nav.game": { en: "Live game", ru: "Идёт игра", az: "Canlı oyun" },
   "nav.cameras": { en: "Cameras", ru: "Камеры", az: "Kameralar" },
   "nav.replay": { en: "Replay", ru: "Повтор", az: "Təkrar" },
   "nav.clips": { en: "Clips", ru: "Клипы", az: "Kliplər" },
-  "nav.games": { en: "Games", ru: "История", az: "Tarixçə" },   // as the court website's menu (um_games): "Игра" and "Игры" sat side by side
+  "nav.games": { en: "Results", ru: "Результаты", az: "Nəticələr" },
+  "nav.players": { en: "Players", ru: "Игроки", az: "Oyunçular" },
   "nav.admin": { en: "Admin", ru: "Админ", az: "Admin" },
+  "nav.more": { en: "More", ru: "Ещё", az: "Daha" },
+  "nav.menu": { en: "Menu", ru: "Меню", az: "Menyu" },
+  "menu.you": { en: "Your account: {name}", ru: "Ваш профиль: {name}", az: "Profiliniz: {name}" },
+  "menu.account": { en: "My account", ru: "Мой профиль", az: "Profilim" },
+  "skip.content": { en: "Skip to content", ru: "К содержимому", az: "Məzmuna keç" },
+  "skip.controls": { en: "Skip to player controls", ru: "Перейти к управлению видео", az: "Video idarəetməsinə keç" },
+  "pick.title": { en: "Which court?", ru: "Какой корт?", az: "Hansı kort?" },
   "hdr.home": { en: "Padel Center Baku VAR, courts", ru: "Padel Center Baku VAR, корты", az: "Padel Center Baku VAR, kortlar" },
-  "hdr.accounts": { en: "Accounts", ru: "Аккаунты", az: "Hesablar" },
-  "hdr.accountsTip": { en: "Accounts: who can sign in", ru: "Аккаунты: кто может войти", az: "Hesablar: kimlər daxil ola bilər" },
+  "hdr.accounts": { en: "Accounts", ru: "Учётные записи", az: "Hesablar" },
   "session.ended": {
     en: "Your sign-in has ended, so the cameras stopped. Sign in again to carry on.",
     ru: "Вход закончился, поэтому камеры остановились. Войдите снова, чтобы продолжить.",
     az: "Girişin vaxtı bitdi, buna görə kameralar dayandı. Davam etmək üçün yenidən daxil olun.",
   },
   "hdr.signOut": { en: "Sign out", ru: "Выйти", az: "Çıxış" },
+  "hdr.signOutAsk": {
+    en: "Sign out on this device? The name and password will be needed to come back.",
+    ru: "Выйти на этом устройстве? Чтобы вернуться, понадобятся имя и пароль.",
+    az: "Bu cihazdan çıxılsın? Qayıtmaq üçün ad və parol lazım olacaq.",
+  },
 
   // ---- sign-in ----
   "login.eyebrow": { en: "Official court replay", ru: "Официальный повтор игры", az: "Rəsmi oyun təkrarı" },
@@ -84,7 +97,7 @@ export const SHELL = {
   "login.lead": {
     en: "Rewind, slow down and zoom in on both ends of the court. When a point is disputed, watch it again.",
     ru: "Перематывайте, замедляйте и увеличивайте оба конца корта. Если очко спорное, посмотрите его ещё раз.",
-    az: "Kortun hər iki ucunu geri çəkin, yavaşladın və böyüdün. Xal mübahisəli olanda onu yenidən izləyin.",
+    az: "Kortun hər iki tərəfinə geriyə baxın, yavaşladın və böyüdün. Xal mübahisəli olanda onu yenidən izləyin.",
   },
   "login.f1": { en: "Both ends on one clock", ru: "Оба конца корта синхронно", az: "Kortun hər iki ucu sinxron" },
   "login.f2": { en: "Frame by frame", ru: "По кадрам", az: "Kadr-kadr" },
@@ -127,17 +140,18 @@ export const SHELL = {
   "nf.back": { en: "Back to the courts", ru: "Назад к кортам", az: "Kortlara qayıt" },
 
   // ---- the courts page (the control room) ----
-  "courts.h1a": { en: "Control", ru: "Пульт", az: "Pult" },
-  "courts.h1b": { en: "room", ru: "VAR", az: "VAR" },
+  // the page's title is the menu's word ("Courts"; it was "Control room")
+  "courts.h1a": { en: "Courts", ru: "Корты", az: "Kortlar" },
+  "courts.h1b": { en: "", ru: "", az: "" },
   "courts.lead": {
     en: "Replay any moment of the last {hours} hours from both ends of the court, mark the incident, rock it back and forth, and save it for the players.",
-    ru: "Глубина записи: {hours} ч. Пересматривайте любой момент с обоих концов корта, отмечайте спорные моменты, прокручивайте их туда-сюда и сохраняйте для игроков.",
-    az: "Yazı dərinliyi: {hours} saat. Kortun hər iki ucundan istənilən anı təkrar izləyin, mübahisəli anı işarələyin, irəli-geri çevirin və oyunçular üçün saxlayın.",
+    ru: "Запись хранится {hours} ч. Пересматривайте любой момент с обоих концов корта, отмечайте спорные эпизоды, перематывайте вперёд и назад и сохраняйте клипы для игроков.",
+    az: "Çəkilişlər {hours} saat saxlanılır. İstənilən ana kortun hər iki ucundan baxın, mübahisəli anı işarələyin, irəli-geri çevirin və oyunçular üçün klip saxlayın.",
   },
   "courts.startGame": { en: "Start or follow a game", ru: "Начать игру или следить за ней", az: "Oyunu başlat və ya izlə" },
-  "courts.onAir": { en: "On air · recording", ru: "В эфире · запись", az: "Canlı yayım · yazılır" },
+  "courts.onAir": { en: "On air · recording", ru: "В эфире · запись", az: "Canlı yayım · çəkilir" },
   "courts.offAir": { en: "Off air", ru: "Нет эфира", az: "Yayım yoxdur" },
-  "courts.clock": { en: "Court time · Baku", ru: "Время на корте · Баку", az: "Kort vaxtı · Bakı" },
+  "courts.clock": { en: "Court time · Baku", ru: "Время в Баку", az: "Bakı vaxtı" },
   "courts.mediaOk": { en: "Media server online", ru: "Медиасервер работает", az: "Media server işləyir" },
   "courts.mediaDown": { en: "Media server unreachable", ru: "Медиасервер недоступен", az: "Media server əlçatmazdır" },
   "courts.camsStreaming": { en: "{k}/{n} cameras streaming", ru: "Камеры в эфире: {k}/{n}", az: "Yayımda olan kameralar: {k}/{n}" },
@@ -157,7 +171,7 @@ export const SHELL = {
   "courts.instant": { en: "Instant replay", ru: "Мгновенный повтор", az: "Ani təkrar" },
   "courts.statCams": { en: "Cameras streaming", ru: "Камеры в эфире", az: "Yayımda olan kameralar" },
   "courts.statHours": { en: "Hours of replay", ru: "Часы повтора", az: "Təkrar saatları" },
-  "courts.statSaved": { en: "Saved moments", ru: "Сохранённые моменты", az: "Saxlanmış anlar" },
+  "courts.statSaved": { en: "Saved clips", ru: "Сохранённые клипы", az: "Saxlanmış kliplər" },
   "courts.statFps": { en: "Frames a second, top camera", ru: "Кадров в секунду, лучшая камера", az: "Saniyədə kadr, ən sürətli kamera" },
   "courts.howEyebrow": { en: "How a review works", ru: "Как проходит разбор", az: "Baxış necə keçir" },
   "courts.howTitle": { en: "Four taps to the truth", ru: "Четыре касания до истины", az: "Həqiqətə dörd toxunuş" },
@@ -166,7 +180,7 @@ export const SHELL = {
     ru: "Решают игроки. Повтор показывает, что произошло, со всех ракурсов.",
     az: "Qərarı oyunçular verir. Təkrar baş verənləri hər rakursdan göstərir.",
   },
-  "courts.recentEyebrow": { en: "Saved moments", ru: "Сохранённые моменты", az: "Saxlanmış anlar" },
+  "courts.recentEyebrow": { en: "Clips", ru: "Клипы", az: "Kliplər" },
   "courts.recentTitle": { en: "Recently saved", ru: "Недавно сохранённые", az: "Son saxlananlar" },
   "courts.seeAll": { en: "See all", ru: "Все", az: "Hamısına bax" },
   "courts.deskEyebrow": { en: "At the desk", ru: "За компьютером", az: "Kompüter arxasında" },
@@ -178,21 +192,21 @@ export const SHELL = {
   "courts.k.rock": { en: "Rock it back and forth", ru: "Прокрутить туда-сюда", az: "İrəli-geri çevir" },
   "courts.k.loop": { en: "Loop it", ru: "Зациклить", az: "Döngəyə sal" },
   "courts.k.prevNext": { en: "Previous / next incident", ru: "Предыдущий / следующий спорный момент", az: "Əvvəlki / növbəti mübahisəli an" },
-  "courts.k.save": { en: "Save the moment", ru: "Сохранить момент", az: "Anı saxla" },
+  "courts.k.save": { en: "Save a clip", ru: "Сохранить клип", az: "Klip saxla" },
   "courts.k.live": { en: "Back to live", ru: "Вернуться в эфир", az: "Canlıya qayıt" },
   "courts.tick1": { en: "Replay", ru: "Повтор", az: "Təkrar" },
   "courts.tick2": { en: "Mark the incident", ru: "Отметьте спорный момент", az: "Mübahisəli anı işarələyin" },
   "courts.tick3": { en: "Rock it back and forth", ru: "Прокрутите туда-сюда", az: "İrəli-geri çevirin" },
   "courts.tick4": { en: "Slow motion", ru: "Замедленно", az: "Yavaş hərəkət" },
   "courts.tick5": { en: "Every angle", ru: "Каждый ракурс", az: "Hər rakurs" },
-  "courts.tick6": { en: "Save the moment", ru: "Сохраните момент", az: "Anı saxlayın" },
+  "courts.tick6": { en: "Save the clip", ru: "Сохраните клип", az: "Klipi saxlayın" },
 
   // ---- "How a review works": the four steps ----
   "ctl.s1.title": { en: "Point in doubt?", ru: "Спорное очко?", az: "Xal mübahisəlidir?" },
   "ctl.s1.text": {
-    en: "Tap ⟲ 10 s on the courtside tablet, or Instant replay on the live page. Both ends roll back together.",
-    ru: "Нажмите ⟲ 10 с на планшете у корта или «Мгновенный повтор» на странице эфира. Оба конца корта перематываются вместе.",
-    az: "Kort kənarındakı planşetdə ⟲ 10 san, ya da canlı səhifədə «Ani təkrar» düyməsinə toxunun. Hər iki ucu birlikdə geri çəkilir.",
+    en: "Tap 10 s on the courtside tablet, or Instant replay on the live page. Both ends roll back together.",
+    ru: "Нажмите «10 с» на планшете у корта или «Мгновенный повтор» на странице эфира. Оба конца корта перематываются вместе.",
+    az: "Kort kənarındakı planşetdə «10 san», ya da canlı səhifədə «Ani təkrar» düyməsinə toxunun. Hər iki tərəf birlikdə geriyə qayıdır.",
   },
   "ctl.s2.title": { en: "Mark it, rock it", ru: "Отметьте, прокрутите", az: "İşarələyin, çevirin" },
   "ctl.s2.text": {
@@ -206,7 +220,7 @@ export const SHELL = {
     ru: "Северная и южная стороны и скоростные камеры детектора, когда они работают, — всё на одном моменте. Увеличивайте щипком.",
     az: "Şimal və cənub uclar, işləyəndə isə yüksək sürətli detektor kameraları — hamısı eyni anda. Böyütmək üçün barmaqlarınızı açın.",
   },
-  "ctl.s4.title": { en: "Save the moment", ru: "Сохраните момент", az: "Anı saxlayın" },
+  "ctl.s4.title": { en: "Save the clip", ru: "Сохраните клип", az: "Klipi saxlayın" },
   "ctl.s4.text": {
     en: "One tap keeps a clip from every camera, with a share link for the players.",
     ru: "Одно касание сохраняет клип с каждой камеры и ссылку для игроков.",
@@ -215,21 +229,22 @@ export const SHELL = {
   "ctl.saved": { en: "Saved", ru: "Сохранено", az: "Saxlanıldı" },
   "ctl.throw": { en: "Throw the ball", ru: "Бросьте мяч", az: "Topu atın" },
 
-  // ---- the saved moments ----
-  "clips.title": { en: "Saved moments", ru: "Сохранённые моменты", az: "Saxlanmış anlar" },
+  // ---- the saved clips ("moment" is only the players' ★ videos on the court website) ----
+  "clips.title": { en: "Clips", ru: "Клипы", az: "Kliplər" },
   "clips.noDb": {
-    en: "No database configured. Set MONGODB_URI to keep saved moments; replay and live work without it.",
-    ru: "База данных не настроена. Задайте MONGODB_URI, чтобы хранить сохранённые моменты; повтор и эфир работают и без неё.",
-    az: "Verilənlər bazası qurulmayıb. Saxlanmış anları saxlamaq üçün MONGODB_URI təyin edin; təkrar və canlı yayım onsuz da işləyir.",
+    en: "No database configured. Set MONGODB_URI to keep saved clips; replay and live work without it.",
+    ru: "База данных не настроена. Задайте MONGODB_URI, чтобы хранить сохранённые клипы; повтор и эфир работают и без неё.",
+    az: "Verilənlər bazası qurulmayıb. Klipləri saxlamaq üçün MONGODB_URI təyin edin; təkrar və canlı yayım onsuz da işləyir.",
   },
   "clips.dbDown": { en: "Database unreachable: {msg}", ru: "База данных недоступна: {msg}", az: "Verilənlər bazası əlçatmazdır: {msg}" },
   "clips.emptyTitle": { en: "Nothing saved yet", ru: "Пока ничего не сохранено", az: "Hələ heç nə saxlanmayıb" },
   "clips.emptyText": {
-    en: "Press “Save” in a court replay to keep a moment here and share it.",
-    ru: "Нажмите «Сохранить» в повторе корта, чтобы сохранить момент здесь и поделиться им.",
-    az: "Anı burada saxlamaq və paylaşmaq üçün kort təkrarında «Saxla» düyməsini basın.",
+    en: "Press “Save” in a court replay to keep a clip here and share it.",
+    ru: "Нажмите «Сохранить» в повторе корта, чтобы сохранить здесь клип и поделиться им.",
+    az: "Klipi burada saxlamaq və paylaşmaq üçün kort təkrarında «Saxla» düyməsini basın.",
   },
-  "clip.default": { en: "Saved moment", ru: "Сохранённый момент", az: "Saxlanmış an" },
+  // also shown for a clip stored with the default label "Saved moment" (translate.ts translateKnown)
+  "clip.default": { en: "Saved clip", ru: "Сохранённый клип", az: "Saxlanmış klip" },
   "clip.start": { en: "Start", ru: "В начало", az: "Əvvələ" },
   "clip.playBoth": { en: "Play both", ru: "Пуск обеих", az: "Hər ikisini oynat" },
   "clip.copied": { en: "Link copied", ru: "Ссылка скопирована", az: "Link kopyalandı" },
@@ -250,14 +265,18 @@ export const SHELL = {
   "tag.potm": { en: "Point of the match", ru: "Очко матча", az: "Matçın xalı" },
 
   // ---- the accounts ----
-  "acc.eyebrow": { en: "Padel Center Baku · one login", ru: "Padel Center Baku · один вход", az: "Padel Center Baku · vahid giriş" },
-  "acc.title": { en: "Accounts", ru: "Аккаунты", az: "Hesablar" },
+  "acc.title": { en: "Accounts", ru: "Учётные записи", az: "Hesablar" },
+  "acc.noDb": {
+    en: "Accounts need the database; this test site has none.",
+    ru: "Для учётных записей нужна база данных, а на этом тестовом сайте её нет.",
+    az: "Hesablar üçün verilənlər bazası lazımdır, bu sınaq saytında isə yoxdur.",
+  },
   "acc.lead": {
     en: "Who can sign in to this website: the replay and the courts (START / STOP, the games, the calls). Staff are the referees. A player without an email signs in with the name.",
     ru: "Кто может входить на этот сайт: повтор и корты (СТАРТ / СТОП, игры, решения). Сотрудники — это судьи. Игрок без email входит по имени.",
     az: "Bu sayta kimlər daxil ola bilər: təkrar və kortlar (START / STOP, oyunlar, qərarlar). İşçilər hakimlərdir. E-poçtu olmayan oyunçu adı ilə daxil olur.",
   },
-  "acc.adminOnly": { en: "Only an admin can see the accounts.", ru: "Аккаунты видит только админ.", az: "Hesabları yalnız admin görə bilər." },
+  "acc.adminOnly": { en: "Only an admin can see the accounts.", ru: "Учётные записи видит только админ.", az: "Hesabları yalnız admin görə bilər." },
   "acc.role.admin": { en: "Admin", ru: "Админ", az: "Admin" },
   "acc.role.staff": { en: "Staff", ru: "Сотрудник", az: "İşçi" },
   "acc.role.player": { en: "Player", ru: "Игрок", az: "Oyunçu" },
@@ -278,21 +297,21 @@ export const SHELL = {
   },
   "acc.failed": { en: "failed ({status})", ru: "ошибка ({status})", az: "xəta ({status})" },
   "acc.roleOf": { en: "role of {name}", ru: "роль: {name}", az: "rol: {name}" },
-  "acc.newAccount": { en: "the new account", ru: "новый аккаунт", az: "yeni hesab" },
+  "acc.newAccount": { en: "the new account", ru: "новая учётная запись", az: "yeni hesab" },
   "acc.canSignIn": { en: "{name} can sign in now.", ru: "Теперь можно войти: {name}.", az: "İndi daxil ola bilər: {name}." },
-  "acc.addTitle": { en: "Add an account", ru: "Добавить аккаунт", az: "Hesab əlavə et" },
+  "acc.addTitle": { en: "Add an account", ru: "Добавить учётную запись", az: "Hesab əlavə et" },
   "acc.fName": { en: "Name (signs in with it)", ru: "Имя (по нему входят)", az: "Ad (onunla daxil olur)" },
   "acc.fEmail": { en: "Email (if they have one)", ru: "Email (если есть)", az: "E-poçt (varsa)" },
   "acc.fPassword": { en: "Password (8 characters or more)", ru: "Пароль (8 символов или больше)", az: "Şifrə (8 simvol və ya daha çox)" },
   "acc.add": { en: "Add", ru: "Добавить", az: "Əlavə et" },
-  "acc.list": { en: "Accounts", ru: "Аккаунты", az: "Hesablar" },
+  "acc.list": { en: "Accounts", ru: "Учётные записи", az: "Hesablar" },
   "acc.you": { en: "you", ru: "вы", az: "siz" },
   "acc.noEmail": { en: "no email: signs in with the name", ru: "без email: вход по имени", az: "e-poçt yoxdur: ad ilə daxil olur" },
   "acc.removeLabel": { en: "remove {name}", ru: "удалить: {name}", az: "sil: {name}" },
-  "acc.removeTip": { en: "Remove this account", ru: "Удалить этот аккаунт", az: "Bu hesabı sil" },
+  "acc.removeTip": { en: "Remove this account", ru: "Удалить эту учётную запись", az: "Bu hesabı sil" },
   "acc.confirmRemove": {
     en: "Remove {name}? They will not be able to sign in.",
-    ru: "Удалить аккаунт: {name}? Войти он больше не сможет.",
+    ru: "Удалить учётную запись: {name}? Войти с ней больше не получится.",
     az: "Hesab silinsin: {name}? Artıq daxil ola bilməyəcək.",
   },
   "acc.removed": { en: "{name} removed.", ru: "Удалено: {name}.", az: "Silindi: {name}." },
@@ -356,18 +375,18 @@ export const SHELL = {
   },
   "err.accNameTaken": {
     en: "Another account has that name.",
-    ru: "Это имя уже занято другим аккаунтом.",
+    ru: "Это имя уже занято другой учётной записью.",
     az: "Bu adı başqa hesab istifadə edir.",
   },
   "err.accEmailTaken": {
     en: "Another account has that email.",
-    ru: "Этот email уже занят другим аккаунтом.",
+    ru: "Этот email уже занят другой учётной записью.",
     az: "Bu e-poçtu başqa hesab istifadə edir.",
   },
-  "err.accNone": { en: "No such account.", ru: "Такого аккаунта нет.", az: "Belə hesab yoxdur." },
+  "err.accNone": { en: "No such account.", ru: "Такой учётной записи нет.", az: "Belə hesab yoxdur." },
   "err.accKeepEmail": {
     en: "An account that has an email keeps one (change it instead).",
-    ru: "Аккаунт с email должен его сохранить (замените его).",
+    ru: "Учётная запись с email не может остаться без него (замените его).",
     az: "E-poçtu olan hesab e-poçtsuz qala bilməz (onu dəyişin).",
   },
   "err.accLastAdminRole": {
@@ -382,13 +401,13 @@ export const SHELL = {
   },
   "err.accOwnRemove": {
     en: "You cannot remove your own account.",
-    ru: "Нельзя удалить собственный аккаунт.",
+    ru: "Нельзя удалить свою учётную запись.",
     az: "Öz hesabınızı silə bilməzsiniz.",
   },
   "err.accLastAdmin": { en: "The last admin stays.", ru: "Последнего админа удалить нельзя.", az: "Sonuncu admini silmək olmaz." },
 
   // ---- the public share page ----
-  "share.title": { en: "Shared moment", ru: "Момент по ссылке", az: "Paylaşılan an" },
+  "share.title": { en: "Shared clip", ru: "Клип по ссылке", az: "Paylaşılan klip" },
   "share.footer": {
     en: "Recorded at Padel Center Baku · court replay",
     ru: "Записано в Padel Center Baku · повтор корта",

@@ -189,7 +189,7 @@ for (let i = 0; i < 3; i++) {
   const before = clockMs((await st()).clock);
   bytes = 0;
   s0 = Date.now();
-  await page.getByRole("button", { name: "−10", exact: true }).click();
+  await page.getByRole("button", { name: /^−10(\s*s)?$/ }).click();
   r = await until((x) => shown(x) && x.spinners === 0 && Math.abs(clockMs(x.clock) - (before - 10000)) < 1500, 20000);
   log(`  −10 #${i + 1}: picture at ${r.x.clock} after ${Date.now() - s0} ms, ${(bytes / 1e6).toFixed(2)} MB; ${check(r.ok, "minus 10")}`);
 }
@@ -247,7 +247,7 @@ await page.getByRole("button", { name: "1×", exact: true }).click();
 // 7. replay the last 10 s from far away
 bytes = 0;
 s0 = Date.now();
-await page.getByRole("button", { name: /^(⟲ )?10s$/ }).click();
+await page.getByRole("button", { name: /^(⟲ )?(last\s*)?10\s*s$/ }).click();
 ({ from, to } = await range());
 r = await until(
   (x) => shown(x) && !x.v[0].paused && x.spinners === 0 && Math.abs(clockMs(x.clock) - asClock(to - 10000)) < 4000,
@@ -261,7 +261,7 @@ const back = [];
 for (let i = 0; i < 5; i++) {
   const b = clockMs((await st()).clock);
   s0 = Date.now();
-  await page.getByRole("button", { name: "−1s", exact: true }).click();
+  await page.getByRole("button", { name: /^−1\s*s$/ }).click();
   await until((x) => shown(x) && Math.abs(clockMs(x.clock) - (b - 1000)) < 400, 5000);
   back.push(Date.now() - s0);
 }

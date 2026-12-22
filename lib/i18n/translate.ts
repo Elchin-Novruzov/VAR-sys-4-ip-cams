@@ -30,9 +30,13 @@ const REVERSE = new Map<string, Entry>();
 let reverseBuilt = false;
 const REVERSE_PREFIXES = ["err.", "tag.", "clip.default"];
 
+/** The label a clip gets when nobody typed one, as it is STORED (lib/clips.ts); shown as `clip.default`. */
+const STORED_DEFAULT_CLIP = "Saved moment";
+
 /** `text` in `lang` when it is one of the known English texts of the `err.`, `tag.` groups or the default clip
  *  label, else `text` as it is. */
 export function translateKnown(lang: Lang, text: string): string {
+  if (text === STORED_DEFAULT_CLIP) return translate(lang, "clip.default");
   if (lang === "en") return text;
   if (!reverseBuilt) {
     reverseBuilt = true;
@@ -60,7 +64,7 @@ const CAM_WORDS: Record<string, { ru: string; az: string }> = {
   "North end": { ru: "Северный торец", az: "Şimal ucu" },
   "South end": { ru: "Южный торец", az: "Cənub ucu" },
   "Court camera": { ru: "Камера корта", az: "Kort kamerası" },
-  "PC camera": { ru: "Камера ПК", az: "Kompüter kamerası" },
+  "PC camera": { ru: "ПК", az: "Kompüter" }, // short: "Detektor · Kompüter ka…" was cut on a phone
 };
 export function camLabel<T extends string | undefined>(lang: Lang, label: T): T {
   if (lang === "en" || !label) return label;
@@ -70,6 +74,7 @@ export function camLabel<T extends string | undefined>(lang: Lang, label: T): T 
   const rest = m[2];
   const word = CAM_WORDS[rest];
   const pi = /^Pi (\d+) cam (\d+)$/.exec(rest);
-  const out = word ? word[lang] : pi ? (lang === "ru" ? `Pi ${pi[1]} · камера ${pi[2]}` : `Pi ${pi[1]} · kamera ${pi[2]}`) : rest;
+  // "cam" short too: "Детектор · Pi 5 · камера 1" was cut on a phone's tile
+  const out = word ? word[lang] : pi ? (lang === "ru" ? `Pi ${pi[1]} · кам. ${pi[2]}` : `Pi ${pi[1]} · kam. ${pi[2]}`) : rest;
   return (prefix + out) as T;
 }

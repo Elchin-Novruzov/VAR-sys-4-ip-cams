@@ -32,14 +32,14 @@ export const LIVE = {
   "lg.back10": { en: "−10 s", ru: "−10 с", az: "−10 san" },
   "lg.back30": { en: "−30 s", ru: "−30 с", az: "−30 san" },
   "lg.back10Tip": {
-    en: "Back 10 seconds on these pictures (J)",
-    ru: "Назад на 10 с на этих картинках (J)",
-    az: "Bu görüntülərdə 10 san geri (J)",
+    en: "Open the replay page, 10 seconds back",
+    ru: "Открыть повтор: 10 секунд назад",
+    az: "Təkrar səhifəsini aç: 10 saniyə geri",
   },
   "lg.back30Tip": {
-    en: "Back 30 seconds on these pictures",
-    ru: "Назад на 30 с на этих картинках",
-    az: "Bu görüntülərdə 30 san geri",
+    en: "Open the replay page, 30 seconds back",
+    ru: "Открыть повтор: 30 секунд назад",
+    az: "Təkrar səhifəsini aç: 30 saniyə geri",
   },
   "lg.playback": { en: "Playback", ru: "Воспроизведение", az: "Oynatma" },
   "lg.back3": { en: "Back 3 seconds", ru: "Назад на 3 с", az: "3 san geri" },
@@ -100,4 +100,38 @@ export const LIVE = {
   "ov.rally": { en: "Rally", ru: "Розыгрыш", az: "Epizod" },
   "ov.between": { en: "Between rallies", ru: "Между розыгрышами", az: "Epizodlar arası" },
   "ov.lastShot": { en: "Last shot {parts}", ru: "Последний удар {parts}", az: "Son zərbə {parts}" },
+
+  // ---- the courts page, and a court whose cameras never connected (cr = control room) ----
+  "cr.start": { en: "START", ru: "СТАРТ", az: "START" },
+  "cr.openGame": { en: "Open game", ru: "Открыть игру", az: "Oyunu aç" },
+  "cr.noPc": {
+    en: "The court computer is not answering",
+    ru: "Компьютер корта не отвечает",
+    az: "Kort kompüteri cavab vermir",
+  },
+  "cr.notConnected": {
+    en: "{court} · cameras not connected yet",
+    ru: "{court} · камеры ещё не подключены",
+    az: "{court} · kameralar hələ qoşulmayıb",
+  },
+  "cr.notConnectedCard": {
+    en: "Cameras not connected yet",
+    ru: "Камеры ещё не подключены",
+    az: "Kameralar hələ qoşulmayıb",
+  },
+  "cr.camNever": { en: "not connected", ru: "не подключена", az: "qoşulmayıb" },
+
+  // ---- the error pages (app/error.tsx, app/global-error.tsx) and a share link that could not be loaded ----
+  "er.title": { en: "Something went wrong", ru: "Что-то пошло не так", az: "Nəsə alınmadı" },
+  "er.text": {
+    en: "The page could not load. Try again in a minute.",
+    ru: "Страница не загрузилась. Попробуйте ещё раз через минуту.",
+    az: "Səhifə yüklənmədi. Bir dəqiqədən sonra yenidən cəhd edin.",
+  },
+  "er.retry": { en: "Try again", ru: "Повторить", az: "Yenidən cəhd et" },
+  "er.clip": {
+    en: "Can't load this clip right now, try again in a minute.",
+    ru: "Сейчас клип не загружается, попробуйте через минуту.",
+    az: "Klipi hazırda yükləmək olmur, bir dəqiqədən sonra yenidən cəhd edin.",
+  },
 } satisfies Record<string, Entry>;

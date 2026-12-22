@@ -73,7 +73,8 @@ try {
 
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
-  console.log("after Escape, badge:", await page.locator(".tile-badge").first().textContent());
+  // (out of the review the tiles carry no badge)
+  console.log("after Escape, badges:", await page.locator(".tile-badge").count());
 
   // loop
   await page.keyboard.press("o");

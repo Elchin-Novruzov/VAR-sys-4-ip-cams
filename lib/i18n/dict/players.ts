@@ -3,8 +3,8 @@ import type { Entry } from "../translate";
 /** The smaller parts the replay and live pages are built from: the save sheet, the score chip, the points strip,
  *  the drawn replay, the timeline bar, the zoom buttons. Wording rules: see shell.ts. */
 export const PLAYERS = {
-  // ---- "Save the moment" sheet ----
-  "save.title": { en: "Save the moment", ru: "Сохранить момент", az: "Anı saxla" },
+  // ---- the save sheet (a clip; "moment" is only the players' ★ videos) ----
+  "save.title": { en: "Save a clip", ru: "Сохранить клип", az: "Klip saxla" },
   "save.around": { en: "Around {clock}", ru: "Около {clock}", az: "Ətrafında: {clock}" },
   "save.aroundIncident": { en: "Around the incident at {clock}", ru: "Вокруг спорного момента в {clock}", az: "Mübahisəli an ətrafında: {clock}" },
   "save.close": { en: "close", ru: "закрыть", az: "bağla" },
@@ -16,13 +16,18 @@ export const PLAYERS = {
     ru: "За {before} с до и {after} с после, все камеры.",
     az: "{before} san əvvəl və {after} san sonra, bütün kameralar.",
   },
-  "save.submit": { en: "Save moment", ru: "Сохранить момент", az: "Anı saxla" },
+  "save.submit": { en: "Save clip", ru: "Сохранить клип", az: "Klipi saxla" },
 
   // ---- the score chip and its sheet ----
   "score.title": { en: "Score", ru: "Счёт", az: "Hesab" },
   "score.tiebreak": { en: "Tie-break", ru: "Тай-брейк", az: "Tay-brek" },
   "score.matchTiebreak": { en: "Match tie-break", ru: "Матч тай-брейк", az: "Matç tay-breki" },
   "score.golden": { en: "Golden point", ru: "Золотое очко", az: "Qızıl xal" },
+  // a team nobody named (lib/team-name.ts)
+  "team.blue": { en: "Blue team", ru: "Синяя команда", az: "Mavi komanda" },
+  "team.red": { en: "Red team", ru: "Красная команда", az: "Qırmızı komanda" },
+  "team.blueShort": { en: "Blue", ru: "Синие", az: "Mavilər" },
+  "team.redShort": { en: "Red", ru: "Красные", az: "Qırmızılar" },
   "score.closeSheet": { en: "Close the score", ru: "Закрыть счёт", az: "Hesabı bağla" },
   "score.games": { en: "games", ru: "геймы", az: "geymlər" },
   "score.points": { en: "points", ru: "очки", az: "xallar" },
@@ -59,7 +64,7 @@ export const PLAYERS = {
   "ps.replayTip": {
     en: "replay point {n} from {s} s before its contact",
     ru: "повтор очка {n}: за {s} с до касания",
-    az: "xal {n}: təmasdan {s} san əvvəldən təkrar",
+    az: "xal {n}: toxunmadan {s} san əvvəldən təkrar",
   },
   "ps.pointAria": { en: "point {n}: {team}, {how}, {score}", ru: "очко {n}: {team}, {how}, {score}", az: "xal {n}: {team}, {how}, {score}" },
   "ps.none": { en: "no point yet", ru: "очков ещё нет", az: "hələ xal yoxdur" },
@@ -70,13 +75,13 @@ export const PLAYERS = {
     ru: "Очко {n} в 3D (страница системы корта, новая вкладка)",
     az: "Xal {n}: 3D (kort sisteminin səhifəsi, yeni vərəq)",
   },
-  "ps.contactAria": { en: "go to the contact", ru: "перейти к касанию", az: "təmasa keç" },
+  "ps.contactAria": { en: "go to the contact", ru: "перейти к касанию", az: "toxunmaya keç" },
   "ps.contactTip": {
     en: "Stop on the ball's contact with the glass or the floor (C)",
     ru: "Остановиться на касании мяча со стеклом или полом (C)",
-    az: "Topun şüşəyə və ya yerə təmasında dayan (C)",
+    az: "Topun şüşəyə və ya yerə toxunduğu anda dayan (C)",
   },
-  "ps.contact": { en: "Contact", ru: "Касание", az: "Təmas" },
+  "ps.contact": { en: "Contact", ru: "Касание", az: "Toxunma" },
   "ps.kind.in": { en: "floor bounce", ru: "отскок от пола", az: "yerə dəymə" },
   "ps.kind.wall": { en: "glass first", ru: "сначала стекло", az: "əvvəl şüşə" },
   "ps.kind.double": { en: "two bounces", ru: "два отскока", az: "iki sıçrayış" },
@@ -86,20 +91,22 @@ export const PLAYERS = {
   "ps.fixed": { en: "{how} · fixed by the players", ru: "{how} · исправлено игроками", az: "{how} · oyunçular düzəltdi" },
   "ps.tapped": { en: "tapped +1", ru: "вручную +1", az: "əl ilə +1" },
   "ps.side": { en: "side {n}", ru: "сторона {n}", az: "tərəf {n}" },
+  "ps.north": { en: "North", ru: "Север", az: "Şimal" },
+  "ps.south": { en: "South", ru: "Юг", az: "Cənub" },
 
   // ---- the drawn replay panel ----
-  "drawn.title": { en: "Drawn replay", ru: "Повтор с разметкой", az: "Çizgili təkrar" },
+  "drawn.title": { en: "Drawn replay", ru: "Повтор с графикой", az: "Cizgili təkrar" },
   "drawn.requesting": { en: "Requesting video…", ru: "Запрашиваем видео…", az: "Video sorğulanır…" },
-  "drawn.choose": { en: "Choose a time range to draw.", ru: "Выберите отрезок времени для разметки.", az: "Çəkmək üçün vaxt aralığı seçin." },
-  "drawn.failed": { en: "The drawing failed.", ru: "Не удалось нарисовать.", az: "Çəkmək alınmadı." },
+  "drawn.choose": { en: "Choose a time range to draw.", ru: "Выберите отрезок времени для графики.", az: "Cizgilər üçün vaxt aralığı seçin." },
+  "drawn.failed": { en: "The drawing failed.", ru: "Не удалось нарисовать.", az: "Cizgiləri hazırlamaq alınmadı." },
   "drawn.offline": {
     en: "The court computer is not connected: the drawing starts when it is (it must be on, with the Court Control website running).",
-    ru: "Компьютер корта не подключён: разметка начнётся, когда он подключится (он должен быть включён, с запущенным сайтом Court Control).",
-    az: "Kort kompüteri qoşulmayıb: çəkmə o qoşulanda başlayacaq (kompüter açıq və Court Control saytı işləyir olmalıdır).",
+    ru: "Компьютер корта не подключён: графика начнёт рисоваться, когда он подключится (он должен быть включён, с запущенным сайтом Court Control).",
+    az: "Kort kompüteri qoşulmayıb: cizgilər o qoşulanda hazırlanacaq (kompüter açıq və Court Control saytı işləyir olmalıdır).",
   },
   "drawn.waiting": { en: "Waiting for the court computer…", ru: "Ожидание компьютера корта…", az: "Kort kompüteri gözlənilir…" },
-  "drawn.drawing": { en: "Drawing… {a} of {b} ready", ru: "Рисуем… готово {a} из {b}", az: "Çəkilir… hazır: {a} / {b}" },
-  "drawn.done": { en: "Drawn: {a}", ru: "Готово: {a}", az: "Çəkildi: {a}" },
+  "drawn.drawing": { en: "Drawing… {a} of {b} ready", ru: "Рисуем… готово {a} из {b}", az: "Cizilir… hazır: {a} / {b}" },
+  "drawn.done": { en: "Drawn: {a}", ru: "Готово: {a}", az: "Hazırdır: {a}" },
   "drawn.last2": { en: "Last 2 min", ru: "Последние 2 мин", az: "Son 2 dəq" },
   "drawn.around": { en: "Around the replay's moment", ru: "Вокруг момента повтора", az: "Təkrarın anı ətrafında" },
   "drawn.aroundTip": {
@@ -107,13 +114,13 @@ export const PLAYERS = {
     ru: "60 с до момента, который показывает повтор, и 30 с после",
     az: "Təkrarın göstərdiyi andan 60 san əvvəl və 30 san sonra",
   },
-  "drawn.closeAria": { en: "close the drawn replay", ru: "закрыть повтор с разметкой", az: "çizgili təkrarı bağla" },
+  "drawn.closeAria": { en: "close the drawn replay", ru: "закрыть повтор с графикой", az: "cizgili təkrarı bağla" },
   "drawn.first5": {
     en: "The first 5 seconds appear here as soon as they are drawn.",
     ru: "Первые 5 секунд появятся здесь, как только будут нарисованы.",
-    az: "İlk 5 saniyə çəkilən kimi burada görünəcək.",
+    az: "İlk 5 saniyə cizilən kimi burada görünəcək.",
   },
-  "drawn.next5": { en: "Drawing the next 5 seconds…", ru: "Рисуем следующие 5 секунд…", az: "Növbəti 5 saniyə çəkilir…" },
+  "drawn.next5": { en: "Drawing the next 5 seconds…", ru: "Рисуем следующие 5 секунд…", az: "Növbəti 5 saniyə cizilir…" },
   "drawn.prev5": { en: "previous 5 seconds", ru: "предыдущие 5 секунд", az: "əvvəlki 5 saniyə" },
   "drawn.nextAria": { en: "next 5 seconds", ru: "следующие 5 секунд", az: "növbəti 5 saniyə" },
   "drawn.piece": { en: "piece {i} of {n}", ru: "часть {i} из {n}", az: "hissə {i} / {n}" },

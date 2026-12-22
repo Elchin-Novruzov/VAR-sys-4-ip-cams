@@ -69,11 +69,12 @@ try {
     ok(!!b && b.y >= 0 && b.y + b.height <= H + 1 && b.x >= 0 && b.x + b.width <= W + 1 && (await loc.first().isVisible()), `${name} on screen`);
   };
   const btn = (text) => page.locator("button", { hasText: new RegExp(`^\\s*${text}\\s*$`) });
-  await inView(btn("−10"), "−10");
-  await inView(btn("\\+10"), "+10");
+  // (the seek buttons' unit is in their text; a phone hides it on the 10s)
+  await inView(btn("−10\\s*s?"), "−10");
+  await inView(btn("\\+10\\s*s?"), "+10");
   if (H > 500) {
-    await inView(btn("−1s"), "−1s");
-    await inView(btn("\\+1s"), "+1s");
+    await inView(btn("−1\\s*s"), "−1s");
+    await inView(btn("\\+1\\s*s"), "+1s");
   }
   await inView(page.locator('button[aria-label="back one frame"]'), "back one frame");
   await inView(page.locator('button[aria-label="forward one frame"]'), "forward one frame");
@@ -94,7 +95,7 @@ try {
   if (await pause.count()) await pause.first().click();
   await page.waitForTimeout(600);
   const t1 = clockMs(await page.locator("[data-clock]").textContent());
-  await btn("−10").first().click();
+  await btn("−10\\s*s?").first().click();
   await page.waitForTimeout(2500);
   const t2 = clockMs(await page.locator("[data-clock]").textContent());
   ok(t1 !== null && t2 !== null && Math.abs(t1 - t2 - 10000) < 1500, `−10 in full screen moved the clock ${t1 !== null && t2 !== null ? ((t2 - t1) / 1000).toFixed(2) : "?"} s`);

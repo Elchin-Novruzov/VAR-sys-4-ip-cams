@@ -4,8 +4,7 @@ import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { PasswordField } from "@/components/password-field";
-import { CourtArt, Logo, Marquee } from "@/components/brand";
-import { DraggableBall } from "@/components/motion";
+import { CourtArt, Logo } from "@/components/brand";
 import { LangSwitch } from "@/components/lang-switch";
 import { getT } from "@/lib/i18n/server";
 
@@ -20,8 +19,6 @@ export default async function LoginPage({
 }) {
   const { callbackUrl, error } = await searchParams;
   const t = await getT();
-  const FEATURES = [t("login.f1"), t("login.f2"), t("login.f3"), t("login.f4"), t("login.f5")];
-  const TICKER = [t("login.t1"), t("login.t2"), t("login.t3"), t("login.t4"), t("login.t5"), "Padel Center Baku"];
 
   async function login(formData: FormData) {
     "use server";
@@ -46,13 +43,9 @@ export default async function LoginPage({
 
   return (
     <main className="stage relative min-h-dvh flex flex-col" style={{ overflowX: "clip" }}>
-      {/* the court behind everything, tipped back like a broadcast camera sees it */}
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-[8%] flex justify-center opacity-[0.22] lg:opacity-30">
-        <div style={{ perspective: "1100px" }} className="w-[150%] sm:w-[110%] lg:w-[78%] max-w-[1200px] shrink-0">
-          <div style={{ transform: "rotateX(48deg)", transformOrigin: "50% 35%" }}>
-            <CourtArt className="w-full" />
-          </div>
-        </div>
+      {/* the club's court, drawn flat and faint behind the page */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center opacity-[0.08]">
+        <CourtArt rally={false} className="w-[140%] sm:w-full max-w-[1100px] shrink-0" />
       </div>
 
       <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto grid lg:grid-cols-[1.15fr_1fr] items-center gap-6 lg:gap-12 short:grid-cols-2 short:items-start px-5 sm:px-10 pt-[max(2rem,env(safe-area-inset-top))] pb-8">
@@ -60,7 +53,7 @@ export default async function LoginPage({
           <div className="eyebrow rise">
             <span className="hidden sm:inline">Padel Center Baku · </span>{t("login.eyebrow")}
           </div>
-          <h1 className="display text-[clamp(3rem,10vw,7.25rem)] short:!text-[3.4rem]">
+          <h1 className="display text-[clamp(2.75rem,8vw,4rem)] short:!text-[3rem]">
             <span className="block rise" style={{ ["--d" as string]: "80ms" }}>
               {t("login.h1a")}
             </span>
@@ -71,21 +64,11 @@ export default async function LoginPage({
           <p className="hidden sm:block short:!hidden rise muted text-lg max-w-xl mx-auto lg:mx-0" style={{ ["--d" as string]: "280ms" }}>
             {t("login.lead")}
           </p>
-          <ul className="hidden lg:flex flex-wrap gap-2 rise" style={{ ["--d" as string]: "380ms" }}>
-            {FEATURES.map((f) => (
-              <li key={f} className="pill pill-quiet !text-[0.8rem] !py-1.5 !px-3">
-                {f}
-              </li>
-            ))}
-          </ul>
-          <div className="hidden lg:block pt-2 rise" style={{ ["--d" as string]: "480ms" }}>
-            <DraggableBall />
-          </div>
         </section>
 
         <form
           action={login}
-          className="glass rise w-full max-w-md mx-auto rounded-[2rem] p-6 sm:p-8 space-y-5 short:!p-5 short:!space-y-3 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)]"
+          className="card rise w-full max-w-md mx-auto p-6 sm:p-8 space-y-5 short:!p-5 short:!space-y-3"
           style={{ ["--d" as string]: "200ms" }}
         >
           <div className="space-y-4">
@@ -126,8 +109,6 @@ export default async function LoginPage({
           </button>
         </form>
       </div>
-
-      <Marquee items={TICKER} className="relative z-10 py-4 border-t border-[var(--line)]" />
     </main>
   );
 }

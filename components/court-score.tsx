@@ -14,6 +14,7 @@ import { Activity, Undo2, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { TFn } from "@/lib/i18n/translate";
+import { teamName } from "@/lib/team-name";
 import "./court-score.css";
 
 type Team = "A" | "B";
@@ -37,10 +38,10 @@ const HEAD = { "X-Padel": "1" };
 /** Why the last point was given (the court computer's word -> dictionary key); an unknown word shows as it is. */
 const WHY: Record<string, Key> = { out: "score.why.out", "double bounce": "score.why.double", tap: "score.why.tap" };
 
-const nameOf = (v: View, t: Team) => v.names?.[t] || t;
+const nameOf = (v: View, team: Team, t: TFn) => teamName(v.names?.[team], team, t);
 const line = (v: View, t: TFn) =>
   v.winner
-    ? t("score.wins", { team: nameOf(v, v.winner) })
+    ? t("score.wins", { team: nameOf(v, v.winner, t) })
     : t("score.line", { a: v.games[0], b: v.games[1], x: v.points[0], y: v.points[1] });
 
 /** The score of the game on `court`, live; null while there is none to show. */
@@ -119,7 +120,7 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
     const w = want.current;
     if (!view || !w || (view.points_played ?? 0) <= w.n) return;
     want.current = null;
-    setNote({ text: t("score.pointTo", { team: nameOf(view, w.team), line: line(view, t) }), undo: true });
+    setNote({ text: t("score.pointTo", { team: nameOf(view, w.team, t), line: line(view, t) }), undo: true });
   }, [view, t]);
   useEffect(() => {
     if (!note) return;
@@ -172,12 +173,12 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
           {(["A", "B"] as Team[]).map((team, i) => (
             <div key={team} className={`cs-row cs-${team}`}>
               <span className="cs-bar" aria-hidden />
-              <span className="cs-name">{nameOf(v, team)}</span>
+              <span className="cs-name">{nameOf(v, team, t)}</span>
               <span className="cs-sets">{sets.map((s, k) => <span key={k}>{s[i]}</span>)}</span>
               <span className="cs-games" aria-label={t("score.games")}><span key={v.games[i]} className="cs-roll">{v.games[i]}</span></span>
               <b className="cs-pts" aria-label={t("score.points")}><span key={v.points[i]} className="cs-roll">{v.winner ? "–" : v.points[i]}</span></b>
               <button ref={i === 0 ? first : undefined} className={`cs-plus cs-${team}`} disabled={busy || !!v.winner}
-                onClick={() => point(team)} aria-label={t("score.pointFor", { team: nameOf(v, team) })}>+1</button>
+                onClick={() => point(team)} aria-label={t("score.pointFor", { team: nameOf(v, team, t) })}>+1</button>
             </div>
           ))}
         </div>
@@ -185,9 +186,9 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
           <button className="cs-undo" onClick={undo} disabled={busy || !(v.points_played ?? 0)}><Undo2 aria-hidden />{t("c.undo")}</button>
           <span className="cs-last">
             {v.winner
-              ? t("score.wins", { team: nameOf(v, v.winner) })
+              ? t("score.wins", { team: nameOf(v, v.winner, t) })
               : lp
-                ? t("score.last", { team: nameOf(v, lp.team), why: WHY[lp.why] ? t(WHY[lp.why]) : lp.why })
+                ? t("score.last", { team: nameOf(v, lp.team, t), why: WHY[lp.why] ? t(WHY[lp.why]) : lp.why })
                 : ""}
           </span>
           <a className="cs-game" href="/court/#/live"><Activity aria-hidden />{t("score.gamePage")}</a>
@@ -206,7 +207,7 @@ export function CourtScore({ court, variant }: { court: string; variant: "live" 
     <>
       <button ref={chip} className={`cs-chip cs-${variant}`} aria-expanded={open} aria-haspopup="dialog"
         onClick={() => setOpen(!open)} title={t("score.chipTip")}
-        aria-label={t("score.chipAria", { a: nameOf(v, "A"), ga: v.games[0], pa: v.points[0], b: nameOf(v, "B"), gb: v.games[1], pb: v.points[1] })}>
+        aria-label={t("score.chipAria", { a: nameOf(v, "A", t), ga: v.games[0], pa: v.points[0], b: nameOf(v, "B", t), gb: v.games[1], pb: v.points[1] })}>
         <span className="cs-bar cs-A" aria-hidden />
         <span className="cs-cg">{v.games[0]}</span>
         <b className="cs-cp"><span key={v.points[0]} className="cs-roll">{v.points[0]}</span></b>

@@ -1,12 +1,30 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
 import { preload } from "react-dom";
 import { getCourt } from "@/lib/courts";
+import { getT } from "@/lib/i18n/server";
+import { neverConnected } from "@/lib/court-presence";
+import { CourtWaiting } from "@/components/court-waiting";
 import { courtState } from "@/lib/replay-state";
 import { openingPreloads } from "@/lib/replay-preload";
+import { readMarks } from "@/lib/marks";
 import { ReplayConsole } from "@/components/replay-console";
 
 export const dynamic = "force-dynamic";
+
+/** The court PC sent calls or points inside the replay buffer: the console then keeps the point strip's place from
+ *  the start, so the rows do not move under a finger when they arrive (UX C138). */
+async function marksKept(slug: string, hours: number): Promise<boolean> {
+  const since = Date.now() - hours * 3600_000;
+  return (await readMarks(slug).catch(() => [])).some((g) => g.marks.some((m) => m.t > since));
+}
+
+/** "Replay · Court 1": with four courts, the tab and the screen say which one is reviewed (UX C118). */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const court = await getCourt((await params).slug);
+  return court ? { title: `${(await getT())("nav.replay")} · ${court.name}` } : {};
+}
 
 export default async function CourtReplayPage({
   params,
@@ -18,10 +36,12 @@ export default async function CourtReplayPage({
   const { slug } = await params;
   const court = await getCourt(slug);
   if (!court) notFound();
+  if (await neverConnected(court)) return <CourtWaiting court={court} />;
   // the cameras' state goes into the page (the body of /api/replay/state, plain JSON: server pages must not pass
   // functions to client components): the console creates its players at hydration instead of after a first poll,
   // one round trip and the state's work earlier (readers 2026-12-10). Failing here, the console asks as before.
   const initialState = await courtState(court).catch(() => null);
+  const marksExpected = await marksKept(court.slug, court.retentionHours);
   // An immutable MP4 header per camera (~1 KB), downloaded beside hydration. hls.js
   // otherwise serializes this request behind the playlist and, on a follower,
   // the leader's entire first segment. The playlist still selects the real init
@@ -43,5 +63,5 @@ export default async function CourtReplayPage({
       preload(url, { as: "fetch", crossOrigin: "anonymous" });
     }
   }
-  return <ReplayConsole court={court} initialState={initialState} />;
+  return <ReplayConsole court={court} initialState={initialState} marksExpected={marksExpected} />;
 }

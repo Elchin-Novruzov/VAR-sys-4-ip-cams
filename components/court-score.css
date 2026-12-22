@@ -6,11 +6,13 @@
 .cs-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 999px;
   border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer;
-  font: 700 14px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none;
+  font: 700 14px/1 var(--font-inter, Inter), system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none;
 }
 .cs-chip:hover, .cs-chip[aria-expanded="true"] { border-color: var(--accent); }
-.cs-chip .cs-cg { color: var(--muted); font-size: 13px; }
-.cs-chip .cs-cp { min-width: 1.6em; text-align: center; color: var(--accent); font-size: 16px; overflow: hidden; }
+/* scores are numbers: Bebas, like the clocks (words stay Inter) */
+.cs-chip .cs-cg, .cs-chip .cs-cp, .cs-sets, .cs-games, .cs-pts { font-family: var(--font-bebas), Impact, sans-serif; font-weight: 400; }
+.cs-chip .cs-cg { color: var(--muted); font-size: 17px; }
+.cs-chip .cs-cp { min-width: 1.6em; text-align: center; color: var(--accent); font-size: 20px; overflow: hidden; }
 .cs-chip .cs-dash { color: var(--line-strong); }
 .cs-bar { display: block; flex: none; width: 4px; height: 18px; border-radius: 2px; background: var(--team-a); }
 .cs-bar.cs-B, .cs-B .cs-bar { background: var(--team-b); }
@@ -21,7 +23,7 @@
   font-size: 14px; font-weight: 700;
 }
 .rd-console .rd-actions button.cs-chip:hover, .rd-console .rd-actions button.cs-chip[aria-expanded="true"] { border-color: var(--accent); }
-.live-station .ls-status .cs-chip { min-height: 40px; }
+.live-station .ls-status .cs-chip { min-height: 44px; }
 
 /* a number that changes rolls in */
 .cs-roll { display: inline-block; animation: cs-roll .4s cubic-bezier(.2, .8, .2, 1); }
@@ -33,7 +35,7 @@
   position: absolute; top: calc(var(--chrome-top) + 64px); right: 16px; width: min(400px, calc(100vw - 32px));
   padding: 14px 16px 16px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel);
   color: var(--text); box-shadow: 0 18px 50px rgba(0, 0, 0, .6); pointer-events: auto;
-  font-family: system-ui, sans-serif; font-variant-numeric: tabular-nums; animation: cs-in .22s cubic-bezier(.2, .8, .2, 1);
+  font-family: var(--font-inter, Inter), system-ui, sans-serif; font-variant-numeric: tabular-nums; animation: cs-in .22s cubic-bezier(.2, .8, .2, 1);
 }
 @keyframes cs-in { from { transform: translateY(-8px); opacity: 0; } }
 @media (max-width: 639px), (max-height: 520px) {
@@ -54,10 +56,10 @@
 .cs-row + .cs-row { border-top: 1px solid var(--line); }
 .cs-row .cs-bar { align-self: stretch; height: auto; }
 .cs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 700; }
-.cs-sets { display: flex; gap: 6px; color: var(--muted); font-size: 15px; font-weight: 600; }
-.cs-games { text-align: center; font-size: 26px; font-weight: 700; overflow: hidden; }
-.cs-pts { padding: 7px 0 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: center;
-  font-size: 30px; font-weight: 800; color: var(--accent); overflow: hidden; }
+.cs-sets { display: flex; gap: 6px; color: var(--muted); font-size: 19px; }
+.cs-games { text-align: center; font-size: 32px; overflow: hidden; }
+.cs-pts { padding: 7px 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: center;
+  font-size: 36px; color: var(--accent); overflow: hidden; }
 .cs-plus { min-height: 52px; border-radius: 12px; font-size: 20px; font-weight: 800; cursor: pointer; color: var(--team-a);
   border: 1px solid color-mix(in srgb, var(--team-a) 55%, transparent); background: color-mix(in srgb, var(--team-a) 12%, transparent); }
 .cs-plus.cs-B { color: var(--team-b); border-color: color-mix(in srgb, var(--team-b) 55%, transparent);

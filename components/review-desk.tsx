@@ -281,6 +281,12 @@ export const elapsed=(ms:number)=>{
   return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
 };
 
+/** "Score 40-30", "Games 3-2", "Set 6-4": the court's line "30-[40]", "GAME 0-[1]", "SET [6]-4" without the point
+ *  winner's brackets (they read as a typing slip next to the bar). */
+function scoreLabel(line:string,T:ReturnType<typeof useT>){
+  const key:Key=line.startsWith("GAME ")?"rd.gamesIs":line.startsWith("SET ")?"rd.setIs":"rd.scoreIs";
+  return T(key,{score:line.replace(/^(GAME|SET) |[[\]]/g,"")});
+}
 export function MatchRail({from,to,wall,seek,points,match,startScrub,scrub,finishScrub}:{
   from:number; to:number; wall:number; seek:(ms:number)=>void; points:CourtPoint[]; match:boolean;
   startScrub:()=>void; scrub:(ms:number)=>void; finishScrub:(ms:number,cancelled:boolean)=>void;
@@ -323,7 +329,8 @@ export function MatchRail({from,to,wall,seek,points,match,startScrub,scrub,finis
         if(origin.current===null && drag!==null){seek(Number(e.currentTarget.value));setDrag(null);}
       }}
       onPointerCancel={()=>finish(null)} onBlur={()=>finish(null)} />
-    {score&&<span className="rd-score" title={T("rd.scoreNow")}>{T("rd.pointScore",{n:score.n,score:score.score})}</span>}
+    {/* the score at this moment, without a point number: the strip below counts the point being played (UX C084) */}
+    {score&&<span className="rd-score" title={T("rd.scoreNow")}>{scoreLabel(score.score,T)}</span>}
     <button type="button" className="rd-goto" onClick={()=>{
       setError(false);
       const form=dialog.current?.querySelector("form");
