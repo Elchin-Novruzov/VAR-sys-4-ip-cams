@@ -3,8 +3,17 @@ import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
 import { gzip, gzipSync } from "node:zlib";
+import { clubMode } from "./club-mode";
 
 const gzipAsync = promisify(gzip);
+
+/** On a court's own computer the most a range without an end ("from here on") is answered with. A browser opens six
+ *  connections to it at most (plain HTTP/1.1 in the club), and a clip's page has a `<video>` for every camera: each
+ *  of them held one with the whole file behind it, so that with six cameras nothing else on the page got an answer for
+ *  14 seconds, and the seventh and eighth picture stayed black (2026-12-24). The player asks for the next piece by
+ *  itself; 4 MB were still too much. Not for a download (`?download=1`): a phone goes on with one that broke off by
+ *  such a range, and would take the piece for the whole file. */
+const OPEN_RANGE_MAX = 1024 * 1024;
 
 /** Serve a local file with HTTP Range support, so a `<video>` element can
  *  seek inside a saved clip without downloading it whole. */
@@ -26,7 +35,12 @@ export async function serveFile(
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=3600",
   };
-  if (downloadName) base["Content-Disposition"] = `inline; filename="${downloadName}"`;
+  // A header has plain letters only: the name as it is goes in the second form, which every browser prefers. (Its
+  // apostrophes, brackets and stars mean something there.)
+  if (downloadName) {
+    const own = encodeURIComponent(downloadName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+    base["Content-Disposition"] = `inline; filename="${downloadName.replace(/[^\w.-]+/g, "_")}"; filename*=UTF-8''${own}`;
+  }
 
   const range = req.headers.get("range");
   const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
@@ -40,7 +54,9 @@ export async function serveFile(
       end = size - 1;
     } else {
       start = Number(m[1]);
-      end = m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+      const inPieces = clubMode() && new URL(req.url).searchParams.get("download") !== "1";
+      const to = m[2] !== "" ? Number(m[2]) : inPieces ? start + OPEN_RANGE_MAX - 1 : size - 1;
+      end = Math.min(to, size - 1);
     }
     if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= size) {
       return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });

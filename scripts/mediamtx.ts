@@ -2,7 +2,8 @@
  * Download (once) and run the MediaMTX media server locally with
  * infra/mediamtx.yml, for development and simulator demos.
  *
- *   pnpm mediamtx
+ *   pnpm mediamtx          this computer only
+ *   pnpm mediamtx --lan    also for cameras and tablets on this network
  *
  * Recordings land in ./recordings (gitignored). The same config runs in
  * Docker on the VPS; see docs/DEPLOY.md.
@@ -17,6 +18,13 @@ const VERSION = "v1.20.1";
 const DIR = path.resolve(".mediamtx");
 const EXE = path.join(DIR, process.platform === "win32" ? "mediamtx.exe" : "mediamtx");
 const CONFIG = path.resolve("infra/mediamtx.yml");
+
+// The config opens every port to the network, for the server's Docker. On a desk that is a question of the Windows
+// firewall on the screen and a playback API without a password for the whole network, so here it is this computer only.
+const PORTS = { RTMP: 1935, HLS: 8888, PLAYBACK: 9996, API: 9997, SRT: 8890 };
+const HERE = process.argv.includes("--lan")
+  ? {}
+  : Object.fromEntries(Object.entries(PORTS).map(([name, port]) => [`MTX_${name}ADDRESS`, `127.0.0.1:${port}`]));
 
 async function download() {
   const os = process.platform === "win32" ? "windows" : process.platform === "darwin" ? "darwin" : "linux";
@@ -49,7 +57,7 @@ async function main() {
   console.log("  RTMP publish  rtmp://127.0.0.1:1935/<path>?user=cam&pass=changeme");
   console.log("  HLS           http://127.0.0.1:8888/<path>/index.m3u8");
   console.log("  playback API  http://127.0.0.1:9996/list?path=<path>");
-  const child = spawn(EXE, [CONFIG], { stdio: "inherit", cwd: process.cwd(), env: process.env });
+  const child = spawn(EXE, [CONFIG], { stdio: "inherit", cwd: process.cwd(), env: { ...HERE, ...process.env } });
   child.on("exit", (code) => process.exit(code ?? 0));
   for (const sig of ["SIGINT", "SIGTERM"] as const) {
     process.on(sig, () => child.kill(sig));

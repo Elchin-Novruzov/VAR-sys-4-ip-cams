@@ -16,8 +16,8 @@ end cameras and four high-speed cameras, you can review six angles together.
 2. **Find an older play.** In **Replay**, choose **Calls** and tap a listed
    call to pause at contact. You can also drag **Full match** or use
    **Go to time**. Enter 10 minutes and 54 seconds for 10:54 of the match.
-   If the start is missing or has expired, the timer counts from the available
-   recording.
+   Without a match it asks for the time of day instead (hour, minute, second)
+   and shows when the recording begins and ends.
 3. **Compare angles.** Tap **Compare** repeatedly to cycle through available
    pairs. Use **Focus** for one angle or **Detail** to start at 2× zoom.
    Pinch to zoom up to 10× and drag to pan. Double-tap the centre to zoom or
@@ -53,7 +53,8 @@ See [HANDOVER.md](HANDOVER.md) for operation and verification,
 
 ## Run it on a laptop with fake cameras
 
-Use Node 22+, pnpm and ffmpeg on PATH. If PowerShell blocks the pnpm
+Use Node 22+ (on Windows 24.16+: an older one can end by itself, see
+`lib/node-version.ts`), pnpm and ffmpeg on PATH. If PowerShell blocks the pnpm
 launcher, run `pnpm.cmd`. The simulator supplies video. To test scores,
 tracking or 3D you also need the corresponding court data and services.
 

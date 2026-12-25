@@ -10,7 +10,8 @@ import {
 import type Hls from "hls.js";
 import type { ErrorData, LevelDetails } from "hls.js";
 import { hlsWorkerConfig, loadHls } from "@/lib/hls-loader";
-import { livePlan, partDelay, preferParts, type Cadence, type Plan } from "@/lib/live-transport";
+import { livePlan, partDelay, pastGaps, preferParts, Stuck, STUCK_LOOK_MS, type Cadence, type Plan } from "@/lib/live-transport";
+import { cannotShow, watchFormat } from "@/lib/video-format";
 import type { CameraConfig, CourtConfig } from "@/lib/types";
 import { useLang, useT } from "@/lib/i18n/client";
 import { camLabel } from "@/lib/i18n/translate";
@@ -19,6 +20,12 @@ import { ZoomPan } from "./zoom-pan";
 import { BallLoader } from "./ball-loader";
 import { LiveRewindBar } from "./live-rewind-bar";
 import { CourtScore } from "./court-score";
+import { useSiteMode } from "./site-mode";
+import { CameraButton, CameraName, CameraSheet, useCameraChoice } from "./camera-choice";
+import { SlowLine } from "./slow-line";
+import { CannotShow } from "./cannot-show";
+import { StandStill } from "@/lib/stand-still";
+import { useStayAwake } from "@/lib/stay-awake";
 import "./live-station.css";
 import {
   AHEAD_CAP_S,
@@ -128,6 +135,8 @@ const BACK_BUFFER_S = REWIND_RANGE_S;
  *  hls.js's own retries: ~9-11 s of "Reconnecting" for a tile (readers 2026-12-10). The cap keeps a camera that is
  *  really off at one request every 4 s. */
 const RETRY_MS = [500, 1000, 2000, 4000];
+/** The same for a camera whose pictures this browser cannot show (lib/video-format.ts): it hardly ever changes. */
+const FORMAT_RETRY_MS = 30_000;
 /** A player whose MediaMTX session is gone starts again at once, but not more often than this (ms). */
 const QUICK_RESTART_GAP_MS = 5000;
 /** A second decode error within this (ms): start again instead of patching the decoder once more. */
@@ -158,8 +167,11 @@ const REPLAY_PREFETCH_MS = 3000;
 const NO_HLS: Key = "lg.noHls";
 const NOT_STREAMING: Key = "lg.notStreaming";
 const DROPPED: Key = "lg.dropped";
+const NO_FORMAT: Key = "lg.noPicture";
 
 type HlsClass = typeof Hls;
+/** Why a tile has no picture: it failed or has been trying for a while, or this browser cannot show the camera. */
+type Down = false | "signal" | "format";
 
 /** What a tile's player tells the component around it. */
 type TileHooks = {
@@ -214,6 +226,9 @@ class LiveTile {
   private away = document.hidden;
   /** Coming back, waiting for a fresh playlist before it jumps and plays (awaitPlaylist): this cancels the wait. */
   private resuming: (() => void) | null = null;
+  private readonly stuck = new Stuck();
+  private readonly watchTimer: ReturnType<typeof setInterval>;
+  private unwatchFormat: (() => void) | null = null;
 
   constructor(
     private readonly video: HTMLVideoElement,
@@ -250,6 +265,7 @@ class LiveTile {
     video.addEventListener("playing", this.onPlaying);
     video.addEventListener("error", this.onVideoError);
     document.addEventListener("visibilitychange", this.onVisibility);
+    this.watchTimer = setInterval(this.watch, STUCK_LOOK_MS);
   }
 
   /** Shown (and allowed to start) or hidden. */
@@ -290,6 +306,7 @@ class LiveTile {
 
   dispose() {
     this.disposed = true;
+    clearInterval(this.watchTimer);
     if (this.retry) clearTimeout(this.retry);
     if (this.awayTimer) clearTimeout(this.awayTimer);
     this.retry = this.awayTimer = null;
@@ -346,14 +363,28 @@ class LiveTile {
     });
     this.hls = hls;
     this.H = H;
+    this.unwatchFormat = watchFormat(this.src, video, hls, H, () => {
+      if (!this.rebuild()) this.fail(DROPPED);
+    });
     // rewound in place, hls.js must leave the picture where the page put it (live-rewind.ts holdLiveSync)
     holdLiveSync(hls, H.Events.LEVEL_UPDATED, () => this.h.rewound());
     hls.on(H.Events.ERROR, (_e, data) => {
       if (hls === this.hls) this.onError(H, data);
     });
+    // A camera that has just come back: past the gaps in front of its first real segment, before anything is asked for
+    // (pastGaps). The page's sync then brings the tile to its delay.
+    let begun = false;
+    hls.on(H.Events.FRAG_LOADING, () => {
+      begun = true;
+    });
+    hls.on(H.Events.LEVEL_UPDATED, (_e, { details }) => {
+      if (begun || hls !== this.hls) return;
+      const real = pastGaps(details.fragments, hls.liveSyncPosition);
+      if (real !== null) hls.startLoad(real);
+    });
     hls.on(H.Events.MANIFEST_PARSED, () => {
       if (hls !== this.hls) return;
-      this.h.error(null);
+      this.h.error(cannotShow(this.src) ? NO_FORMAT : null);
       // hidden (or refused) meanwhile: resume() starts it; the page away meanwhile: it starts afresh when back
       if (this.parked || this.away) return;
       hls.startLoad(-1);
@@ -365,27 +396,12 @@ class LiveTile {
   }
 
   private onError(H: HlsClass, data: ErrorData) {
-    if (!data.fatal || this.disposed) return;
+    if (this.disposed) return;
+    if (cannotShow(this.src)) return this.fail(NO_FORMAT);
+    if (!data.fatal) return;
     if (data.part || data.details === H.ErrorDetails.LEVEL_LOAD_TIMEOUT) this.useWholeSegments();
+    if (data.type === H.ErrorTypes.MEDIA_ERROR && this.rebuild()) return;
     const now = Date.now();
-    if (data.type === H.ErrorTypes.MEDIA_ERROR && now - this.mediaErrAt > MEDIA_RECOVER_GAP_MS) {
-      // a decode hiccup, or hls.js's own "playhead still not moving" stall (fatal too): hls.js rebuilds the decoder
-      // in place (a second one soon after: start again, below)
-      this.mediaErrAt = now;
-      // A tile of the instant replay leaves it first: the rebuilt decoder starts from an empty buffer, so the
-      // rewound moment is gone, and hls.js loads from where the picture was or, when the live playlist no longer
-      // lists that (a rewind past its 7 segments), from live. Left in the rewind, a tile paused 30 s back was playing
-      // live 6 s later beside the others, uncovered, and as the lead it set the strip and the Replay moment (review
-      // 2026-12-12, Chrome, hls.js 1.7.5). clock(null) takes it out (the page covers it: "Live picture, not in this
-      // replay"); its clock comes back at once, out of the rewind, and LIVE brings it back with the others.
-      const rewound = this.h.rewound();
-      if (rewound) this.h.clock(null);
-      this.hls?.recoverMediaError();
-      if (rewound) this.h.clock(this.clock);
-      // (a tile coming back plays once its playlist came, see resume)
-      if (!this.parked && !this.away && !this.resuming) this.play();
-      return;
-    }
     // MediaMTX no longer knows this player's session (the iPad slept, the camera's stream restarted, MediaMTX
     // restarted): the proxy answers 404 on a URL with `session=`, and a new session is one request away. hls.js
     // does not retry a 4xx, so this comes at once.
@@ -400,10 +416,49 @@ class LiveTile {
     this.fail(data.details.startsWith("manifest") ? NOT_STREAMING : DROPPED);
   }
 
+  /** A decode hiccup, or hls.js's own "playhead still not moving" stall (fatal too): hls.js rebuilds the decoder in
+   *  place. False: it is the second one soon after, or this browser cannot show the camera (start again, or say so). */
+  private rebuild(): boolean {
+    const now = Date.now();
+    if (now - this.mediaErrAt <= MEDIA_RECOVER_GAP_MS || cannotShow(this.src)) return false;
+    this.mediaErrAt = now;
+    // A tile of the instant replay leaves it first: the rebuilt decoder starts from an empty buffer, so the
+    // rewound moment is gone, and hls.js loads from where the picture was or, when the live playlist no longer
+    // lists that (a rewind past its 7 segments), from live. Left in the rewind, a tile paused 30 s back was playing
+    // live 6 s later beside the others, uncovered, and as the lead it set the strip and the Replay moment (review
+    // 2026-12-12, Chrome, hls.js 1.7.5). clock(null) takes it out (the page covers it: "Live picture, not in this
+    // replay"); its clock comes back at once, out of the rewind, and LIVE brings it back with the others.
+    const rewound = this.h.rewound();
+    if (rewound) this.h.clock(null);
+    this.hls?.recoverMediaError();
+    if (rewound) this.h.clock(this.clock);
+    // (a tile coming back plays once its playlist came, see resume)
+    if (!this.parked && !this.away && !this.resuming) this.play();
+    return true;
+  }
+
+  /** Starts a tile again that is stuck (lib/live-transport.ts), as after an error. */
+  private watch = () => {
+    const v = this.video;
+    const b = v.buffered;
+    const idle = v.paused || document.hidden || this.parked || this.away || !!this.resuming || !!this.retry || this.h.rewound();
+    const seen = {
+      at: v.currentTime,
+      ahead: b.length ? b.end(b.length - 1) - v.currentTime : 0,
+      bytes: this.hls?.inFlightFragments.main?.frag?.stats.loaded ?? 0,
+      sn: this.hls?.latestLevelDetails?.endSN ?? null,
+    };
+    if (this.stuck.look(idle, seen, Date.now())) this.fail(DROPPED);
+  };
+
   private fail(message: Key) {
+    if (cannotShow(this.src)) {
+      message = NO_FORMAT;
+      this.hls?.stopLoad(); // nothing more to download for it
+    }
     this.h.error(message);
     this.h.playing(false);
-    const wait = RETRY_MS[Math.min(this.fails, RETRY_MS.length - 1)];
+    const wait = message === NO_FORMAT ? FORMAT_RETRY_MS : RETRY_MS[Math.min(this.fails, RETRY_MS.length - 1)];
     this.fails++;
     this.restart(wait);
   }
@@ -413,6 +468,8 @@ class LiveTile {
     this.hasPlayed = false;
     this.cancelResume();
     this.h.clock(null);
+    this.unwatchFormat?.();
+    this.unwatchFormat = null;
     if (this.hls) {
       this.hls.destroy();
       this.hls = null;
@@ -701,6 +758,7 @@ export function HlsPlayer({
   rewound,
   kick,
   gone = false,
+  quiet = false,
   className,
   onClock,
   onLive,
@@ -718,13 +776,15 @@ export function HlsPlayer({
   kick: number;
   /** The camera left the publishing list a moment ago: the tile stays a few seconds, reconnecting. */
   gone?: boolean;
+  /** The page itself says that this browser cannot show the cameras (none of those on screen): not the tile too. */
+  quiet?: boolean;
   className?: string;
   /** Hands the live grid this tile's clock while it is on screen and playing (null otherwise). */
   onClock?: (clock: LiveClock | null) => void;
   /** Whether the tile shows a moving picture (the page's "Live" reads it). */
   onLive?: (live: boolean) => void;
-  /** Whether it failed to get one (not merely still connecting). */
-  onDown?: (down: boolean) => void;
+  /** Whether it failed to get one (not merely still connecting), and why. */
+  onDown?: (down: Down) => void;
   /** Whether the browser refused to play without a tap. */
   onBlocked?: (blocked: boolean) => void;
 }) {
@@ -749,11 +809,11 @@ export function HlsPlayer({
   // the page says "No signal" only for a tile that reported a failure, or that has been trying for a while: every
   // opening used to flash it in red while the pictures were still on their way
   useEffect(() => {
-    const report = (down: boolean) => latest.current.onDown?.(down);
+    const report = (down: Down) => latest.current.onDown?.(down);
     if (!active || live || blocked) return report(false);
-    if (message) return report(true);
+    if (message) return report(message === NO_FORMAT ? "format" : "signal");
     // (no "false" here: a tile that failed stays failed while it retries, until its picture moves)
-    const t = setTimeout(report, CONNECT_GRACE_MS, true);
+    const t = setTimeout(report, CONNECT_GRACE_MS, "signal");
     return () => clearTimeout(t);
   }, [active, live, message, blocked]);
 
@@ -793,31 +853,37 @@ export function HlsPlayer({
         ref={ref}
         muted
         playsInline
+        disablePictureInPicture
         // after hls.js rebuilds the decoder (recoverMediaError) the element plays on by itself
         autoPlay
         className={className ?? "w-full h-full object-contain bg-black"}
       />
-      {message ? (
+      {quiet && message === NO_FORMAT ? null : message ? (
         <div className="absolute inset-0 grid place-items-center content-center gap-1 text-sm bg-black/60 p-4 text-center pointer-events-none">
           <span className="muted">{T(message)}</span>
-          {message !== NO_HLS && <span className="text-xs muted opacity-70">{T("lg.retry")}</span>}
+          {message !== NO_HLS && message !== NO_FORMAT && <span className="text-xs muted opacity-70">{T("lg.retry")}</span>}
         </div>
       ) : blocked ? null : !playing || stalled ? (
         <div className="absolute inset-0 grid place-items-center pointer-events-none">
-          <BallLoader label={T(playing ? "c.loading" : "c.connecting")} className="scale-75" />
+          <BallLoader label={T(playing ? "c.loading" : "c.connecting")} className="tile-loading" />
         </div>
       ) : null}
     </div>
   );
 }
 
-function liveGridFor(n: number): CSSProperties {
-  const wide = n <= 1 ? 1 : n <= 4 ? 2 : 3;
-  const tall = n <= 2 ? 1 : n <= 6 ? 2 : 3;
+/** `club`: on a court's own computer more than six cameras are the rule (four to six security cameras and the line
+ *  cameras), and three columns left half of the screen empty there: four on a wide one, two on an upright one, and on
+ *  a very upright one (the court's own touch screen, a phone: --ls-slim) two for ten cameras too. */
+function liveGridFor(n: number, club: boolean): CSSProperties {
+  const many = club && n > 6;
+  const wide = n <= 1 ? 1 : n <= 4 ? 2 : many && n !== 9 ? 4 : 3;
+  const tall = n <= 2 ? 1 : n <= (club ? 8 : 6) ? 2 : 3;
   return {
     "--ls-wide": wide, "--ls-tall": tall,
     "--ls-wide-rows": Math.max(1, Math.ceil(n / wide)),
     "--ls-tall-rows": Math.max(1, Math.ceil(n / tall)),
+    ...(many && n <= 10 ? { "--ls-slim": 2, "--ls-slim-rows": Math.ceil(n / 2) } : null),
   } as CSSProperties;
 }
 
@@ -997,10 +1063,22 @@ function withLeaving(list: CameraConfig[], leaving: Record<string, Leaving>): Ca
 type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
 type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
 
-export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Record<string, number> }) {
+export function LiveGrid({
+  court,
+  offsets,
+  choice,
+}: {
+  court: CourtConfig;
+  offsets: Record<string, number>;
+  /** Only for a visitor outside the club (lib/chosen-cameras.ts): every camera he may choose from now. `court` then has
+   *  the one or two he chose, and nothing here plays any other. */
+  choice?: CameraConfig[];
+}) {
   const T = useT();
   const lang = useLang();
   const router = useRouter();
+  /** The court's own touch screen: no way to other courts, and its bar stays over a camera in full screen. */
+  const { screen, club } = useSiteMode();
   /** The tiles on screen and playing, by camera path (`window.__live` with ?debug). */
   const clocks = useRef<Record<string, LiveClock>>({});
   // which cameras are on screen (hidden ones keep their players but load nothing), and one of them full screen
@@ -1011,8 +1089,8 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   // the tiles showing a moving picture now
   const [liveSet, setLiveSet] = useState<Record<string, boolean>>({});
   const liveNow = useRef<Record<string, boolean>>({});
-  // the tiles that reported no signal (a failure, or too long without a picture)
-  const [downSet, setDownSet] = useState<Record<string, boolean>>({});
+  // the tiles that reported no signal (a failure, or too long without a picture), or a camera this browser cannot show
+  const [downSet, setDownSet] = useState<Record<string, Down>>({});
   // the tiles whose browser wants a tap before playing, and the page's answer to that tap
   const [blockedSet, setBlockedSet] = useState<Record<string, boolean>>({});
   const [kick, setKick] = useState(0);
@@ -1025,6 +1103,22 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   const [rw, setRw] = useState<RewindUi | null>(null);
   const [liveHeld, setLiveHeld] = useState(0);
   const [gesture, setGesture] = useState<{ path: string; seconds: number; label: string; id: number } | null>(null);
+  // Outside the club: the cameras to choose from (the poll below hears of new ones), the ones chosen, and whether the
+  // pictures wait for the club's internet line. Other cameras came: both of them show, and one that had left with the
+  // old ones does not linger as a third.
+  const outside = !!choice;
+  const [heard, setHeard] = useState<CameraConfig[] | null>(null);
+  const all = choice ? (heard ?? choice) : [];
+  const choosing = all.length > 1; // (a court with one camera: nothing to choose)
+  const served = court.cameras.map((c) => c.path);
+  const pick = useCameraChoice(court.slug, served, outside ? () => { setFocus("all"); setLeaving({}); } : undefined);
+  useStayAwake();
+  const [slow, setSlow] = useState(false);
+  const still = useRef(new StandStill());
+  const servedKey = served.join();
+  useEffect(() => {
+    still.current.again();
+  }, [servedKey]);
 
   const cams = withLeaving(court.cameras, leaving);
   // what the sync loop, the camera poll and the players read between renders
@@ -1076,11 +1170,19 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     const check = async () => {
       if (document.hidden) return;
       try {
-        const res = await fetch(`/api/live/cameras?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
+        // outside the club the answer is about the cameras this address asks for (as the page itself was)
+        const asked = listedRef.current;
+        const cams = outside ? new URLSearchParams(window.location.search).get("cams") : null;
+        const res = await fetch(`/api/live/cameras?court=${encodeURIComponent(court.slug)}${cams ? `&cams=${encodeURIComponent(cams)}` : ""}`, { cache: "no-store" });
         if (!res.ok) return;
-        const data = (await res.json()) as { cameras?: unknown; offsets?: unknown };
+        const data = (await res.json()) as { cameras?: unknown; all?: unknown; offsets?: unknown };
         if (data.offsets && typeof data.offsets === "object") offsetsRef.current = data.offsets as Record<string, number>;
         if (!Array.isArray(data.cameras)) return;
+        if (outside) {
+          if (Array.isArray(data.all)) setHeard(data.all as CameraConfig[]);
+          // others were chosen while it was on its way: it is about the ones before
+          if (listedRef.current !== asked) return;
+        }
         const listed = new Set(data.cameras as string[]);
         const server = listedRef.current;
         const onServer = (p: string) => server.some((c) => c.path === p);
@@ -1111,7 +1213,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
       clearInterval(t);
       for (const x of timers.values()) clearTimeout(x);
     };
-  }, [court.slug, router]);
+  }, [court.slug, router, outside]);
 
   useEffect(() => {
     // the detector tiles start after a second at the latest (a club camera that is down must not hold them)
@@ -1137,6 +1239,15 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
       }
       const plan = livePlan(camsRef.current, offs, segsRef.current);
       const rewind = rewindRef.current;
+      if (outside) {
+        // a picture on screen that waits for its data: its playlist came, so the camera is there (one that is off has
+        // none, and says so itself)
+        const waits = !rewind?.paused && orderRef.current.some((p) => {
+          const c = clocks.current[p];
+          return !!c?.cadence() && (c.stalled() || c.video.readyState < 2);
+        });
+        if (still.current.look(waits, performance.now())) setSlow(still.current.slow);
+      }
       let runOut = false;
       const settled: Settled[] = [];
       // the moment on screen of each tile that plays, on the court clock
@@ -1179,7 +1290,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
       }
     }, SYNC_EVERY_MS);
     return () => clearInterval(sync);
-  }, []);
+  }, [outside]);
 
   useEffect(() => {
     // A page hidden (another app, the screen off) leaves the rewind: in the background the browser pauses or slows the
@@ -1207,6 +1318,8 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   const anyLive = liveCount > 0;
   // red "No signal" only when every tile on screen reported it; until then they are connecting
   const allDown = onScreen.every((c) => downSet[c.path]);
+  // cameras this browser cannot show: the page says it once, and "No signal" would blame the cameras
+  const noFormat = onScreen.filter((c) => downSet[c.path] === "format").length;
 
   const tileLive =(path: string, club: boolean, on: boolean) => {
     liveNow.current[path] = on;
@@ -1432,6 +1545,11 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     showing(shownFor(f));
     setFocus(f);
   };
+  /** Outside the club, a tap in the list of cameras. */
+  const pickCamera = (path: string) => {
+    if (!pick.picked.includes(path)) showing([path]);
+    pick.tap(path);
+  };
 
   useEffect(() => {
     goLiveRef.current = goLive;
@@ -1453,7 +1571,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
 
   const leaveFull = () => {
     const doc = document as FsDoc;
-    if (doc.fullscreenElement ?? doc.webkitFullscreenElement) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
+    if (!screen && (doc.fullscreenElement ?? doc.webkitFullscreenElement)) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
     showing(shownFor(focusBeforeFull.current ?? focus));
     setFullCam(null);
     if (focusBeforeFull.current !== null) setFocus(focusBeforeFull.current);
@@ -1467,7 +1585,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
     if (fullCam !== null) return leaveFull();
     focusBeforeFull.current = focusNow;
     setFullCam(path);
-    const el = pageRef.current as FsEl | null;
+    const el = screen ? null : (pageRef.current as FsEl | null);
     const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
     if (el && req) {
       try {
@@ -1525,39 +1643,40 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
   return (
     <div
       ref={pageRef}
-      className={`live-page live-station ${fullShown ? "ls-full" : ""}`}
-      style={{ height: fullShown ? "100dvh" : "calc(100dvh - var(--chrome-top))" }}
+      className={`live-page live-station ${fullShown && !screen ? "ls-full" : ""}`}
+      style={{ height: fullShown && !screen ? "100dvh" : "calc(100dvh - var(--chrome-top))" }}
     >
       <div className="ls-bar">
-        <div className="ls-title">
-          <Link href="/courts" prefetch={false} aria-label={T("c.backToCourts")}><ArrowLeft aria-hidden /></Link>
+        <div className={`ls-title${screen ? " !ml-0" : ""}`}>
+          {!screen && <Link href="/courts" prefetch={false} aria-label={T("c.backToCourts")}><ArrowLeft aria-hidden /></Link>}
           <h1 className="display">{court.name}</h1>
         </div>
-        {cams.length > 1 && !fullShown && (
+        {(cams.length > 1 || choosing) && !fullShown && (
           <div className="ls-views" role="group" aria-label={T("lg.cameraShown")}>
-            <button aria-pressed={focusNow === "all"} onClick={() => chooseFocus("all")}>
+            {choosing && <CameraButton choice={pick} all={all} />}
+            {cams.length > 1 && <button aria-pressed={focusNow === "all"} onClick={() => chooseFocus("all")}>
               <Grid2X2 aria-hidden />{cams.length === 2 ? T("lg.both") : T("lg.all")}
               {cams.length > 2 && <span>{cams.length}</span>}
-            </button>
-            {groups.length > 1 && groups.map(g => (
+            </button>}
+            {!outside && groups.length > 1 && groups.map(g => (
               <button key={g} aria-pressed={focusNow === `group:${g}`} onClick={() => chooseFocus(`group:${g}`)}>
                 {g === "var" ? <Columns2 aria-hidden /> : <Gauge aria-hidden />}
                 {g === "var" ? "VAR" : T("c.highSpeed")}
               </button>
             ))}
-            <label className="ls-focus" data-focus={cams.some(c => c.path === focusNow)}>
+            {cams.length > 1 && <label className="ls-focus" data-focus={cams.some(c => c.path === focusNow)}>
               <Focus aria-hidden />
               <span>{camLabel(lang, cams.find(c => c.path === focusNow)?.label) ?? T("lg.focus")}</span>
               <ChevronDown aria-hidden />
               <select
                 aria-label={`${T("lg.focus")}: ${T("lg.showOne")}`}
                 value={cams.some(c => c.path === focusNow) ? focusNow : ""}
-                onChange={e => chooseFocus(e.target.value || "all")}
+                onChange={e => { chooseFocus(e.target.value || "all"); e.target.blur(); }}
               >
                 <option value="">{T("c.allCameras")}</option>
                 {cams.map(c => <option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
               </select>
-            </label>
+            </label>}
           </div>
         )}
         <div className="ls-status">
@@ -1573,7 +1692,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
               {rw.paused ? <Pause fill="currentColor" aria-hidden /> : <RotateCcw aria-hidden />}
               {rw.paused ? T("lg.paused") : T("c.replay")}{rw.depth >= .5 && ` · ${fmtDepth(rw.depth, T("u.s"))}`}
             </span>
-          ) : (
+          ) : allDown && noFormat ? null : (
             <span className={`pill ${liveCount ? "pill-live" : allDown ? "pill-bad" : "pill-quiet"}`} title={T("lg.camsTip", { k: liveCount, n: onScreen.length })}>
               {liveCount > 0 && <span className="dot live" />}
               {liveCount
@@ -1584,7 +1703,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
         </div>
       </div>
       <div className="ls-view">
-        <div className="tiles ls-tiles" style={liveGridFor(onScreen.length)}>
+        <div className="tiles ls-tiles" style={liveGridFor(onScreen.length, club)}>
           {/* Keep every decoder mounted. The active flag gates the network for hidden tiles. */}
           {cams.map((cam, i) => {
             const shown = onScreenPaths.has(cam.path);
@@ -1599,7 +1718,9 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
                       </button>
                     )}
                     <span className="ls-key" aria-hidden>{String.fromCharCode(65 + i)}</span>
-                    <span className="ls-name" title={camLabel(lang, cam.label)}>{camLabel(lang, cam.label.replace(/^Detector\s*·\s*/, ""))}</span>
+                    {choosing && !fullShown
+                      ? <CameraName choice={pick} cam={cam} className="ls-pick" />
+                      : <span className="ls-name" title={camLabel(lang, cam.label)}>{camLabel(lang, cam.label.replace(/^Detector\s*·\s*/, ""))}</span>}
                     <span className="ls-fps">{cam.fps} fps</span>
                     {fullShown && cams.length > 1 && (
                       <button onClick={() => switchFull(1)} aria-label={T("c.nextCamera")} title={T("c.nextCameraTip")}>
@@ -1624,6 +1745,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
                     rewound={() => !!rewindRef.current?.tiles.has(cam.path)}
                     kick={kick}
                     gone={cam.path in leaving}
+                    quiet={noFormat === onScreen.length}
                     onClock={(c) => {
                       if (c) clocks.current[cam.path] = c;
                       else {
@@ -1633,7 +1755,7 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
                       }
                     }}
                     onLive={(on) => tileLive(cam.path, club, on)}
-                    onDown={(on) => setDownSet((m) => (!!m[cam.path] === on ? m : { ...m, [cam.path]: on }))}
+                    onDown={(why) => setDownSet((m) => ((m[cam.path] ?? false) === why ? m : { ...m, [cam.path]: why }))}
                     onBlocked={(on) => setBlockedSet((m) => (!!m[cam.path] === on ? m : { ...m, [cam.path]: on }))}
                   />
                 </ZoomPan>
@@ -1658,6 +1780,9 @@ export function LiveGrid({ court, offsets }: { court: CourtConfig; offsets: Reco
             </button>
           )}
         </div>
+        {outside && pick.open && !fullShown && <CameraSheet choice={pick} all={all} at={null} onTap={pickCamera} />}
+        {noFormat > 0 && !pick.open && <CannotShow all={noFormat === onScreen.length} />}
+        {slow && !noFormat && !pick.open && !blocked && <SlowLine onKeep={onScreen.length > 1 ? () => pick.only(onScreen[0].path) : null} />}
       </div>
       <div className="ls-deck">
         <div className="ls-position">

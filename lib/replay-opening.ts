@@ -3,7 +3,8 @@
  * (components/replay-console.tsx) and the server that renders it (app/(dashboard)/courts/[slug]/page.tsx), which asks
  * the browser for that camera's playlist and first segment while the page's scripts load (lib/replay-preload.ts).
  * Both sides must compute the same moment from the same state, so the page and its server import these and nothing
- * else decides it. Moved out of replay-console.tsx unchanged on 2026-12-13.
+ * else decides it. Moved out of replay-console.tsx unchanged on 2026-12-13. Beside them the page's rules about the
+ * moment on screen (is it there, is it live, was there a hole) that can be tried without a browser.
  */
 import type { CameraConfig } from "./types";
 import type { WallRange } from "./replay-player";
@@ -15,6 +16,8 @@ export const OPEN_LEAD_SEC = 30;
 export const MAX_BACK_MS = 6 * 3600_000;
 /** "Live" on the replay page: this many seconds behind the newest moment. */
 export const LIVE_LAG_SEC = 6;
+/** The longest clip everybody may save (lib/clips.ts CLIP_MAX_S): a longer stretch is not offered as one. */
+export const CLIP_MAX_MS = 60_000;
 
 /** A moment asked for that the recorder no longer keeps: older than the court's retention AND no camera has it (a
  *  development build keeps old test recordings). The page then opens live and says so, instead of quietly showing
@@ -29,8 +32,96 @@ export function expiredMoment(
   return !Object.values(info).some((ci) => ci?.ranges.some(([a, b]) => asked >= a - 1000 && asked <= b + 1000));
 }
 
+/** How far before the oldest recording, or after the newest, a moment asked for may lie and still be shown without a
+ *  word: a point's moment can lie a little before the camera's first, the newest recording trails the live picture by a
+ *  few seconds, and ten seconds back or on at either end lead no further. */
+const NEAR_MS = 15_000;
+/** The same at a hole between two recordings, and how long a hole must be for a word: a few seconds nobody misses. */
+const FEW_MS = 5_000;
+
+/** A moment asked for that no camera of the page recorded (`ranges`: all their spans): the recorder was off, or the
+ *  cameras gave no picture. The page shows the next moment there is, and says so, or people take somebody else's play for
+ *  their own (2026-12-24). With nothing recorded at all it is false: the page says that by itself. */
+export function neverRecorded(asked: number, ranges: WallRange[]): boolean {
+  const oldest = Math.min(...ranges.map(([a]) => a));
+  const newest = Math.max(...ranges.map(([, b]) => b));
+  return ranges.length > 0 && !ranges.some(([a, b]) => asked >= a - (a === oldest ? NEAR_MS : FEW_MS) && asked <= (b === newest ? b + NEAR_MS : b));
+}
+
+/** The moment on screen, `at`, is older than everything the camera still has (`ranges`): its video was deleted while the
+ *  page stood there or played it. */
+export function leftBehind(at: number, ranges: WallRange[]): boolean {
+  return ranges.length > 0 && at < ranges[0][0] - 250;
+}
+
+/** How long (ms) nobody recorded between two moments, `a` and `b` in any order: what the picture leaps over when it plays
+ *  or steps from one to the other. 0 when that is no more than a few seconds. */
+export function holeBetween(a: number, b: number, ranges: WallRange[]): number {
+  let at = Math.min(a, b);
+  const to = Math.max(a, b);
+  let hole = 0;
+  for (const [from, until] of [...ranges].sort((x, y) => x[0] - y[0])) {
+    if (from > at) hole += Math.min(from, to) - at;
+    at = Math.max(at, Math.min(until, to));
+    if (from >= to) break;
+  }
+  hole += Math.max(0, to - at);
+  return hole >= FEW_MS ? hole : 0;
+}
+
+/** The camera the clock follows (`own`: its spans) has just played from `from` to `to`, over a hole of its own. The moment to
+ *  go on from when another camera on screen (`all`: everybody's spans) recorded meanwhile: the picture had leapt over it on
+ *  every camera. null when no more than a few seconds would be lost. */
+export function leapt(from: number, to: number, own: WallRange[], all: WallRange[]): number | null {
+  const end = own.filter(([a]) => a <= from).at(-1)?.[1];
+  return end !== undefined && end < to && to - from - holeBetween(from, to, all) > FEW_MS ? end + 100 : null;
+}
+
+/** Whether the page says "Live", `behind` ms before the newest moment there is. That one grows in steps of seconds, so the
+ *  distance goes up and down while the picture simply plays on, and one limit for both ways made the word come and go
+ *  every second. `was`: what it said a moment ago; null right after a jump, which decides anew: "Live" goes six seconds
+ *  back, the shortest replay ten. */
+export function saysLive(was: boolean | null, behind: number): boolean {
+  const s = behind / 1000;
+  return s < (was === null ? LIVE_LAG_SEC + 3 : was ? LIVE_LAG_SEC + 8 : LIVE_LAG_SEC - 1);
+}
+
+/** And the distance (ms) it says when that is not "Live": the same steps made its number go up and down every second, so it
+ *  stays what it was until it is wrong by more than a step and the seconds the picture may take to come after a jump.
+ *  `was` null: after a move, after "Live", and while nothing plays on, it is `behind` itself. */
+export function saysBehind(was: number | null, behind: number): number {
+  return was !== null && Math.abs(behind - was) < 6500 ? was : behind;
+}
+
+/** The running game's score is the score of now. Is it still that of the moment on screen (`at`)? Not of one more than
+ *  about a minute ago (the longest replay button goes a minute back from the newest picture, which trails the present,
+ *  `now`, by some seconds). */
+export function longAgo(at: number, now: number): boolean {
+  return now - at > 75_000;
+}
+
+/** The moment (ms) a time of the day means within the recording [`from`, `to`], which can go over midnight: the day that
+ *  puts it inside, else the one that brings it nearest. In the clock the page shows (lib/time.ts). */
+export function atTimeOfDay(h: number, m: number, s: number, from: number, to: number): number {
+  const day = new Date(from);
+  const off = (t: number) => Math.max(from - t, t - to, 0);
+  return [-1, 0, 1]
+    .map((d) => new Date(day.getFullYear(), day.getMonth(), day.getDate() + d, h, m, s).getTime())
+    .reduce((best, t) => (off(t) < off(best) ? t : best));
+}
+
+/** Since when the cameras on screen (`shown`: what the recorder says of each) give no picture: the newest moment they
+ *  recorded, once none of them records any more. null while one still does (with all of them dark the page said "Live"
+ *  over a picture from before, 2026-12-24), and with nothing recorded. */
+export function noPictureSince(shown: ({ segments: number; ended: boolean; until: number | null } | undefined)[]): number | null {
+  if (shown.some((c) => c && c.segments > 0 && !c.ended)) return null;
+  const last = Math.max(...shown.map((c) => c?.until ?? -Infinity));
+  return Number.isFinite(last) ? last : null;
+}
+
 /** Where the page opens, from its address (court clock, ms):
- *  - `?at=<epoch ms>`: that moment (the court website's point page);
+ *  - `?at=<epoch ms>`: that moment (the court website's point page); with `&to=<epoch ms>` the end of what is meant, a
+ *    rally: a save offers that stretch first (at most a minute; the page plays on behind it as always);
  *  - `?ago=<seconds, may be fractional>`: that long before `serverNow`, the server's clock when the page was
  *    rendered (the state rendered with it, `initialState.now`). The live page's "Replay" and its rewinds deeper
  *    than its own buffer open the frame its leading tile showed this way (that tile's distance behind live plus
@@ -47,7 +138,7 @@ export function openingFromQuery(
   serverNow: number | null,
   now: number,
   anyAge = false,
-): { at: number | null; ago: number | null; back: number | null; paused: boolean; tooOld?: number } {
+): { at: number | null; to?: number; ago: number | null; back: number | null; paused: boolean; tooOld?: number } {
   const q = new URLSearchParams(search);
   const paused = q.get("paused") === "1";
   const num = (key: string) => {
@@ -55,7 +146,10 @@ export function openingFromQuery(
     return s === null || s.trim() === "" ? NaN : Number(s);
   };
   const at = num("at");
-  if (at > (anyAge ? 1.6e12 : now - MAX_BACK_MS) && at < now + 60_000) return { at, ago: null, back: null, paused };
+  if (at > (anyAge ? 1.6e12 : now - MAX_BACK_MS) && at < now + 60_000) {
+    const to = num("to");
+    return { at, ...(to - at >= 2000 && to - at <= CLIP_MAX_MS ? { to } : null), ago: null, back: null, paused };
+  }
   if (at > 1.6e12 && at <= now - MAX_BACK_MS) return { at: null, ago: null, back: null, paused: false, tooOld: at };
   const ago = num("ago");
   if (ago >= 0 && ago * 1000 <= MAX_BACK_MS) {
@@ -64,6 +158,19 @@ export function openingFromQuery(
   const back = num("back");
   if (back >= 2 && back <= 3600) return { at: null, ago: null, back, paused };
   return { at: null, ago: null, back: null, paused };
+}
+
+/** What a save offers first: the rally whose replay this page was opened for (`?at=&to=`), or the last seconds a button of
+ *  the game's page promised (`back`: how many). */
+export type Stretch = { from: number; to: number; back?: number };
+/** The replay plays on while a hand goes to Save: this long behind the end it is still that stretch he means. The next rally
+ *  begins later than that. */
+const REACH_MS = 8000;
+
+/** Is the moment on screen, `at`, inside that stretch? After a jump elsewhere the seconds around the moment are what is
+ *  meant. */
+export function inStretch(stretch: Stretch | null, at: number): boolean {
+  return stretch !== null && at >= stretch.from - 1000 && at <= stretch.to + REACH_MS;
 }
 
 /** Focus: "all", "group:<var|detector>", or one camera's path. */
@@ -115,6 +222,17 @@ export function openingLeader(
     }
   }
   return best;
+}
+
+/** Which camera the clock goes on with when the one it followed is gone: the first of `edges` (the newest moment of
+ *  each shown camera that has a player; null = its playlist is not in yet) that reaches the moment on screen (`at`).
+ *  With none, the first of them: its last picture is all there is. But not while a camera that stopped answering is
+ *  `coming` back: then none (null), and the page goes on where it was once it is there. A camera whose recording had
+ *  ended earlier (the last game's line cameras) took the clock over in those seconds, and every camera was back at that
+ *  old moment, paused (2026-12-24). */
+export function nextClock(edges: (number | null)[], at: number | null, coming: boolean): number | null {
+  const i = edges.findIndex((e) => at === null || e === null || e > at - 4000);
+  return i >= 0 ? i : coming || !edges.length ? null : 0;
 }
 
 /** The ONE moment a fresh page opens on (court clock), so every camera starts on the segment the others show:

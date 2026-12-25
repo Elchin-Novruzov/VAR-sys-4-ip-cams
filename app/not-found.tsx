@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { Ball, Logo } from "@/components/brand";
+import { Logo, PageBall } from "@/components/logo";
 import { getT } from "@/lib/i18n/server";
 
 export default async function NotFound() {
@@ -10,7 +10,7 @@ export default async function NotFound() {
       <div className="space-y-6 rise">
         <Logo height={36} className="mx-auto" />
         <div className="display text-[clamp(6rem,24vw,12rem)] flex items-center justify-center gap-2 leading-none">
-          4<Ball size={120} className="inline-block w-[0.72em] h-[0.72em]" />4
+          4<PageBall size={120} className="inline-block w-[0.72em] h-[0.72em]" />4
         </div>
         <div className="space-y-1">
           <h1 className="display text-4xl">{t("nf.title")}</h1>

@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /* a phone on its side: little height, the header is hidden (below) */
-@custom-variant short (@media (max-height: 520px) and (orientation: landscape));
+@custom-variant short (@media (max-height: 520px) and (min-width: 480px) and (orientation: landscape));
 /* a mouse or trackpad somewhere (desk PC, iPad with a keyboard case):
    keyboard hints only make sense there */
 @custom-variant desk (@media (any-pointer: fine));
@@ -80,17 +80,19 @@
   --display: var(--font-fira), "Arial Narrow", sans-serif;
 }
 
-/* small phones upright (iPhone SE, a browser with its bars): the pictures
-   give way before the controls do */
-@media (max-height: 700px) and (orientation: portrait) {
+/* phones upright, a folding phone that is open (673 px wide), an old iPad under Safari's bars: the pictures give way
+   before the controls do, also while a marked moment and a line above the pictures take two more rows. It is only their
+   least height: with room left they keep their size */
+@media (max-height: 960px) and (orientation: portrait) {
   :root {
-    --tiles-min: clamp(120px, 26dvh, 520px);
+    --tiles-min: clamp(90px, 17dvh, 520px);
   }
 }
 
-/* phones (320-439 px): the replay's button rows must fit the width, or the whole console slides sideways and the
-   last button is cut off (it was at 412 px, a common Android width) */
-@media (max-width: 439px) {
+/* phones (320-499 px): the replay's button rows must fit the width, or the whole console slides sideways and the
+   last button is cut off (it was at 412 px, a common Android width, at 440, the largest iPhones, and at 480, an
+   Android phone with small letters) */
+@media (max-width: 499px) {
   .controls-row button {
     padding-left: 0.45rem;
     padding-right: 0.45rem;
@@ -124,7 +126,7 @@
 
 /* Short landscape screens (a phone on its side): the header gets out of the
    way so the pictures get the height. */
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
   :root {
     --app-header: 0px;
     --tiles-min: clamp(100px, 30dvh, 520px);
@@ -211,7 +213,7 @@
   }
 }
 
-@media (pointer: coarse) and (min-width: 640px) and (min-height: 600px) {
+@media (pointer: coarse) and (min-width: 640px) and (min-height: 600px), (pointer: coarse) and (min-width: 640px) and (max-width: 899px) and (min-height: 521px) and (orientation: landscape) {
   /* the clock a referee reads at arm's length */
   .console [data-clock] {
     font-size: 1.3rem;
@@ -262,12 +264,31 @@
     margin-left: 0;
   }
   /* the timeline switch is seldom used: its own size, Save takes the room */
-  .control-deck .cg-tools > button[aria-label="timeline"] {
+  .control-deck .cg-tools > .timeline-btn {
     flex: 0 0 4rem;
   }
   /* Play is the button used most: wider, and its word always shown */
   .control-deck .play-btn {
     flex-grow: 1.8 !important;
+  }
+}
+/* an iPad upright, an open folding phone: Russian "Отметить" stood 2 to 13 px over its button's edges, "0.25×" a little on the narrowest */
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 899px) and (min-height: 521px) {
+  .control-deck .cg-replay > button,
+  .control-deck .cg-tools > button {
+    padding-inline: 2px;
+    gap: 3px;
+  }
+  :root:lang(ru) .control-deck .cg-replay > button:last-child .icon {
+    display: none;
+  }
+}
+@layer base {
+  @media (pointer: coarse) and (min-width: 640px) and (max-width: 719px) and (min-height: 521px) {
+    .control-deck .cg-speeds > button {
+      padding-inline: 0 !important;
+      font-size: 13px !important;
+    }
   }
 }
 
@@ -276,6 +297,21 @@
 @media (pointer: coarse) and (min-width: 640px) and (min-height: 600px) and (max-height: 820px) and (orientation: landscape) {
   :root {
     --tiles-min: clamp(140px, 28dvh, 520px);
+  }
+}
+/* the open folding phone on its side (841 x 590..700): between the phone's rules and the tablet's (after the tablet's).
+   Low as it is, the replay has it to itself there, as on every phone on its side: the site's menu is back when it is upright */
+@media (max-width: 899px) and (min-height: 521px) and (max-height: 760px) and (orientation: landscape) {
+  :root {
+    --tiles-min: clamp(84px, 14dvh, 520px);
+  }
+}
+@media (pointer: coarse) and (min-width: 640px) and (max-width: 899px) and (min-height: 521px) and (max-height: 680px) and (orientation: landscape) {
+  :root:has(.rd-console) {
+    --app-header: 0px;
+  }
+  :root:has(.rd-console) .app-header {
+    display: none !important;
   }
 }
 @layer base {
@@ -287,13 +323,29 @@
       min-height: 48px !important;
     }
   }
+  @media (pointer: coarse) and (min-width: 640px) and (max-width: 899px) and (min-height: 521px) and (max-height: 680px) and (orientation: landscape) {
+    .control-deck .cg-transport > button,
+    .control-deck .cg-speeds > button,
+    .control-deck .cg-replay > button,
+    .control-deck .cg-tools > button {
+      min-width: 0 !important;
+      min-height: 44px !important;
+    }
+  }
 }
 
-/* a narrow phone in Russian: "Сохранить" does not fit beside the five speeds (it was cut off at the screen's
-   edge); the bookmark says it, and the button keeps its name for a screen reader */
-@media (max-width: 439px) {
+/* a narrow phone in Russian: "Сохранить" does not fit beside the speeds (it was cut off at the screen's edge), and the
+   bookmark alone was not understood: a shorter word there ("Клип", what one gets). The button keeps its full name for
+   a screen reader */
+.save-word-short {
+  display: none;
+}
+@media (max-width: 499px), (max-width: 819px) and (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
   :root:lang(ru) .control-deck .save-word {
     display: none;
+  }
+  :root:lang(ru) .control-deck .save-word-short {
+    display: inline;
   }
 }
 
@@ -455,6 +507,135 @@ input[type="checkbox"] {
   flex-shrink: 0;
 }
 
+/* taking something away for good: quiet until it is meant, then the one red button of the question */
+.btn-danger {
+  color: var(--danger-text);
+}
+@media (hover: hover) {
+  .btn-danger:not(:disabled):hover {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+  }
+}
+.btn-danger.is-full {
+  background: #b3262c;
+  color: #fff;
+  border-color: transparent;
+}
+@media (hover: hover) {
+  .btn-danger.is-full:not(:disabled):hover {
+    background: #c9333a;
+    border-color: transparent;
+  }
+}
+/* the bin on a card of the clips page */
+.clip-bin {
+  position: absolute;
+  right: 0.35rem;
+  bottom: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--muted);
+}
+@media (hover: hover) {
+  .clip-bin:not(:disabled):hover {
+    border-color: var(--danger);
+    background: var(--danger-bg);
+    color: var(--danger-text);
+  }
+}
+/* a clip of one camera: as large as the window allows under the header, and never higher, so that all of the picture can be
+   seen at once; on a phone on its side nothing else has to fit beside it */
+.clip-one {
+  width: 100%;
+  max-width: calc((100dvh - var(--chrome-top) - 6rem) * 16 / 9);
+  margin-inline: auto;
+}
+@media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
+  .clip-one {
+    max-width: calc((100dvh - var(--chrome-top) - 1rem) * 16 / 9);
+  }
+}
+/* a clip of many cameras (components/clip-players.tsx): what plays them all, always in sight at the lower edge */
+.clip-deck {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-inline: -0.5rem;
+  padding: 0.6rem 0.5rem max(0.6rem, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.clip-deck .seg {
+  min-width: 2.75rem;
+}
+@media (max-width: 639px) {
+  .clip-deck {
+    gap: 0.3rem;
+  }
+  .clip-deck > button:not(.btn-brand) {
+    padding-inline: 0.7rem;
+  }
+  .clip-deck .seg {
+    min-width: 2.6rem;
+    padding-inline: 0.35rem;
+  }
+}
+/* one question over the page (components/delete-clip.tsx): a sheet at a phone's thumb, a dialog on a bigger screen */
+.ask {
+  width: min(100%, 26rem);
+  max-width: none;
+  max-height: calc(100dvh - 0.5rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 1.75rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: var(--shadow-float);
+}
+.ask[open] {
+  animation: sheet-up 0.3s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.ask::backdrop {
+  background: rgba(0, 0, 0, 0.6);
+}
+.ask-in {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1.5rem;
+}
+.ask h2 {
+  font-size: 2rem;
+}
+.ask-what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ask .btn {
+  min-height: 2.75rem;
+}
+@media (max-width: 639px) {
+  .ask {
+    margin: auto auto 0;
+    border-bottom: 0;
+    border-radius: 1.75rem 1.75rem 0 0;
+  }
+  .ask-in {
+    padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  }
+}
+
 /* a set of options with one chosen (speeds, camera focus, timeline zoom) */
 .seg {
   background: transparent;
@@ -542,6 +723,20 @@ input[type="checkbox"] {
   }
 }
 
+/* the ball that bounces over a picture that is late: its word stood there in 9 px, grey on whatever the picture shows */
+.tile-loading {
+  gap: 0.25rem;
+}
+.tile-loading > .relative {
+  scale: 0.75;
+}
+.tile-loading > .eyebrow {
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  background: rgba(8, 9, 8, 0.82);
+}
+
 /* the camera name over a picture.
    No backdrop blur on anything drawn over a playing picture (here, .zoom-btn, `.tiles .glass`; 2026-12-10): a
    blur there is redone for every new frame, 3-5 per tile, up to ~24 blur passes a frame with six 60 fps tiles on
@@ -560,6 +755,347 @@ input[type="checkbox"] {
   font-weight: 600;
   background: rgba(8, 9, 8, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Compare with more than two security cameras: a half's name is the list it is chosen from (replay-console.tsx) */
+.tile-pick {
+  position: absolute;
+  left: 0.5rem;
+  top: 0.5rem;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: var(--text);
+}
+.tile-pick select {
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 1.75rem 0 0.6rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-overflow: ellipsis;
+  appearance: none;
+  cursor: pointer;
+}
+.tile-pick select option {
+  background: var(--panel);
+}
+.tile-pick .icon {
+  position: absolute;
+  right: 0.45rem;
+  pointer-events: none;
+}
+
+/* ---------- outside the club: one or two cameras at a time (components/camera-choice.tsx) ---------- */
+
+/* the name over a picture, there the way to another camera in its place */
+button.tile-pick {
+  min-height: 34px;
+  padding: 0 1.75rem 0 0.6rem;
+}
+button.tile-pick > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (pointer: coarse) {
+  button.tile-pick {
+    min-height: 40px;
+  }
+}
+/* every camera as its picture of this moment: a contact sheet over the foot of the pictures, by the thumb */
+.cam-sheet {
+  position: absolute;
+  z-index: 30;
+  inset: auto 4px 4px;
+  margin-inline: auto;
+  width: min(max(38rem, 66%), calc(100% - 8px));
+  max-height: calc(100% - 8px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--text);
+  text-align: left;
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5);
+  animation: cam-sheet-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+.cam-sheet:focus {
+  outline: none;
+}
+@keyframes cam-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+.cam-sheet-head {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.6rem;
+  padding-left: 0.8rem;
+}
+.cam-sheet-head b {
+  font-size: 1.35rem;
+  padding-top: 0.12em; /* Bebas sits high in its line */
+}
+.cam-sheet-head span {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.cam-sheet .cam-sheet-head button {
+  margin-left: auto;
+  min-width: 48px;
+  min-height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+}
+.cam-sheet-head .icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.cam-sheet p {
+  flex: 1 0 100%;
+  order: 1; /* (under the name and the cross) */
+  margin-top: -0.15rem;
+  padding: 0 0.8rem 0.55rem 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.cam-wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(104px, 22%, 220px), 1fr));
+  grid-auto-rows: max-content; /* (too many for the height: it scrolls, no picture gives way) */
+  gap: 3px;
+  padding: 0 3px 3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.cam-sheet button.cam-still {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 16 / 9;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 8px;
+  background: #0c120e;
+  color: var(--text);
+}
+.cam-still img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: opacity 0.2s;
+}
+.cam-still img[data-state="coming"] {
+  opacity: 0;
+}
+.cam-still-none {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.2rem;
+  padding-bottom: 1.1rem;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.cam-still-none svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.cam-still-name {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 1.1rem 0.5rem 0.3rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 650;
+  line-height: 1.25;
+  background: linear-gradient(transparent, rgba(8, 9, 8, 0.86) 62%);
+}
+/* the one or two on screen: a lime frame and a check */
+.cam-still[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--accent);
+  border-radius: inherit;
+}
+.cam-still svg.cam-still-on {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  width: 26px;
+  height: 26px;
+  padding: 5px;
+  stroke-width: 3.5;
+  border-radius: 0 8px 0 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.cam-still[aria-pressed="false"] svg.cam-still-on {
+  display: none;
+}
+@media (hover: hover) {
+  .cam-still[aria-pressed="false"]:hover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid rgba(243, 245, 236, 0.7);
+    border-radius: inherit;
+  }
+}
+/* the numbers of cameras most courts have stand in even rows, none left alone: five and six three by three, and four
+   two by two where a phone has room for three */
+@media (min-height: 541px), (orientation: portrait) {
+  .cam-sheet:is([data-n="5"], [data-n="6"]) {
+    width: min(38rem, calc(100% - 8px));
+  }
+  .cam-sheet:is([data-n="5"], [data-n="6"]) .cam-wall {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .cam-sheet[data-n="4"] .cam-wall {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+/* a phone on its side has no height to spare: the words in the first line, the pictures in one row if they fit */
+@media (max-height: 540px) and (min-width: 480px) and (orientation: landscape) {
+  .cam-sheet {
+    width: calc(100% - 8px);
+  }
+  .cam-sheet p {
+    flex: 1 1 10rem;
+    order: 0;
+    margin: 0;
+    padding: 0;
+    font-size: 0.75rem;
+  }
+  .cam-wall {
+    grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  }
+  /* (two or three across the whole width would be taller than the screen) */
+  .cam-sheet[data-n="2"] .cam-wall {
+    grid-template-columns: repeat(2, minmax(0, 12.5rem));
+    justify-content: center;
+  }
+  .cam-sheet[data-n="3"] .cam-wall {
+    grid-template-columns: repeat(3, minmax(0, 12.5rem));
+    justify-content: center;
+  }
+}
+/* with a mouse it hangs under its button (Replay: at the right of the bar; Live: in its middle, live-station.css) */
+@media (min-width: 951px) and (hover: hover) and (pointer: fine) {
+  .cam-sheet {
+    inset: 4px 4px auto auto;
+    width: min(38rem, calc(100% - 8px));
+    box-shadow: var(--shadow-float);
+    animation-name: cam-sheet-down;
+  }
+  @keyframes cam-sheet-down {
+    from {
+      opacity: 0;
+      transform: translateY(-10px);
+    }
+  }
+}
+/* the pictures wait for the club's internet line: one line over them, and what helps */
+.toast.slow-line {
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100% - 1rem);
+  padding: 0.5rem 0.5rem 0.5rem 0.85rem;
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.toast.at-foot {
+  top: auto;
+  bottom: 0.6rem;
+}
+.slow-line > .icon {
+  flex: none;
+  color: var(--accent);
+}
+.slow-line > span {
+  flex: 1 1 13rem;
+  padding-block: 0.3rem;
+}
+.slow-line > button {
+  margin-left: auto;
+  white-space: nowrap;
+}
+/* a saved clip: its angles in one row over the pictures, two of them open (components/clip-players.tsx); the line about
+   the internet takes the place of the sentence under them, and stands under a single picture: nothing covers the videos'
+   own controls */
+.slow-line.in-page {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.4rem 0.4rem 0.4rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--panel);
+  font-size: 0.875rem;
+  line-height: 1.35;
+}
+.slow-line.in-page > span {
+  flex-basis: 10rem;
+}
+.clip-angles > div:first-child {
+  display: flex;
+  gap: 0.4rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.clip-angles button {
+  flex: none;
+  min-height: 44px;
+  white-space: nowrap;
+}
+.clip-angles p {
+  padding: 0.35rem 0.25rem 0;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+@media (max-width: 1023px) {
+  /* (the row runs on under the edge: the last one seen fades) */
+  .clip-angles > div:first-child {
+    margin-right: -0.5rem;
+    padding-right: 2rem;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 2.25rem), transparent);
+  }
 }
 
 /* ---------- surfaces ---------- */
@@ -606,6 +1142,273 @@ input[type="checkbox"] {
   border-color: rgba(243, 245, 236, 0.55);
   color: var(--text);
 }
+/* ---------- the court's own touch screen (components/screen-bar.tsx): one large way back to the game ---------- */
+
+/* (what else keeps people here: components/screen-bar.tsx) No words marked, no menu at a long press, the page neither pulled down nor made larger with two
+   fingers. The zoom inside a picture is the picture's own, and goes on */
+html:has(.screen-frame) {
+  overscroll-behavior: none;
+  touch-action: pan-x pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* the pages under it fill the rest of the height (--chrome-top), as they do under the menu */
+.screen-frame {
+  --app-header: 5rem;
+  --chrome-top: calc(var(--app-header) + var(--safe-top));
+}
+.screen-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  height: var(--chrome-top);
+  padding: var(--safe-top) clamp(0.6rem, 1.6vw, 1.25rem) 0;
+  overflow: hidden;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.screen-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 3.75rem;
+  padding: 0 1.75rem 0 1.15rem;
+  border-radius: var(--r-full);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1.9rem;
+  line-height: 1;
+  white-space: nowrap;
+  transition: transform 0.12s;
+}
+.screen-back span {
+  padding-top: 0.12em; /* Bebas sits high in its line */
+}
+.screen-back svg {
+  width: 1.75rem;
+  height: 1.75rem;
+  flex: none;
+}
+.screen-back:active {
+  transform: scale(0.97);
+}
+.screen-brand {
+  flex-shrink: 0;
+}
+.screen-stay {
+  font-size: 1.05rem;
+  color: var(--text);
+  text-align: right;
+  text-wrap: balance;
+}
+/* the seconds that are left, along the bar's lower edge */
+.screen-left {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 4px;
+  background: var(--accent);
+  transform-origin: 0 50%;
+  transition: transform 1s linear;
+}
+@media (max-width: 639px) {
+  .screen-frame {
+    --app-header: 4rem;
+  }
+  .screen-back {
+    min-height: 3rem;
+    gap: 0.5rem;
+    padding: 0 1.15rem 0 0.8rem;
+    font-size: 1.45rem;
+  }
+  .screen-back svg {
+    width: 1.4rem;
+    height: 1.4rem;
+  }
+  .screen-brand img {
+    height: 24px;
+    width: auto;
+  }
+  /* (no room beside the counting button: the words stay for a reader) */
+  .screen-stay {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+/* a tablet on its side: the replay's top strip stays one row in every language (Azerbaijani pushed the camera list
+   into a second one) */
+@media (min-width: 1151px) and (max-width: 1279px) {
+  .screen-frame .rd-console .rd-tabs {
+    gap: 0;
+  }
+  .screen-frame .rd-console .rd-tabs button {
+    padding-inline: 9px;
+  }
+}
+/* A phone in the club (club mode only: our own server's pages are as they were). In Azerbaijani and Russian the
+   replay's six tabs were wider than a 360-390 px phone, the last one ran off it by up to 39 px, and Save stood on the
+   very edge. */
+@media (max-width: 411px) {
+  .club-site .rd-console .rd-tabs {
+    gap: 2px;
+  }
+  .club-site .rd-console .rd-tabs button {
+    font-size: 14px !important;
+  }
+}
+@media (min-width: 380px) and (max-width: 411px) {
+  .club-site .controls-row.control-deck button {
+    padding-inline: 0.35rem;
+  }
+  /* (the menu there: "OYUNÇULAR" ran 18 px under the language button) */
+  .club-site:lang(az) header nav a {
+    font-size: 13px;
+  }
+  .club-site:lang(az) header .lang-globe {
+    display: none;
+  }
+}
+@media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
+  .screen-frame {
+    --app-header: 3rem;
+  }
+  .screen-back {
+    min-height: 2.5rem;
+    font-size: 1.3rem;
+  }
+}
+
+/* a clip just saved there: its link as a QR code, to be read by a phone from a step away */
+.qr-over {
+  position: fixed;
+  inset: var(--chrome-top) 0 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+.qr-sheet.sheet {
+  display: grid;
+  gap: clamp(1.25rem, 3vmin, 2.5rem);
+  width: min(100%, 44rem);
+  max-height: 100%;
+  padding: clamp(1rem, 4vmin, 2.75rem);
+  border: 1px solid var(--line-strong);
+  border-radius: 1.75rem;
+  background: var(--panel);
+  box-shadow: var(--shadow-float);
+}
+.qr-code {
+  display: grid;
+  place-items: center;
+  width: min(100%, 34rem, 52dvh);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  background: #fff;
+}
+.qr-code svg {
+  width: 100%;
+  height: 100%;
+}
+.qr-words {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  text-align: center;
+  font-size: clamp(1rem, 2.2vmin, 1.35rem);
+}
+.qr-words h2 {
+  font-size: clamp(2.25rem, 6.5vmin, 4rem);
+  line-height: 0.95;
+  text-wrap: balance;
+}
+.qr-words p {
+  color: var(--muted);
+  text-wrap: balance;
+}
+.qr-words .qr-wifi {
+  color: var(--text);
+}
+.qr-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+  font-weight: 600;
+}
+.qr-saved svg {
+  width: 1.5em;
+  height: 1.5em;
+  padding: 0.3em;
+  border-radius: var(--r-full);
+  background: var(--accent-2);
+  color: var(--accent);
+}
+/* (in the line of the text: beside a text of two lines it stood far off to the left) */
+.qr-wifi svg {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: 0.45em;
+  vertical-align: -0.22em;
+  color: var(--warn);
+}
+/* (its size as height and width: the touch rules of the player's buttons fix the smallest ones, and the letters) */
+.qr-sheet .qr-words .btn {
+  width: min(100%, 15rem);
+  height: 3.5rem;
+  margin-top: 0.5rem;
+  font-size: 1.1em !important;
+}
+/* wider than tall: the code beside the words */
+@media (orientation: landscape) {
+  .qr-sheet.sheet {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    width: min(100%, 66rem);
+  }
+  .qr-code {
+    width: min(44vw, 32rem, calc(100dvh - var(--chrome-top) - 7rem));
+  }
+  .qr-words {
+    justify-items: start;
+    text-align: left;
+  }
+}
+@media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
+  .qr-over {
+    padding: 0.5rem;
+  }
+  .qr-sheet.sheet {
+    padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+  }
+  .qr-code {
+    width: calc(100dvh - var(--chrome-top) - 2.75rem);
+  }
+  .qr-words {
+    gap: 0.4rem;
+    font-size: 0.9rem;
+  }
+  .qr-words h2 {
+    font-size: 1.7rem;
+  }
+  .qr-sheet .qr-words .btn {
+    height: 2.75rem;
+    margin-top: 0.25rem;
+  }
+}
+
 /* "More" on a phone (below 700 px the menu keeps three items and More); the profile button from there up */
 .app-header .nav-more {
   display: none;
@@ -619,6 +1422,12 @@ input[type="checkbox"] {
 .app-header .nav-profile {
   min-width: 44px;
   padding: 0 0.7rem;
+}
+/* (an open folding phone, 701 px: the last of the longer Azerbaijani words ran under the language button) */
+@media (min-width: 700px) and (max-width: 739px) {
+  :root:lang(az) .app-header nav a {
+    padding-inline: 4px;
+  }
 }
 @media (max-width: 699px) {
   .app-header .nav-more {
@@ -992,6 +1801,11 @@ input[type="checkbox"] {
   color: var(--on-accent);
   animation: pop 0.5s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1.5) both;
 }
+/* something that did not work, said over the pictures (the court's own screen) */
+.toast-bad {
+  background: var(--danger);
+  color: #fff;
+}
 @keyframes pop {
   from {
     transform: scale(0);
@@ -1048,7 +1862,7 @@ input[type="checkbox"] {
 .tile-badge.tile-badge-full {
   display: none;
 }
-@media (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
   .tile-badge.tile-badge-full {
     display: inline-flex;
   }
@@ -1200,7 +2014,7 @@ input[type="checkbox"] {
 .verdict-card.verdict-short {
   display: none;
 }
-@media (max-height: 640px), (max-height: 520px) and (orientation: landscape) {
+@media (max-height: 640px), (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
   .verdict-card.verdict-short {
     display: grid;
   }
@@ -1376,6 +2190,7 @@ input[type="checkbox"] {
   .nav-pill,
   .sheet,
   .sheet-backdrop,
+  .ask,
   .rec,
   .demo-rewind,
   .demo-rock,
@@ -1385,6 +2200,9 @@ input[type="checkbox"] {
   }
   .draw {
     stroke-dashoffset: 0;
+  }
+  .screen-left {
+    transition: none;
   }
   .stinger,
   .shutter-flash {

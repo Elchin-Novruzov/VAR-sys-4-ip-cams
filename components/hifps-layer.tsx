@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CameraPlayer } from "@/lib/replay-player";
 import { useLang, useT } from "@/lib/i18n/client";
-import { translateKnown, type TFn } from "@/lib/i18n/translate";
+import { translateKnown, whyFailed, type TFn } from "@/lib/i18n/translate";
 
 /**
  * THE 120 FPS VIEW of a maximized detector camera (lib/drawn.ts, kind "plain").
@@ -132,7 +132,7 @@ export function HiFpsLayer({
       });
     } catch (e) {
       failed.current.push({ from: at - 2_000, to: at + 2_000, until: Date.now() + 30_000 });
-      status({ mode: "unavailable", msg: translateKnown(lang, (e as Error).message) });
+      status({ mode: "unavailable", msg: translateKnown(lang, whyFailed(e)) });
     } finally {
       asking.current = false;
     }
@@ -255,6 +255,7 @@ export function HiFpsLayer({
           playsInline
           preload="auto"
           disableRemotePlayback
+          disablePictureInPicture
           className="absolute inset-0 w-full h-full object-contain pointer-events-none"
           style={{ visibility: active === c.url ? "visible" : "hidden", background: active === c.url ? "#000" : undefined }}
         />

@@ -13,6 +13,13 @@ export function fmtDateTime(ms: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+/** The same moment as the club's clock has it, for `fmtDateTime` and `fmtDay`. On a court's own computer (`club`) that is
+ *  the clock there. Our own server's is UTC, and a page keeps what the server drew: a clip of 22:45 was said to be of
+ *  18:45. (Baku is four hours ahead of UTC all year.) */
+export function byClubClock(ms: number, club: boolean): number {
+  return club ? ms : ms + (240 + new Date(ms).getTimezoneOffset()) * 60_000;
+}
+
 export function fmtDuration(sec: number): string {
   const s = Math.max(0, Math.round(sec));
   const m = Math.floor(s / 60);

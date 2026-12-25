@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getCamera } from "@/lib/courts";
 import { immutableBytes } from "@/lib/http";
-import { mediaAuthorized, unauthorized } from "@/lib/media-auth";
+import { mediaRefused } from "@/lib/media-auth";
 import { replayIndex } from "@/lib/recordings";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +11,9 @@ export const dynamic = "force-dynamic";
  *  Outside the Auth.js middleware (proxy.ts): the session check is the first
  *  thing here (lib/media-auth.ts). */
 export async function GET(req: Request, ctx: { params: Promise<{ camera: string; key: string }> }) {
-  if (!(await mediaAuthorized(req))) return unauthorized();
   const { camera, key } = await ctx.params;
+  const refused = await mediaRefused(req, camera);
+  if (refused) return refused;
   const m = /^([0-9a-f]{16})\.mp4$/.exec(key);
   if (!m || !(await getCamera(camera))) {
     return NextResponse.json({ error: "not found" }, { status: 404 });

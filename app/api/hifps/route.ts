@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { getCourt } from "@/lib/courts";
 import { createPlainRequest, serialize } from "@/lib/drawn";
+import { screenRefused } from "@/lib/screen-session";
 
 export const dynamic = "force-dynamic";
 
@@ -21,6 +22,8 @@ export async function POST(req: Request) {
   const courtSlug = typeof body?.courtSlug === "string" ? body.courtSlug : "";
   const camera = typeof body?.camera === "string" ? body.camera : "";
   const at = Number(body?.at);
+  const refused = await screenRefused(courtSlug);
+  if (refused) return refused;
   const court = await getCourt(courtSlug);
   if (!court) return NextResponse.json({ error: "unknown court" }, { status: 404 });
   if (!court.cameras.some((c) => c.path === camera) || !/-det-/.test(camera))

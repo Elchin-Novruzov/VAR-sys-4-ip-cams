@@ -1,6 +1,11 @@
 import type { ObjectId } from "mongodb";
+import type { ClipMissing, Stretches } from "./clip-clock";
 
 export type UserRole = "admin" | "staff" | "player";
+
+/** A signed-in visitor's role: an account's, or "screen", the court's own touch screen in club mode, which players use
+ *  without a login (lib/ticket.ts, lib/screen-rules.ts). Never an account's role. */
+export type SessionRole = UserRole | "screen";
 
 export type UserDoc = {
   _id?: ObjectId;
@@ -31,6 +36,9 @@ export type CourtConfig = {
   club: string;
   /** How far back replay is available; must match recordDeleteAfter in infra/mediamtx.yml. */
   retentionHours: number;
+  /** false: the court has no line cameras, so there are no calls, no drawings, no statistics and no 3D of its games
+   *  (the court website writes it on a court's own computer); absent = it has. */
+  calls?: boolean;
   cameras: CameraConfig[];
 };
 
@@ -43,27 +51,38 @@ export type ClipDoc = {
   label: string;
   /** Wall-clock start of the clip. */
   start: Date;
+  /** How long it plays: a hole in the recording is not in it. */
   durationSec: number;
-  cameras: { path: string; label: string; file: string; bytes: number }[];
+  /** `has`: from which second of the clip to which this film has pictures, when that is not all of it. */
+  cameras: { path: string; label: string; file: string; bytes: number; has?: Stretches }[];
   createdBy: string;
   createdAt: Date;
   /** Unguessable token for the public share page. */
   shareToken: string;
+  /** What of the time asked for is not in it; absent when (nearly) all of it is. */
+  missing?: ClipMissing;
+  /** Saved from the court's own touch screen (club mode): it has a limit an hour. */
+  screen?: boolean;
 };
 
 /** ClipDoc as sent to the browser. */
 export type SerializedClip = {
   id: string;
   courtSlug: string;
+  /** The court's name; its short one when there is no such court any more. */
+  court?: string;
   label: string;
   start: string;
   durationSec: number;
-  cameras: { path: string; label: string; bytes: number }[];
+  cameras: { path: string; label: string; bytes: number; has?: Stretches }[];
+  missing?: ClipMissing;
   createdBy: string;
   createdAt: string;
   shareToken: string;
   /** The share link works until then (lib/clips.ts SHARE_DAYS). */
   shareUntil: string;
+  /** When the clip goes by itself (club mode with CLIP_KEEP_DAYS); absent = it stays. */
+  goesAt?: string;
 };
 
 

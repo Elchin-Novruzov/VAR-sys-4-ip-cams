@@ -1,5 +1,8 @@
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { camsCookie, chosenCameras } from "@/lib/chosen-cameras";
 import { getCourt, liveCameras } from "@/lib/courts";
+import { fromOutside } from "@/lib/entrance";
 import { neverConnected } from "@/lib/court-presence";
 import { CourtWaiting } from "@/components/court-waiting";
 import { knownOffsets } from "@/lib/offsets";
@@ -8,7 +11,13 @@ import { LiveGrid } from "@/components/live-grid";
 
 export const dynamic = "force-dynamic";
 
-export default async function CourtLivePage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function CourtLivePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { slug } = await params;
   // The offsets come with the page, so every tile starts on the same moment of the court clock: the page used to
   // ask /api/replay/state for them after it had hydrated (which also brought six replay indexes up to date), and the
@@ -23,7 +32,14 @@ export default async function CourtLivePage({ params }: { params: Promise<{ slug
   // detector PC is publishing them (most of the time it is not at the court).
   // The grid asks /api/live/cameras and picks up a detector camera that
   // starts while the page is open.
-  return <LiveGrid court={{ ...court, cameras: await liveCameras(court) }} offsets={offsets ? courtOffsets(court, offsets) : {}} />;
+  const live = await liveCameras(court);
+  const known = offsets ? courtOffsets(court, offsets) : {};
+  // outside the club: the one or two cameras this visitor chose, and beside them the list to choose from
+  if (fromOutside(await headers())) {
+    const shown = chosenCameras(live, (await searchParams).cams, (await cookies()).get(camsCookie(slug))?.value);
+    return <LiveGrid court={{ ...court, cameras: shown }} offsets={known} choice={live} />;
+  }
+  return <LiveGrid court={{ ...court, cameras: live }} offsets={known} />;
 }
 
 /** This court's cameras' offsets only. */

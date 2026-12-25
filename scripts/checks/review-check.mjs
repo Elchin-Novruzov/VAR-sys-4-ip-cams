@@ -94,13 +94,13 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${OUT}/rv_sheet_${W}.png` });
   await page.getByRole("button", { name: "Double bounce" }).click();
-  await page.getByRole("button", { name: "Save moment" }).click();
+  await page.locator('form button[type="submit"]').click(); // (its word has changed once already)
   await page.waitForSelector(".toast", { timeout: 5000 });
   await page.waitForTimeout(120);
   await page.screenshot({ path: `${OUT}/rv_saved_${W}.png` });
   console.log("toast:", (await page.locator(".toast").textContent())?.replace(/\s+/g, " "));
 
-  await page.locator(".toast button[aria-label=close]").click();
+  await page.locator('.toast button[aria-label="Close"]').click();
   const m = await page.evaluate(() => {
     const c = document.querySelector(".console");
     const row = [...document.querySelectorAll(".controls-row")].pop().getBoundingClientRect();

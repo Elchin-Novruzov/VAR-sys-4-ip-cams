@@ -4,9 +4,11 @@ import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { PasswordField } from "@/components/password-field";
-import { CourtArt, Logo } from "@/components/brand";
+import { CourtArt } from "@/components/brand";
 import { LangSwitch } from "@/components/lang-switch";
+import { Logo } from "@/components/logo";
 import { getT } from "@/lib/i18n/server";
+import { ownClub } from "@/lib/own-club";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getT())("login.title") };
@@ -51,7 +53,7 @@ export default async function LoginPage({
       <div className="relative z-10 flex-1 w-full max-w-6xl mx-auto grid lg:grid-cols-[1.15fr_1fr] items-center gap-6 lg:gap-12 short:grid-cols-2 short:items-start px-5 sm:px-10 pt-[max(2rem,env(safe-area-inset-top))] pb-8">
         <section className="space-y-5 text-center lg:text-left short:text-left short:space-y-3">
           <div className="eyebrow rise">
-            <span className="hidden sm:inline">Padel Center Baku · </span>{t("login.eyebrow")}
+            <span className="hidden sm:inline">{`${ownClub().name} · `}</span>{t("login.eyebrow")}
           </div>
           <h1 className="display text-[clamp(2.75rem,8vw,4rem)] short:!text-[3rem]">
             <span className="block rise" style={{ ["--d" as string]: "80ms" }}>

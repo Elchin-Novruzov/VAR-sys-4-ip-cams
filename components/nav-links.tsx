@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import {
   Activity,
   Clapperboard,
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { COURT_COOKIE, courtFromPath } from "@/lib/last-court";
+import { useCourtSite } from "./site-mode";
 
 /** The header's menu, the same on both websites (2026-12-22, the UX swarm; the court pages build it in padel_analytics
  *  inout/court_web/static/app.js siteMenu): Courts · Live game · Cameras · Replay · Results · Highlights · Clips, then Admin for
@@ -29,7 +30,7 @@ import { COURT_COOKIE, courtFromPath } from "@/lib/last-court";
  *  with a question). Below 700 px the menu keeps three items and "More" with the rest and the account. Below 1280 px
  *  each name sits under its icon; the bar scrolls sideways when it does not fit, the open tab in view.
  *  Replay and Cameras open the court of this page, else the one last opened, else a chooser (/replay, /cameras),
- *  never some other court in silence.
+ *  never some other court in silence. The court's own touch screen has no menu (components/screen-bar.tsx).
  *
  *  Since 2026-12-10 (the load-time overhaul) this lives apart from components/motion.tsx and uses no animation
  *  library: the dashboard layout loaded motion (44 KB compressed) on every replay and live open just to slide this
@@ -55,6 +56,8 @@ export function NavLinks({
   name,
   email,
   signOut,
+  club,
+  noCalls,
   children,
 }: {
   replayHref: string;
@@ -65,6 +68,11 @@ export function NavLinks({
   email: string;
   /** a server action */
   signOut: () => Promise<void>;
+  /** On a court's own computer (lib/club-mode.ts): the accounts are in the court website's Admin, and signing out
+   *  ends both websites' sign-in. */
+  club: boolean;
+  /** No court here has line cameras (CourtConfig.calls). */
+  noCalls?: boolean;
   /** the language switch: it stands between the menu and the person */
   children: ReactNode;
 }) {
@@ -100,17 +108,19 @@ export function NavLinks({
     };
   }, []);
 
+  const site = useCourtSite();
   const player = role === "player";
   const all: (Item | false)[] = [
     !player && { id: "courts", href: "/courts", label: t("nav.courts"), Icon: LayoutGrid, on: path === "/courts" },
-    { id: "game", href: "/court/#/live", label: t("nav.game"), Icon: Activity, court: true },
+    { id: "game", href: `${site}/#/live`, label: t("nav.game"), Icon: Activity, court: true },
     !player && { id: "cameras", href: liveHref, label: t("nav.cameras"), Icon: Radio, on: path === "/cameras" || /^\/courts\/[^/]+\/live$/.test(path) },
     !player && { id: "replay", href: replayHref, label: t("nav.replay"), Icon: History, on: path === "/replay" || /^\/courts\/[^/]+$/.test(path) },
-    { id: "results", href: "/court/#/games", label: t("nav.games"), Icon: Trophy, court: true },
-    { id: "highlights", href: "/court/#/highlights", label: t("nav.highlights"), Icon: Star, court: true },
-    !player && { id: "clips", href: "/clips", label: t("nav.clips"), Icon: Clapperboard, on: path === "/clips" || path.startsWith("/clips/") },
-    player && { id: "players", href: "/court/u", label: t("nav.players"), Icon: Users, court: true },
-    role === "admin" && { id: "admin", href: "/court/#/admin", label: t("nav.admin"), Icon: Settings, court: true },
+    { id: "results", href: `${site}/#/games`, label: t("nav.games"), Icon: Trophy, court: true },
+    !noCalls && { id: "highlights", href: `${site}/#/highlights`, label: t("nav.highlights"), Icon: Star, court: true },
+    // (a player's own: lib/clips.ts clipsOf)
+    { id: "clips", href: "/clips", label: t("nav.clips"), Icon: Clapperboard, on: path === "/clips" || path.startsWith("/clips/") },
+    player && { id: "players", href: `${site}/u`, label: t("nav.players"), Icon: Users, court: true },
+    role === "admin" && { id: "admin", href: `${site}/#/admin`, label: t("nav.admin"), Icon: Settings, court: true },
   ];
   const links = all.filter((l): l is Item => !!l);
   // on a phone: these three in the bar, everything else behind "More"
@@ -130,6 +140,24 @@ export function NavLinks({
     setOpenAt(open ? null : path);
   };
   const close = () => setOpenAt(null);
+  // The court website first: it gave this visitor his way in, and still signed in there it would do so again. It is
+  // asked the way its own pages ask it (static/app.js), and gets four seconds; then this site's sign-out (app/logout),
+  // which leads to the court website's front page
+  const [leaving, setLeaving] = useState(false);
+  const leaveClub = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    setLeaving(true);
+    await Promise.race([
+      fetch("/court/api/logout", { method: "POST", headers: { "X-Padel": "1" }, credentials: "same-origin" }).catch(() => undefined),
+      new Promise((done) => setTimeout(done, 4000)),
+    ]);
+    if (site === "/court") return form.submit();
+    // He came from another address and is signed in there: out here first, then there (its page #/logout). A form may not
+    // lead to another address (next.config.ts), so not with this one
+    await fetch("/logout", { method: "POST", credentials: "same-origin", redirect: "manual" }).catch(() => undefined);
+    window.location.assign(`${site}/#/logout`);
+  };
   useEffect(() => {
     if (!open) return;
     const away = (e: PointerEvent) => {
@@ -244,11 +272,11 @@ export function NavLinks({
                 <div className="font-semibold">{name}</div>
                 {email && email !== name && <div className="muted text-xs">{email}</div>}
               </div>
-              <a className="hm-row" href="/court/#/account" onClick={close}>
+              <a className="hm-row" href={`${site}/#/account`} onClick={close}>
                 <User className="h-5 w-5 shrink-0" aria-hidden />
                 {t("menu.account")}
               </a>
-              {role === "admin" && (
+              {role === "admin" && !club && (
                 <Link
                   className="hm-row"
                   href="/accounts"
@@ -262,13 +290,16 @@ export function NavLinks({
               )}
               <div className="hm-sep" />
               {asking ? (
-                <form action={signOut} className="space-y-2 px-2 pt-1 pb-1.5">
-                  <p className="text-sm px-1">{t("hdr.signOutAsk")}</p>
+                <form
+                  {...(club ? { action: "/logout", method: "post", onSubmit: leaveClub } : { action: signOut })}
+                  className="space-y-2 px-2 pt-1 pb-1.5"
+                >
+                  <p className="text-sm px-1">{t(club ? "hdr.signOutAskClub" : "hdr.signOutAsk")}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <button type="button" className="btn btn-ghost" autoFocus onClick={() => setAsking(false)}>
                       {t("c.cancel")}
                     </button>
-                    <button type="submit" className="btn !border-[var(--line-strong)] !bg-[var(--panel-2)]">
+                    <button type="submit" disabled={leaving} className="btn !border-[var(--line-strong)] !bg-[var(--panel-2)]">
                       {t("hdr.signOut")}
                     </button>
                   </div>

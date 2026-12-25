@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { fmtClock } from "@/lib/time";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
+import { useWhenGone } from "./page-hooks";
 
 type Range = [number, number];
 /** A keyframe thumbnail: its URL and the keyframe's moment (wall ms). */
@@ -80,8 +81,8 @@ export function Scrubber({
   const t = useT();
   const track = useRef<HTMLDivElement>(null);
   const [span, setSpan] = useState<number | null>(30_000);
-  /** Start of the zoomed view, set when zooming or after a drag; playback
-   *  pages it along in quarter steps so the playhead never runs off. */
+  /** Start of the zoomed view after a drag; playback pages it along in
+   *  quarter steps so the playhead never runs off. null: viewFor's own. */
   const [anchor, setAnchor] = useState<number | null>(null);
   // (each with the keyframe thumbnail of its moment, looked up in the pointer handler, not while rendering)
   const [drag, setDrag] = useState<{ ms: number; vFrom: number; vTo: number; thumb: Thumb | null } | null>(null);
@@ -94,15 +95,19 @@ export function Scrubber({
   const zoomed = s < full;
   const selected = zoomed ? s : null;
 
+  /** The zoomed view stands still and the playhead walks along it, from a sixth of it to two thirds; then it goes on by half
+   *  a view (while it stayed around the playhead, it moved with every picture that played, and the strip of keyframes below
+   *  never came to load its own). At the live end it goes on in sixths: to be there means to see the newest at its right. */
   const viewFor = (cur: number | null, base: number | null): [number, number] => {
     if (!zoomed) return [from, to];
     const c = cur ?? to;
-    let v = base ?? c - s / 2;
+    const sixth = s / 6;
+    let v = base ?? Math.floor(c / (s / 2)) * (s / 2) - sixth;
     if (c < v || c > v + s) {
       const step = s / 4;
       v = v + Math.round((c - s / 2 - v) / step) * step;
     }
-    v = Math.min(Math.max(from, v), to - s);
+    v = Math.max(from, Math.min(v, Math.ceil((to - s) / sixth) * sixth));
     return [v, v + s];
   };
   const [vFrom, vTo] = drag ? [drag.vFrom, drag.vTo] : viewFor(current, anchor);
@@ -182,6 +187,11 @@ export function Scrubber({
     if (e.pointerType !== "mouse") setHover(null);
     onCommit(ms);
   };
+
+  // (gone under the finger: as if it had let go there)
+  useWhenGone(() => {
+    if (drag) onCommit(drag.ms);
+  });
 
   const chooseSpan = (ms: number | null) => {
     setSpan(ms);

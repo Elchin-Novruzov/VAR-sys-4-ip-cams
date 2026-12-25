@@ -503,10 +503,12 @@ export class CameraIndex {
   private nextSn = 0;
   private nextRunSeq = 0;
   private inits = new Map<string, Buffer>();
-  /** When the last refresh finished; 0 = never built, or being rebuilt (reset). */
+  /** When the last refresh finished; 0 = never built, or being rebuilt (reset). By performance.now(): the computer's
+   *  clock may be put right at any moment, and an index "from later than now" counted as fresh for as long as the
+   *  jump: an hour back was an hour without new replay (2026-12-24). */
   private lastRefresh = 0;
   private refreshing: Promise<void> | null = null;
-  private lastErrorLog = 0;
+  private lastErrorLog = -Infinity;
   /** The last full playlist, while nothing in it changed. */
   private full: { key: string; text: string; body: TextBody | null } | null = null;
 
@@ -523,16 +525,16 @@ export class CameraIndex {
    *  again (Infinity = as it is, once built). Not while it is rebuilt
    *  (reset): every caller waits for that, as for the first build. */
   async fresh(maxAgeMs = REFRESH_EVERY_MS): Promise<this> {
-    if (this.lastRefresh && Date.now() - this.lastRefresh < maxAgeMs) return this;
+    if (this.lastRefresh && performance.now() - this.lastRefresh < maxAgeMs) return this;
     this.refreshing ??= this.refresh()
       .catch((e) => {
         // the background pass refreshes every few seconds: say it once a minute, not every time
-        if (Date.now() - this.lastErrorLog < 60_000) return;
-        this.lastErrorLog = Date.now();
+        if (performance.now() - this.lastErrorLog < 60_000) return;
+        this.lastErrorLog = performance.now();
         console.error(`[replay] ${this.camera}: index refresh failed:`, e);
       })
       .finally(() => {
-        this.lastRefresh = Date.now();
+        this.lastRefresh = performance.now();
         this.refreshing = null;
       });
     await this.refreshing;
@@ -1031,24 +1033,24 @@ export function keepIndexWarm(listCameras: () => Promise<string[]>): void {
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let cams: string[] = [];
-  let listedAt = 0;
-  let listErrorAt = 0;
+  let listedAt = -Infinity;
+  let listErrorAt = -Infinity;
 
   const list = async () => {
     try {
       cams = await listCameras();
-      listedAt = Date.now();
+      listedAt = performance.now();
     } catch (e) {
       // keep the last list and ask again on the next pass; say so once a minute
-      if (Date.now() - listErrorAt >= 60_000) {
-        listErrorAt = Date.now();
+      if (performance.now() - listErrorAt >= 60_000) {
+        listErrorAt = performance.now();
         console.error("[replay] background index: no camera list:", e);
       }
     }
   };
 
   const pass = async () => {
-    if (Date.now() - listedAt >= WARM_LIST_EVERY_MS) await list();
+    if (performance.now() - listedAt >= WARM_LIST_EVERY_MS) await list();
     for (const cam of new Set([...cams, ...indexedCameras()])) {
       if (stopped) return;
       await replayIndex(cam, 0); // a failed refresh is logged by fresh(), never thrown

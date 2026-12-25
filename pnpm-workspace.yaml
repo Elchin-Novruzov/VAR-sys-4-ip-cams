@@ -4,3 +4,7 @@ allowBuilds:
   esbuild: false
   sharp: false
   unrs-resolver: false
+# One line of React, as React itself repaired it a week after the version in Next.js 16.2 (HANDOVER "The page that
+# never came"). Goes with the update to a Next.js that has it.
+patchedDependencies:
+  next@16.2.10: patches/next@16.2.10.patch

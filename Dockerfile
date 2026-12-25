@@ -3,6 +3,8 @@ FROM node:22-alpine AS deps
 RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# (the repair of React that Next.js 16.2 needs: HANDOVER "The page that never came")
+COPY patches ./patches
 RUN pnpm install --frozen-lockfile
 
 FROM node:22-alpine AS build

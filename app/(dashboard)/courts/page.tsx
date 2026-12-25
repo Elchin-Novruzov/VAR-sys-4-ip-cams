@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { History, Radio, RotateCcw } from "lucide-react";
+import { auth } from "@/auth";
+import { clubMode } from "@/lib/club-mode";
 import { getCourts } from "@/lib/courts";
 import { camerasSeen, type CameraSeen } from "@/lib/court-presence";
 import { mediamtxStatus } from "@/lib/mediamtx";
@@ -16,7 +18,9 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CourtsPage() {
-  const [courts, status, t] = await Promise.all([getCourts(), mediamtxStatus(), getT()]);
+  const [courts, status, t, session] = await Promise.all([getCourts(), mediamtxStatus(), getT(), auth()]);
+  // (on a court's own computer the live cameras are the staff's: proxy.ts)
+  const live = !clubMode() || session?.user?.role === "admin" || session?.user?.role === "staff";
   const allCams = courts.flatMap((c) => c.cameras);
   const seen = await camerasSeen(allCams, status.publishing);
   const liveCams = allCams.filter((c) => seen.get(c.path) === "live").length;
@@ -72,6 +76,7 @@ export default async function CourtsPage() {
                   heading={grouped ? "h3" : "h2"}
                   delay={120 + n++ * 60}
                   pcCourt={pcCourt}
+                  live={live}
                   t={t}
                 />
               ))}
@@ -90,6 +95,7 @@ function CourtCard({
   heading: Name,
   delay,
   pcCourt,
+  live,
   t,
 }: {
   court: CourtConfig;
@@ -99,13 +105,15 @@ function CourtCard({
   heading: "h2" | "h3";
   delay: number;
   pcCourt: string;
+  /** may this visitor open the live cameras */
+  live: boolean;
   t: ServerT;
 }) {
   const of = (c: CameraConfig) => seen.get(c.path) ?? "recorded";
   const varCams = court.cameras.filter((c) => (c.group ?? "var") === "var");
   const detCams = court.cameras.filter((c) => c.group === "detector");
   const liveCount = court.cameras.filter((c) => of(c) === "live").length;
-  const [first, second] = varCams;
+  const [first, second, ...others] = varCams;
   const rise = { ["--d" as string]: `${delay}ms` };
 
   // no camera has ever connected: a quiet card with nothing to press that leads to an empty page
@@ -129,23 +137,41 @@ function CourtCard({
   return (
     <div className={`card card-hover overflow-hidden rise ${wide ? "lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-center" : ""}`} style={rise}>
       <Link
-        href={hasVideo ? `/courts/${court.slug}` : `/courts/${court.slug}/live`}
+        href={hasVideo || !live ? `/courts/${court.slug}` : `/courts/${court.slug}/live`}
         className={`block relative p-3 pb-0 ${wide ? "lg:pb-3 lg:self-stretch" : ""}`}
-        aria-label={hasVideo ? t("courts.replayOf", { court: court.name }) : `${court.name} · ${t("courts.btnLive")}`}
+        aria-label={hasVideo || !live ? t("courts.replayOf", { court: court.name }) : `${court.name} · ${t("courts.btnLive")}`}
       >
         {/* (the floor under the drawing; in the wide card it fills the card's height) */}
         <div
-          className={`relative rounded-[var(--r-md)] overflow-hidden ${wide ? "lg:h-full lg:grid lg:content-center" : ""}`}
+          className={`${others.length ? "@container " : ""}relative rounded-[var(--r-md)] overflow-hidden ${wide ? "lg:h-full lg:grid lg:content-center" : ""}`}
           style={{ background: "#0c1a10" }}
         >
           <CourtArt
             rally={false}
             className="w-full block"
-            cams={{ left: !!first && of(first) === "live", right: !!second && of(second) === "live" }}
+            cams={{
+              left: !!first && of(first) === "live",
+              right: !!second && of(second) === "live",
+              more: others.map((c) => of(c) === "live"),
+            }}
           />
           <span className={`pill absolute left-3 top-3 backdrop-blur ${liveCount ? "pill-live" : dropped ? "pill-bad" : "pill-quiet"}`}>
             <span className={`dot ${liveCount || dropped ? "live" : ""}`} />
-            {liveCount ? t("courts.liveOf", { k: liveCount, n: court.cameras.length }) : dropped ? t("lg.noSignal") : t("courts.noStream")}
+            {liveCount && others.length ? (
+              // (a third camera's lamp hangs beside the pill: over a narrow drawing only the numbers, the words stay for a reader)
+              <>
+                <span className="@max-lg:sr-only">{t("courts.liveOf", { k: liveCount, n: court.cameras.length })}</span>
+                <span className="@lg:hidden tabular-nums" aria-hidden>
+                  {liveCount}/{court.cameras.length}
+                </span>
+              </>
+            ) : liveCount ? (
+              t("courts.liveOf", { k: liveCount, n: court.cameras.length })
+            ) : dropped ? (
+              t("lg.noSignal")
+            ) : (
+              t("courts.noStream")
+            )}
           </span>
         </div>
       </Link>
@@ -159,16 +185,18 @@ function CourtCard({
         {detCams.length > 0 && <CameraList title={t("courts.detCams")} cams={detCams} of={of} t={t} compact />}
 
         <div className="grid grid-cols-2 gap-2 pt-1">
-          {hasVideo && (
-            <Link href={`/courts/${court.slug}`} className="btn btn-accent">
+          {(hasVideo || !live) && (
+            <Link href={`/courts/${court.slug}`} className={`btn btn-accent${live ? "" : " col-span-2"}`}>
               <History className="icon" aria-hidden />
               {t("courts.btnReplay")}
             </Link>
           )}
-          <Link href={`/courts/${court.slug}/live`} className={`btn btn-ghost ${hasVideo ? "" : "col-span-2"}`}>
-            <Radio className="icon" aria-hidden style={{ color: liveCount ? "var(--live)" : undefined }} />
-            {t("courts.btnLive")}
-          </Link>
+          {live && (
+            <Link href={`/courts/${court.slug}/live`} className={`btn btn-ghost ${hasVideo ? "" : "col-span-2"}`}>
+              <Radio className="icon" aria-hidden style={{ color: liveCount ? "var(--live)" : undefined }} />
+              {t("courts.btnLive")}
+            </Link>
+          )}
           <CourtPcLink court={court.slug} fallback={pcCourt} />
         </div>
         {/* one tap to the last seconds, already playing */}

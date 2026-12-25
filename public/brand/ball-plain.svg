@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- A padel ball that belongs to no club: another club's pages show it where the first club's own ball is. -->
+  <circle cx="50" cy="50" r="50" fill="#ceff65"/>
+  <g fill="none" stroke="#080908" stroke-opacity=".62" stroke-width="5" transform="rotate(-28 50 50)">
+    <path d="M23 8C42 30 42 70 23 92M77 8C58 30 58 70 77 92"/>
+  </g>
+</svg>

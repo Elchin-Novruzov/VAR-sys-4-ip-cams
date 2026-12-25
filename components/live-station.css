@@ -89,10 +89,23 @@
 .ls-focus svg:last-of-type { width: 13px; }
 .ls-focus select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
+/* outside the club: the cameras to choose from, first in the row, and a picture's name the way to another one in its
+   place (camera-choice.tsx) */
+.ls-views button.cam-open { color: var(--text); }
+.ls-views .cam-open .icon:last-child { width: 13px; }
+.ls-caption button.ls-pick {
+  min-width: 0; gap: 4px; padding: 0 8px 0 0; justify-content: flex-start; color: var(--text); font-weight: 620;
+}
+.ls-pick span { overflow: hidden; text-overflow: ellipsis; }
+.ls-pick svg { width: 13px; height: 13px; }
+@media (min-width: 951px) and (hover: hover) and (pointer: fine) {
+  .ls-view .cam-sheet { inset-inline: 4px; margin-inline: auto; }
+}
+
 /* Bound both axes of the grid to the space remaining after the toolbars.
    Frames keep their native aspect. Controls never stretch a decoder surface. */
 .ls-view {
-  flex: 1; min-height: 150px; container-type: size;
+  position: relative; flex: 1; min-height: 150px; container-type: size;
   display: grid; grid-template: 100% / 100%; place-items: center; margin: 0 var(--ls-pad);
 }
 .ls-tiles {
@@ -154,6 +167,9 @@
 @container (orientation: portrait) {
   .ls-tiles { --cols: var(--ls-tall); --rows: var(--ls-tall-rows); }
 }
+@container (max-aspect-ratio: 7/10) {
+  .ls-tiles { --cols: var(--ls-slim, var(--ls-tall)); --rows: var(--ls-slim-rows, var(--ls-tall-rows)); }
+}
 
 /* Transport stays in the same position across live, play and hold. */
 .ls-deck { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }
@@ -210,6 +226,7 @@
   .live-station .ls-status .cs-chip { gap: 4px; padding-inline: 7px; }
   .ls-views { grid-column: 1 / -1; grid-row: 2; justify-content: center; height: 44px; }
   .ls-views :is(button,.ls-focus) { flex: 1; padding-inline: 4px; gap: 4px; }
+  .ls-views button.cam-open { flex: 1 0 auto; padding-inline: 10px 6px; }
   .ls-focus span { max-width: 68px; }
   .ls-focus svg:last-of-type, .ls-time { display: none; }
   .ls-position { gap: 6px; padding: 0 6px 0 17px; }
@@ -225,6 +242,7 @@
   .live-station { --ls-pad: 5px; }
   .ls-views svg { display: none; }
   .ls-views :is(button,.ls-focus) { padding: 0 3px; font-size: 12px !important; }
+  .ls-views button.cam-open { padding: 0 6px; }
   .ls-actions { gap: 2px; }
   .ls-actions :is(button,a) { padding: 0 3px; }
 }
@@ -238,6 +256,7 @@
   .ls-caption { position: absolute; inset: 0 0 auto; height: 34px; padding-left: 5px; z-index: 1; pointer-events: none; }
   .ls-caption button { pointer-events: auto; background: #090b0dbd; min-height: 32px; min-width: 36px; }
   .ls-name, .ls-fps { display: none; }
+  .ls-caption button.ls-pick { min-height: 32px; padding: 0 9px; background: #090b0dbd; }
   .ls-rail { margin-left: 12px; }
   .ls-position { padding-block: 0; gap: 4px; }
   .ls-position .ls-return { min-height: 36px; }

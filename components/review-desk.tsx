@@ -6,18 +6,31 @@ import type { CourtCall, CourtPoint } from "./points-strip";
 import { Box, Clock3, Crosshair, RotateCcw, Undo2, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
+import { atTimeOfDay } from "@/lib/replay-opening";
+import { drawScene, readColors, type OverlayView } from "@/lib/overlay-draw";
+import { fmtClock } from "@/lib/time";
+import type { OverlayPoint, OverlayStatic } from "@/lib/types";
+import { useWhenGone } from "./page-hooks";
 
 type Sample = [number, number, number, boolean, number?];
 type Shot = { t: number; kmh?: number; speed_kmh?: number; type?: string; apex_m?: number; net_clearance_m?: number };
+/** What the court computer drew for one club camera's picture, in its pixels: the court's lines, a frame round each player
+ *  (`slot`: the place on the court, "NL" .. "SR") and where the ball touched the floor or the glass. */
+type Drawn = {
+  size: [number, number]; lines: OverlayPoint[][];
+  boxes: [number, [number, number, number, number, string][]][]; touches: [number, number, number][];
+};
 type Scene = {
   t0: number; t1: number; shots?: Shot[]; projections?: { A?: Sample[]; B?: Sample[] };
   people?: unknown[]; contacts?: unknown[]; flights?: unknown[];
   /** more stretches still coming (the court computer grows the 3D; view.extend updates this object) */
   more?: boolean;
-  /** the club cameras it was made from: one gives the players only, no ball flight */
+  /** the club cameras it was made from: from one the ball is an estimate */
   club_cams?: string[];
+  drawn?: { A?: Drawn; B?: Drawn };
+  version?: number;
 };
-type Job = { state: string; scene?: Scene; error?: string; elapsed?: number; ahead?: number; watch?: boolean };
+type Job = { state: string; scene?: Scene; error?: string; elapsed?: number; ahead?: number; watch?: boolean; version?: number; more?: boolean };
 /** A moment of the court with no call (2026-12-19, the owner: "I should be able to create the 3D version of it
  *  wherever I want"): the 3D is made from the court's club cameras alone. `source`: the moment on the club camera's
  *  recording clock (seconds, to a tenth: the court computer's time base); `at`: the same moment on this console's
@@ -57,6 +70,46 @@ const stage: Record<string,Key> = {
 };
 const id = (call: Target) => call.run+"/"+call.key;
 const sourceTime = (call: Target, wall: number) => Number(call.key.split(":").at(-1)) + (wall-call.at)/1000;
+const asked = (call:Target):Record<string,string> =>
+  isMoment(call) ? {court:call.court,at:call.source.toFixed(1)} : {game:call.run ?? "",key:call.key};
+/** Which of the court computer's two drawings belongs on a club camera: one for each end of the court. The third to ninth
+ *  security cameras (`<court>-cam3` ..) have none. */
+export const drawnOn = (path:string):"A"|"B"|null => path.endsWith("-south") ? "B" : path.endsWith("-north") ? "A" : null;
+
+async function grow({scene,call}:Review,signal:AbortSignal,said:()=>void){
+  let fails=0;
+  while(scene.more && !signal.aborted){
+    try{
+      const query=new URLSearchParams({...asked(call),after:"ready:"+(scene.version??1)});
+      const res=await fetch("/court/api/calls/3d?"+query,{headers:{"X-Padel":"1"},signal,cache:"no-store"});
+      const d=res.ok ? await res.json() as Job : null;
+      if(signal.aborted)return;
+      if(!d)throw Error();
+      fails=0;
+      if(d.state==="ready" && d.scene && (d.version??1)>(scene.version??1))Object.assign(scene,d.scene);
+      scene.more=d.state==="ready" && !!d.more;
+      said();
+      if(!d.watch)await new Promise(r=>setTimeout(r,1500));
+    }catch{
+      if(signal.aborted)return;
+      // (about twelve seconds without an answer: a website that starts again, a phone that changes its network, are back by then)
+      if(++fails>=8){scene.more=false;said();return;}
+      await new Promise(r=>setTimeout(r,1500));
+    }
+  }
+}
+/** The court computer adds seconds before and after the first ones. The open 3D fetches them itself (sync3d.js writes them
+ *  into this same scene); while the drawings are alone on the picture (`on`) this does, whichever way the 3D went. When no
+ *  more comes, `more` ends too, and the page offers to go on from there. */
+export function useGrowing(review:Review|null,on:boolean){
+  const [,setGrown]=useState(0);
+  useEffect(()=>{
+    if(!on || !review)return;
+    const ctrl=new AbortController();
+    void grow(review,ctrl.signal,()=>setGrown(n=>n+1));
+    return ()=>ctrl.abort();
+  },[review,on]);
+}
 
 // Only a button handler can start an analysis. Playing or scrubbing across another call never starts one.
 export function useCallReview() {
@@ -71,7 +124,8 @@ export function useCallReview() {
     work.current?.ctrl.abort(); work.current=null;
     setMessage(""); setBusy(false); setReview(null);
   }
-  async function request(call: Target | undefined, model: boolean) {
+  /** `needless`: asked first, and the court computer only when it says no (switched off or left meanwhile: nobody is asked). */
+  async function request(call: Target | undefined, model: boolean, needless?: () => Promise<boolean>) {
     if(!call?.run){clear();setMessage(T("rd.select"));return;}
     if(model) void loadModel().catch(()=>{});
     const key=id(call);
@@ -82,10 +136,11 @@ export function useCallReview() {
     clear();
     const ctrl = new AbortController(),signal=ctrl.signal;
     work.current={key,ctrl};
-    setBusy(true);setMessage(T("rd.finding"));
     try {
+      if(needless && (await needless() || signal.aborted))return;
+      setBusy(true);setMessage(T("rd.finding"));
       // a call of a game, or a moment of the court (the court computer makes both: /court/api/calls/3d)
-      const params: Record<string,string>=isMoment(call) ? {court:call.court,at:call.source.toFixed(1)} : {game:call.run,key:call.key};
+      const params=asked(call);
       const url="/court/api/calls/3d", until=Date.now()+240000;
       let first=true, after="";
       while(!signal.aborted && Date.now()<until){
@@ -105,7 +160,8 @@ export function useCallReview() {
         if(data.state==="ready" && data.scene){
           if(cache.current.size>=8)cache.current.delete(cache.current.keys().next().value!);
           cache.current.set(key,data.scene);
-          setReview({scene:data.scene,call});setMessage("");return;
+          setReview({scene:data.scene,call});setMessage("");
+          return;
         }
         // A previous court controller returns only status for a saved 3D view.
         // Read its scene right away instead of sleeping for the next poll.
@@ -152,8 +208,8 @@ export function FlightWait({message,compact=false}:{message:string;compact?:bool
 /** Where the video is against the 3D's span: inside it, before it, after it while more is still being made, or after
  *  its end (2026-12-19, the owner: "after it finishes, ask to load more or close"). */
 type Side = "in"|"before"|"growing"|"after";
-function CourtModel({review,clock,message,busy,retry,here,close,back}:{
-  review: Review|null;clock:()=>number|null;message:string;busy:boolean;retry:()=>void;
+function CourtModel({review,clock,message,busy,retry,here,close,back,camera}:{
+  review: Review|null;clock:()=>number|null;message:string;busy:boolean;retry:()=>void;camera:string;
   here?:()=>void;close?:()=>void;back?:()=>void;
 }){
   const T=useT();
@@ -191,7 +247,8 @@ function CourtModel({review,clock,message,busy,retry,here,close,back}:{
   const failed=mounted&&result?.failed;
   const waiting=busy || (review&&!mounted);
   return <div className="rd-stage">
-    <div className="rd-model" data-ready={!!mounted&&!failed} ref={host}/>
+    {/* (data-camera: the 3D is seen from the end of the camera shown, sync3d.js; a moment has no contact to go to) */}
+    <div className="rd-model" data-ready={!!mounted&&!failed} data-camera={camera} data-moment={review&&isMoment(review.call)?"":undefined} ref={host}/>
     {waiting ? <FlightWait message={message||T(stage.finishing)}/> :
       (!review||failed) && <div className="rd-retry" role="status">
         {failed?T("rd.failed3d"):message||T("rd.choose")}
@@ -207,39 +264,70 @@ function CourtModel({review,clock,message,busy,retry,here,close,back}:{
         </div>
       </>}
     </div>}
-    {review&&mounted&&!failed&&(review.scene.club_cams?.length===1)&&<div className="rd-onecam">{T("rd.oneCam")}</div>}
+    {review&&mounted&&!failed&&side.side==="in"&&review.scene.club_cams?.length===1&&<div className="rd-onecam">{T("rd.oneCamShort")}</div>}
   </div>;
 }
 
-export function Flight({review,path,player}:{review:Review;path:string;player:()=>CameraPlayer|undefined}){
+const slots:Record<string,Key>={NL:"rd.pos.NL",NR:"rd.pos.NR",SL:"rd.pos.SL",SR:"rd.pos.SR"};
+/** What a scene draws on one camera's picture, as lib/overlay-draw.ts draws a whole analysed game: the lines, the players'
+ *  frames, the bounces (the ball and its path are Flight's own). */
+function sceneView(drawn:Drawn,path:string,lines:boolean,name:(slot:string)=>string):{st:OverlayStatic;view:OverlayView}{
+  return {
+    st:{camera:path,kind:"cctv",size:drawn.size,mapFlip:false,lines:lines?drawn.lines:[],polygons:[]},
+    view:{
+      boxes:drawn.boxes.map(([t,people])=>[t*1000,people.map(([x0,y0,x1,y1,slot])=>[x0,y0,x1,y1,name(slot),slot[0]==="N"?"N":"S"])]),
+      ball:[],panel:[],size:drawn.size,
+      events:drawn.touches.map(([t,x,y])=>({t:t*1000,type:"bounce",x,y,label:"",detail:"",color:"info"})),
+    },
+  };
+}
+
+/** The ball's flight over one camera's picture. `frames`: the players and the bounces too (not where the camera has a whole
+ *  game's drawings of this moment under it); `lines`: and the court's lines (a camera with drawings of any game has them). */
+export function Flight({review,path,player,frames,lines}:{
+  review:Review;path:string;player:()=>CameraPlayer|undefined;frames:boolean;lines:boolean;
+}){
   const T=useT();
   const canvas=useRef<HTMLCanvasElement>(null);
   const getter=useRef(player);
   useEffect(()=>{getter.current=player;},[player]);
   useEffect(()=>{
     const el=canvas.current!,ctx=el.getContext("2d")!;
-    const samples=review.scene.projections?.[path.endsWith("-north")?"A":"B"]||[];
-    let frame=0,last="";
+    const code=drawnOn(path), colors=readColors();
+    let frame=0,last="",samples:Sample[]=[],scene:ReturnType<typeof sceneView>|null=null,made=-1;
     const draw=()=>{
       frame=requestAnimationFrame(draw);
       const p=getter.current(), video=p?.video;
       if(!p||!video)return;
       const wall=p.frameTime!==null?p.wallAt(p.frameTime):p.wallNow();
       const width=el.clientWidth,height=el.clientHeight;
-      const key=[wall,width,height,video.paused,video.seeking,video.videoWidth].join("/");
+      const version=review.scene.version??1;
+      if(version!==made){
+        // (the scene grows in place)
+        made=version;last="";
+        samples=code&&review.scene.projections?.[code]||[];
+        const drawn=frames&&code?review.scene.drawn?.[code]:undefined;
+        scene=drawn?sceneView(drawn,path,lines,slot=>slots[slot]?T(slots[slot]):""):null;
+      }
+      // (inside the element that zooms: lines and names keep their size on a zoomed picture, and stay sharp)
+      const zoom=Math.max(1,el.getBoundingClientRect().width/width||1);
+      const key=[wall,width,height,zoom.toFixed(3),video.paused,video.seeking,video.videoWidth].join("/");
       if(key===last)return;
       last=key;
       if(!width||!height)return;
-      const dpr=Math.min(2,devicePixelRatio||1);
+      const dpr=Math.min(3,(devicePixelRatio||1)*zoom,Math.sqrt(16e6/(width*height)));
       if(el.width!==Math.round(width*dpr)||el.height!==Math.round(height*dpr)){
         el.width=Math.round(width*dpr);el.height=Math.round(height*dpr);
       }
       ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,width,height);
+      // (a guessed ball's dashes, below, were still on: the court's lines and the players' frames were dashed in the next picture)
+      ctx.setLineDash([]);ctx.lineCap="butt";ctx.lineJoin="miter";
       if(wall==null||!video.videoWidth||video.seeking)return;
       const t=sourceTime(review.call,wall);
       const ratio=Math.min(width/video.videoWidth,height/video.videoHeight);
       const w=video.videoWidth*ratio,h=video.videoHeight*ratio;
       const x=(s:Sample)=>(width-w)/2+s[1]*w,y=(s:Sample)=>(height-h)/2+s[2]*h;
+      if(scene)drawScene(ctx,{w:width,h:height,u:1/zoom,rect:{x:(width-w)/2,y:(height-h)/2,w,h},st:scene.st,view:scene.view,t:t*1000,colors});
       let index=-1;
       for(let j=0;j<samples.length;j++)if(Math.abs(samples[j][0]-t)<.025&&(index<0||Math.abs(t-samples[j][0])<Math.abs(t-samples[index][0])))index=j;
       const ball=samples[index],lime="#e4fa51";
@@ -252,7 +340,7 @@ export function Flight({review,path,player}:{review:Review;path:string;player:()
         for(const dir of (video.paused?[-1,1]:[-1])){
           for(let j=index;samples[j+dir];j+=dir){
             const a=samples[j],b=samples[j+dir];
-            if(Math.abs(a[0]-b[0])>.05||Math.abs(b[0]-t)>.72||a[4]!==b[4]||Math.hypot(a[1]-b[1],a[2]-b[2])>.18)break;
+            if(Math.abs(a[0]-b[0])>.05||Math.abs(b[0]-t)>.72||Math.hypot(a[1]-b[1],a[2]-b[2])>(a[4]!==b[4]?.03:.18))break;
             ctx.beginPath();ctx.moveTo(x(a),y(a));ctx.lineTo(x(b),y(b));
             stroke(dir<0?lime:"#6bdfff",a[3]||b[3]);
           }
@@ -272,7 +360,7 @@ export function Flight({review,path,player}:{review:Review;path:string;player:()
       ctx.fillStyle=lime;ctx.fillText(label,left+12,top+23);
     };
     draw(); return ()=>cancelAnimationFrame(frame);
-  },[review,path,T]);
+  },[review,path,frames,lines,T]);
   return <canvas ref={canvas} className="rd-ink" aria-label={T("rd.flightAria")}/>;
 }
 
@@ -287,8 +375,8 @@ function scoreLabel(line:string,T:ReturnType<typeof useT>){
   const key:Key=line.startsWith("GAME ")?"rd.gamesIs":line.startsWith("SET ")?"rd.setIs":"rd.scoreIs";
   return T(key,{score:line.replace(/^(GAME|SET) |[[\]]/g,"")});
 }
-export function MatchRail({from,to,wall,seek,points,match,startScrub,scrub,finishScrub}:{
-  from:number; to:number; wall:number; seek:(ms:number)=>void; points:CourtPoint[]; match:boolean;
+export function MatchRail({from,to,wall,seek,points,match,goTo,startScrub,scrub,finishScrub}:{
+  from:number; to:number; wall:number; seek:(ms:number)=>void; points:CourtPoint[]; match:boolean; goTo:()=>void;
   startScrub:()=>void; scrub:(ms:number)=>void; finishScrub:(ms:number,cancelled:boolean)=>void;
 }){
   const T=useT();
@@ -302,18 +390,21 @@ export function MatchRail({from,to,wall,seek,points,match,startScrub,scrub,finis
     setDrag(null);
     if(before!==null)finishScrub(ms??before,ms===null);
   };
-  const [error,setError]=useState(false);
-  const dialog=useRef<HTMLDialogElement>(null);
+  // (gone under the finger: as if it had let go there)
+  useWhenGone(()=>{if(origin.current!==null)finishScrub(drag??origin.current,false);});
   const length=to-from;
   const raw=Math.max(0,Math.min(length,(drag??wall)-from));
   // Video seeks can land one decoded frame before a requested whole second.
   const position=Math.min(length,raw%1000>=960 ? Math.ceil(raw/1000)*1000 : raw);
   const score=points.filter(p=>p.at<=wall).at(-1);
   return <div className="rd-rail">
-    <div className="rd-time"><b>{elapsed(position)}</b> / {elapsed(length)}</div>
+    {match&&<div className="rd-time"><b>{elapsed(position)}</b> / {elapsed(length)}</div>}
     <span className="rd-label">{match?T("rd.fullMatch"):T("rd.recording")}</span>
+    {/* (a recording without a match has no minute of play, and minutes since its oldest video began anew whenever old video
+        went: from when to when it goes, by the clock) */}
+    {!match&&<span className="rd-time">{fmtClock(from).slice(0,-3)}</span>}
     <input type="range" aria-label={match?T("rd.fullMatch"):T("rd.recording")} min={from} max={to} step={40}
-      value={from+position} aria-valuetext={elapsed(position)} style={{background:"linear-gradient(to right,var(--accent) "+position/length*100+"%, #40474f 0)"}}
+      value={from+position} aria-valuetext={match?elapsed(position):fmtClock(from+position)} style={{"--played":position/length*100+"%"} as React.CSSProperties}
       onPointerDown={e=>{
         if(!e.isPrimary||e.button!==0)return;
         origin.current=wall;
@@ -324,63 +415,81 @@ export function MatchRail({from,to,wall,seek,points,match,startScrub,scrub,finis
         setDrag(t);
         if(origin.current!==null)scrub(t);
       }}
-      onPointerUp={e=>{if(e.isPrimary)finish(Number(e.currentTarget.value));}}
+      // (and lets go of the keyboard: the page's own keys, Space and the arrows, do nothing while a field has it)
+      onPointerUp={e=>{if(e.isPrimary){finish(Number(e.currentTarget.value));e.currentTarget.blur();}}}
       onKeyUp={e=>{
         if(origin.current===null && drag!==null){seek(Number(e.currentTarget.value));setDrag(null);}
       }}
-      onPointerCancel={()=>finish(null)} onBlur={()=>finish(null)} />
+      onPointerCancel={e=>{finish(null);e.currentTarget.blur();}} onBlur={()=>finish(null)} />
+    {!match&&<span className="rd-time">{fmtClock(to).slice(0,-3)}</span>}
     {/* the score at this moment, without a point number: the strip below counts the point being played (UX C084) */}
     {score&&<span className="rd-score" title={T("rd.scoreNow")}>{scoreLabel(score.score,T)}</span>}
-    <button type="button" className="rd-goto" onClick={()=>{
-      setError(false);
-      const form=dialog.current?.querySelector("form");
-      if(form){
-        (form.elements.namedItem("minutes") as HTMLInputElement).value=String(Math.floor(position/60000));
-        (form.elements.namedItem("seconds") as HTMLInputElement).value=String(Math.floor(position/1000)%60);
-      }
-      dialog.current?.showModal();
-    }}><Clock3 size={16}/>{T("rd.goTime")}</button>
-    <dialog className="rd-dialog" ref={dialog}>
-      <form onSubmit={e=>{
-        e.preventDefault();const values=new FormData(e.currentTarget);
-        const time=Number(values.get("minutes"))*60+Number(values.get("seconds"));
-        if(!Number.isFinite(time)||time<0||time*1000>length){setError(true);return;}
-        dialog.current?.close();seek(from+time*1000);
-      }}>
-        <h2>{T("rd.goTime")}</h2><p>{match?T("rd.match"):T("rd.recording")} · 0:00 – {elapsed(length)}</p>
-        <div><label>{T("rd.minutes")}<input required autoFocus type="number" name="minutes" inputMode="numeric" min="0" max={Math.floor(length/60000)} defaultValue={Math.floor(position/60000)}/></label>
-          <label>{T("rd.seconds")}<input required type="number" name="seconds" inputMode="numeric" min="0" max="59" defaultValue={Math.floor(position/1000)%60}/></label></div>
-        {error&&<p role="alert">{T("rd.timeError")}</p>}
-        <div><button type="button" onClick={()=>dialog.current?.close()}>{T("c.cancel")}</button><button className="btn-accent">{T("rd.goTime")}</button></div>
-      </form>
-    </dialog>
+    <button type="button" className="rd-goto" onClick={goTo}><Clock3 size={16}/>{T("rd.goTime")}</button>
   </div>
 }
 
-export function AnalysisPane({message,busy,review,clock,close,retry,back,here}:{message:string;busy:boolean;review:Review|null;clock:()=>number|null;close:()=>void;retry:()=>void;back:()=>void;here?:()=>void}){
+/** "Go to time": the minute of play while the bar is a match, else the time of the day, which is what people remember. It stands by itself, not in the
+ *  rail: that one goes when the page is as low as a phone on its side, and a tablet's keyboard can make it so. */
+export function GoToTime({wall,seek,close,...opened}:{from:number;to:number;wall:number;match:boolean;seek:(ms:number)=>void;close:()=>void}){
+  const T=useT();
+  const [{from,to,match}]=useState(opened);      // (the bar it was opened on: the picture may play on behind it, into a match or out of one)
+  const [error,setError]=useState(false);
+  const dialog=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const d=dialog.current;d?.showModal();return ()=>d?.close();},[]);
+  const length=to-from;
+  const [fields]=useState(()=>{
+    const raw=Math.max(0,Math.min(length,wall-from)), position=Math.min(length,raw%1000>=960 ? Math.ceil(raw/1000)*1000 : raw), at=new Date(wall+40);
+    const two=(n:number)=>String(n).padStart(2,"0");
+    return match
+      ? [["minutes",String(Math.floor(position/60000)),Math.floor(length/60000)],["seconds",String(Math.floor(position/1000)%60),59]] as const
+      : [["hours",two(at.getHours()),23],["minutes",two(at.getMinutes()),59],["seconds",two(at.getSeconds()),59]] as const;
+  });
+  return <dialog className="rd-dialog" ref={dialog} onClose={()=>{if(!dialog.current?.open)close();}}>
+    <form onSubmit={e=>{
+      e.preventDefault();const values=new FormData(e.currentTarget);
+      const [h,m,s]=["hours","minutes","seconds"].map(k=>Number(values.get(k)));
+      // (a time that is not there is no mistake of the visitor's: the page goes to the next one that is, and says so)
+      if(!match){dialog.current?.close();seek(atTimeOfDay(h,m,s,from,to));return;}
+      const time=m*60+s;
+      if(!Number.isFinite(time)||time<0||time*1000>length){setError(true);return;}
+      dialog.current?.close();seek(from+time*1000);
+    }}>
+      <h2>{T("rd.goTime")}</h2>
+      <p>{match?<>{T("rd.match")} · 0:00 – {elapsed(length)}</>:<>{T("rd.recording")} · {fmtClock(from)} – {fmtClock(to)}</>}</p>
+      <div className={match?undefined:"rd-day"}>{fields.map(([name,now,max],i)=><label key={name}>{T(`rd.${name}`)}
+        <input required autoFocus={i===0} type="number" name={name} inputMode="numeric" min="0" max={max} defaultValue={now}
+          onFocus={match?undefined:e=>e.currentTarget.select()}/></label>)}</div>
+      {error&&<p role="alert">{T("rd.timeError")}</p>}
+      <div><button type="button" onClick={()=>dialog.current?.close()}>{T("c.cancel")}</button><button className="btn-accent">{T("rd.go")}</button></div>
+    </form>
+  </dialog>
+}
+
+export function AnalysisPane({message,busy,review,clock,close,retry,back,here,camera}:{message:string;busy:boolean;review:Review|null;clock:()=>number|null;close:()=>void;retry:()=>void;back:()=>void;here?:()=>void;camera:string}){
   const T=useT();
   return <section className="rd-analysis">
-    <div><Box size={17}/> {T("rd.pane")}
+    <div><Box size={17}/><span className="rd-pane-name">{T("rd.pane")}</span>
+      {review&&<button className="rd-return" onClick={back}><Crosshair size={15}/> {isMoment(review.call)?T("rd.goMoment"):T("rd.goContact")}</button>}
       <button onClick={close} aria-label={T("rd.close3d")}><X size={18}/></button></div>
-    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry} here={here} close={close} back={back}/>
-    {review&&<button className="rd-return" onClick={back}><Crosshair size={15}/> {isMoment(review.call)?T("rd.goMoment"):T("rd.goContact")}</button>}
+    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry} here={here} close={close} back={back} camera={camera}/>
   </section>
 }
 
-type Marking = { frame:number; path:[number,number][] };
+type Marking = { wall:number; path:[number,number][] };
 export function Ink({wall,enabled,visible,fps}:{wall:number;enabled:boolean;visible:boolean;fps:number}){
   const T=useT();
   const [lines,setLines]=useState<Marking[]>([]);
-  const frame=Math.round(wall*fps/1000), ink=useRef<Marking|null>(null);
-  const draw=lines.filter(m=>m.frame===frame);
+  const ink=useRef<Marking|null>(null);
+  // (a line belongs to the picture it was drawn on: `wall` is when that one began)
+  const draw=lines.filter(m=>Math.abs(m.wall-wall)<500/fps);
   if(!visible || (!enabled && !draw.length))return null;
   return <div className="rd-ink" style={{pointerEvents:enabled?"auto":"none"}}>
     <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={e=>{
-      e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);ink.current={frame,path:[]};
+      e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);ink.current={wall,path:[]};
     }} onPointerMove={e=>{
       if(!ink.current||!e.currentTarget.hasPointerCapture(e.pointerId))return;
       const b=e.currentTarget.getBoundingClientRect(),line=ink.current;
-      const fresh:Marking={frame,path:[...line.path,[(e.clientX-b.left)/b.width*1000,(e.clientY-b.top)/b.height*1000]]};
+      const fresh:Marking={wall:line.wall,path:[...line.path,[(e.clientX-b.left)/b.width*1000,(e.clientY-b.top)/b.height*1000]]};
       ink.current=fresh;setLines(old=>[...old.filter(v=>v!==line).slice(-99),fresh]);
     }} onPointerUp={()=>{ink.current=null;}} onPointerCancel={()=>{ink.current=null;}}>
       {draw.map((m,k)=><polyline key={k} points={m.path.map(p=>p.join(",")).join(" ")} fill="none" stroke="#e4f655" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}

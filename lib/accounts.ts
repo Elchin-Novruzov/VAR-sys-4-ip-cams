@@ -1,7 +1,7 @@
 import { hash } from "bcryptjs";
 import { ObjectId, type Collection } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { UserDoc, UserRole } from "@/lib/types";
+import type { ClipDoc, UserDoc, UserRole } from "@/lib/types";
 
 /**
  * The website's accounts in one place (2026-12-09, one website with the court PC's pages): the login of both
@@ -168,6 +168,11 @@ export async function changeAccount(id: string, body: Record<string, unknown>, a
     if (u._id!.equals(actor._id!) && set.role !== "admin") throw new AccountError("Ask another admin to change your own role.");
   }
   if (body.password !== undefined) set.passwordHash = await hash(cleanPassword(body.password), 10);
+  // The clips he saved before 25 December 2026 carry the address: they stay his, and are not those of whoever gets that address next. (They go first: if
+  // the account is not written after them, they are still his, and the next try does the rest.)
+  if (set.email && u.email && set.email !== u.email) {
+    await (await getDb()).collection<ClipDoc>("clips").updateMany({ createdBy: u.email }, { $set: { createdBy: String(_id) } });
+  }
   if (Object.keys(set).length) await col.updateOne({ _id }, { $set: set });
   return row({ ...u, ...set });
 }

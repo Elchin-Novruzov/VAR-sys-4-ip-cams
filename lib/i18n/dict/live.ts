@@ -3,10 +3,10 @@ import type { Entry } from "../translate";
 /** The live grid (components/live-grid.tsx) and the analytics the court computer's drawings put over the pictures
  *  (lib/overlay-draw.ts, drawn on a canvas). Wording rules: see shell.ts. */
 export const LIVE = {
-  "lg.cameraShown": { en: "cameras shown", ru: "показанные камеры", az: "göstərilən kameralar" },
+  "lg.cameraShown": { en: "cameras shown", ru: "камеры на экране", az: "göstərilən kameralar" },
   "lg.both": { en: "Both", ru: "Обе", az: "Hər ikisi" },
   "lg.all": { en: "All", ru: "Все", az: "Hamısı" },
-  "lg.focus": { en: "Focus", ru: "Фокус", az: "Fokus" },
+  "lg.focus": { en: "Focus", ru: "Одна", az: "Fokus" },
   "lg.showOne": { en: "show one camera", ru: "показать одну камеру", az: "bir kameranı göstər" },
   "lg.syncTip": {
     en: "Distance between synchronized camera clocks",
@@ -20,14 +20,14 @@ export const LIVE = {
   "lg.liveK": { en: "Live · {k}/{n}", ru: "Эфир · {k}/{n}", az: "Canlı · {k}/{n}" },
   "lg.noSignal": { en: "No signal", ru: "Нет сигнала", az: "Siqnal yoxdur" },
   "lg.excluded": {
-    en: "Live picture, not in this replay",
-    ru: "Прямая картинка, её нет в этом повторе",
+    en: "Live picture: this camera is not in the replay",
+    ru: "Прямой эфир: этой камеры нет в повторе",
     az: "Canlı görüntü, bu təkrarda yoxdur",
   },
   "lg.backLive": { en: "Back to live", ru: "К эфиру", az: "Canlıya qayıt" },
-  "lg.tapStart": { en: "Tap to start live", ru: "Нажмите, чтобы запустить эфир", az: "Canlı yayımı başlatmaq üçün toxunun" },
+  "lg.tapStart": { en: "Tap to start live", ru: "Нажмите, чтобы включить эфир", az: "Canlı yayımı başlatmaq üçün toxunun" },
   "lg.lastN": { en: "Last {n} s", ru: "Последние {n} с", az: "Son {n} san" },
-  "lg.backLiveTip": { en: "Back to live (End)", ru: "Вернуться в эфир (End)", az: "Canlıya qayıt (End)" },
+  "lg.backLiveTip": { en: "Back to live (End)", ru: "Вернуться к эфиру (End)", az: "Canlıya qayıt (End)" },
   "lg.replay10": { en: "Replay last 10 s", ru: "Повтор 10 с", az: "Təkrar: son 10 san" },
   "lg.back10": { en: "−10 s", ru: "−10 с", az: "−10 san" },
   "lg.back30": { en: "−30 s", ru: "−30 с", az: "−30 san" },
@@ -41,16 +41,16 @@ export const LIVE = {
     ru: "Открыть повтор: 30 секунд назад",
     az: "Təkrar səhifəsini aç: 30 saniyə geri",
   },
-  "lg.playback": { en: "Playback", ru: "Воспроизведение", az: "Oynatma" },
+  "lg.playback": { en: "Playback", ru: "Воспроизведение", az: "Oxutma" },
   "lg.back3": { en: "Back 3 seconds", ru: "Назад на 3 с", az: "3 san geri" },
   "lg.back3Tip": { en: "Back 3 seconds (←)", ru: "Назад на 3 с (←)", az: "3 san geri (←)" },
   "lg.fwd3": { en: "Forward 3 seconds", ru: "Вперёд на 3 с", az: "3 san irəli" },
   "lg.fwd3Tip": { en: "Forward 3 seconds (→)", ru: "Вперёд на 3 с (→)", az: "3 san irəli (→)" },
-  "lg.playTip": { en: "Play (K)", ru: "Пуск (K)", az: "Oynat (K)" },
+  "lg.playTip": { en: "Play (K)", ru: "Пуск (K)", az: "Oxut (K)" },
   "lg.pauseTip": { en: "Pause (K)", ru: "Пауза (K)", az: "Pauza (K)" },
   "lg.hint": {
     en: "Double-tap either side to skip 3 s",
-    ru: "Двойное касание края: ±3 с",
+    ru: "Двойное нажатие у края: ±3 с",
     az: "Kənara iki dəfə toxunun: ±3 san",
   },
   "lg.fullTip": {
@@ -62,7 +62,7 @@ export const LIVE = {
   "lg.expired": {
     en: "Press Play to continue from this frame in the full replay.",
     ru: "Нажмите «Пуск», чтобы продолжить с этого кадра в полном повторе.",
-    az: "Tam təkrarda bu kadrdan davam etmək üçün «Oynat» düyməsini basın.",
+    az: "Tam təkrarda bu kadrdan davam etmək üçün «Oxut» düyməsini basın.",
   },
   "lg.plus3": { en: "+3 s", ru: "+3 с", az: "+3 san" },
   "lg.minus3": { en: "−3 s", ru: "−3 с", az: "−3 san" },
@@ -71,7 +71,7 @@ export const LIVE = {
   "lg.noHls": {
     en: "This browser cannot play the live stream.",
     ru: "Этот браузер не может воспроизвести прямой эфир.",
-    az: "Bu brauzer canlı yayımı oynada bilmir.",
+    az: "Bu brauzer canlı yayımı göstərə bilmir.",
   },
   "lg.notStreaming": {
     en: "This camera is not streaming right now.",
@@ -80,7 +80,7 @@ export const LIVE = {
   },
   "lg.dropped": {
     en: "The live picture dropped. Reconnecting…",
-    ru: "Прямая картинка пропала. Переподключение…",
+    ru: "Эфир прервался. Переподключение…",
     az: "Canlı görüntü kəsildi. Yenidən qoşulur…",
   },
   "lg.reconnecting": { en: "Reconnecting…", ru: "Переподключение…", az: "Yenidən qoşulur…" },
@@ -89,10 +89,18 @@ export const LIVE = {
     ru: "Повторные попытки каждые несколько секунд",
     az: "Bir neçə saniyədən bir yenidən cəhd edilir",
   },
+  // (cameras whose video format this browser cannot show, also on the replay page and where a saved clip plays: the
+  // sentence once for all of them, the word in a tile beside others that do play: components/cannot-show.tsx)
+  "lg.noPicture": { en: "No picture", ru: "Нет картинки", az: "Görüntü yoxdur" },
+  "lg.cannotShow": {
+    en: "This browser cannot show the camera's pictures. Open the page in Chrome, Edge or Safari, or on another device.",
+    ru: "Этот браузер не может показать картинку с камеры. Откройте страницу в Chrome, Edge или Safari либо на другом устройстве.",
+    az: "Bu brauzer kameranın görüntüsünü göstərə bilmir. Səhifəni Chrome, Edge və ya Safari brauzerində, yaxud başqa cihazda açın.",
+  },
 
   // ---- the analytics drawn over a picture ----
   "ov.call": { en: "CALL", ru: "РЕШЕНИЕ", az: "QƏRAR" },
-  "ov.lastCall": { en: "last call · {clock} · {n} s ago", ru: "последнее решение · {clock} · {n} с назад", az: "son qərar · {clock} · {n} san əvvəl" },
+  "ov.lastCall": { en: "last call · {clock} · {n} s ago", ru: "последнее решение · {clock} · {n} сек назад", az: "son qərar · {clock} · {n} san əvvəl" },
   "ov.noAnalytics": { en: "No analytics at this moment", ru: "В этот момент аналитики нет", az: "Bu anda analitika yoxdur" },
   "ov.shots": { en: "{n} shots", ru: "Ударов: {n}", az: "Zərbə: {n}" },
   "ov.shot1": { en: "1 shot", ru: "Ударов: 1", az: "Zərbə: 1" },
@@ -107,7 +115,7 @@ export const LIVE = {
   "cr.noPc": {
     en: "The court computer is not answering",
     ru: "Компьютер корта не отвечает",
-    az: "Kort kompüteri cavab vermir",
+    az: "Kortun kompüteri cavab vermir",
   },
   "cr.notConnected": {
     en: "{court} · cameras not connected yet",

@@ -1,4 +1,5 @@
 import { LIVE } from "./dict/live";
+import { OUTSIDE } from "./dict/outside";
 import { PLAYERS } from "./dict/players";
 import { REPLAY } from "./dict/replay";
 import { SHELL } from "./dict/shell";
@@ -7,6 +8,6 @@ import { SHELL } from "./dict/shell";
  *  Keys are short and grouped by page (`login.title`, `rc.stats`, `lg.paused`); `{name}` marks a placeholder
  *  that `translate(lang, key, { name })` fills. English is the source of truth and the fallback of an empty
  *  `ru` / `az`. The groups live in dict/*.ts so that no file grows past what a person can review in one go. */
-export const DICT = { ...SHELL, ...PLAYERS, ...REPLAY, ...LIVE };
+export const DICT = { ...SHELL, ...PLAYERS, ...REPLAY, ...LIVE, ...OUTSIDE };
 /** A key of the dictionary: `t("login.title")` is checked by the compiler. */
 export type Key = keyof typeof DICT;

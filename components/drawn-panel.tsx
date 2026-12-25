@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight, Pause, Pencil, Play, RotateCcw, X } from "lu
 import type { CameraConfig } from "@/lib/types";
 import { fmtClock } from "@/lib/time";
 import { useLang, useT } from "@/lib/i18n/client";
-import { camLabel as camWord, translateKnown } from "@/lib/i18n/translate";
+import { camLabel as camWord, translateKnown, whyFailed } from "@/lib/i18n/translate";
 
 /**
  * DRAWN REPLAY (lib/drawn.ts): the detector cameras' recent minutes drawn
@@ -81,7 +81,7 @@ export function DrawnPanel({
         setIdx(0);
         setPlaying(true);
       } catch (e) {
-        setErr((e as Error).message);
+        setErr(whyFailed(e));
       } finally {
         setRequesting(false);
       }
@@ -167,7 +167,7 @@ export function DrawnPanel({
     : !req
       ? requesting ? t("drawn.requesting") : t("drawn.choose")
       : req.state === "error"
-        ? req.message ?? t("drawn.failed")
+        ? req.message === "superseded" ? t("drawn.givenUp") : req.message ?? t("drawn.failed")
         : req.state === "waiting" && !req.agentOnline
           ? t("drawn.offline")
           : req.state === "waiting"
@@ -185,7 +185,7 @@ export function DrawnPanel({
       >
         <Pencil className="icon" aria-hidden style={{ color: "var(--accent)" }} />
         <span className="display text-lg leading-none pt-0.5">{t("drawn.title")}</span>
-        <span className="text-xs muted min-w-0 flex-1" role="status">
+        <span className="text-xs muted min-w-44 flex-1" role="status">
           {status}
         </span>
         {camsDrawn.length > 1 &&
@@ -238,6 +238,7 @@ export function DrawnPanel({
             className="absolute inset-0 w-full h-full object-contain"
             playsInline
             muted
+            disablePictureInPicture
             autoPlay={playing}
             onEnded={onEnded}
             onTimeUpdate={(e) => setPos((e.target as HTMLVideoElement).currentTime)}

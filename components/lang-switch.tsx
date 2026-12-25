@@ -34,7 +34,7 @@ export function LangSwitch({ className = "" }: { className?: string }) {
           aria-busy={pending}
         >
           {/* the letters alone on the narrowest phones: the menu needs the 20 px */}
-          <Globe className="h-4 w-4 max-[379px]:hidden" aria-hidden />
+          <Globe className="lang-globe h-4 w-4 max-[379px]:hidden" aria-hidden />
           <span aria-hidden>{LANG_NAMES[lang].short}</span>
           <select
             aria-label={t("lang.label")}

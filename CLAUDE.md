@@ -55,7 +55,8 @@ name password admin`.
 
 Run `pnpm typecheck` and `pnpm lint` before committing.
 `pnpm exec tsx scripts/checks/transport-check.ts` exercises the live transport
-and replay scheduling rules offline. Verify playback in a real browser as described below.
+and replay scheduling rules offline, `clip-film-check.ts` beside it the films of a saved clip.
+Verify playback in a real browser as described below.
 
 ## Architecture in one breath
 
@@ -75,8 +76,9 @@ keeps every other camera on the clock of the one it follows.
 `components/review-desk.tsx` handles elapsed time and **Go to time**.
 `components/scrubber.tsx` provides finer control over the recording.
 Live view proxies MediaMTX's HLS and uses a common delay across the grid
-(see HANDOVER §4). Saving a clip cuts MP4s through MediaMTX's
-`/get` to `clips/<id>/` on disk plus a Mongo doc with a share token.
+(see HANDOVER §4). Saving a clip copies the pictures of every camera out of
+the recordings (`lib/clip-film.ts`: no sound, holes left out) into MP4s in
+`clips/<id>/`, plus a Mongo doc with a share token.
 
 Invariants that span files:
 
@@ -115,10 +117,19 @@ Invariants that span files:
   check is all that keeps it private).
   The proxy decrypted, re-encrypted and re-sent the session cookie on every
   one of them (~30 requests a second with six cameras). Each of those routes
-  calls `mediaAuthorized(req)` (`lib/media-auth.ts`: verifies the cookie,
-  keeps the verdict up to 60 s, sets no cookie) before anything else. A new
+  calls `mediaRefused(req, camera)` (`lib/media-auth.ts`: verifies the cookie,
+  keeps the verdict up to 60 s, sets no cookie, and knows which cameras this
+  login may see) before anything else. A new
   media route either does the same or stays under the proxy;
   `scripts/checks/media-auth-check.mjs` tests the rule.
+- **Club mode (2026-12-23, HANDOVER.md "On a court's own computer"):** with
+  `COURT_TICKET_SECRET` and no `MONGODB_URI` (`lib/club-mode.ts`) this site runs
+  on a court's own PC: no database (clips, Align are files), no accounts (the
+  court website signs its visitors in), one court, the club's own name
+  (`lib/own-club.ts`), and from outside the club one or two cameras at a time
+  (`lib/chosen-cameras.ts`): a page with videos never loads more than two at
+  once when `useSiteMode().outside`. Our server has none of it: every change
+  must leave it as it is. `scripts/checks/club-mode-check.mjs` tests both.
 - `/api/version` + `AutoReload` (root layout) make long-lived courtside pages
   reload themselves on a new build. Keep the version route public and
   `no-store`.
@@ -132,8 +143,9 @@ Invariants that span files:
   Accept-Language, else English; the root layout reads it and wraps the page in
   `I18nProvider`, `LangSwitch` (header, sign-in, share page) sets it and calls
   `router.refresh()`. New text = a new dictionary entry in all three, never a
-  literal in JSX; Azerbaijani never puts a case suffix after a number or a
-  placeholder, Russian never declines a team or player name ("Очко: {team}",
+  literal in JSX, with the words decided in
+  `padel_analytics/inout/WORDS_RU_AZ.md`; Azerbaijani never puts a case suffix
+  after a number or a placeholder, Russian never declines a team or player name ("Очко: {team}",
   "Решений: {n}"). Camera and court names (`config/courts.json`) are data and
   stay as written. The audit scripts (`scripts/checks`) find buttons by their
   English names and run with no cookie: keep the English text of `Play`,
@@ -171,6 +183,17 @@ Invariants that span files:
 - The media `.gitignore` rules must stay **anchored** (`/clips/`,
   `/recordings/`, `/.mediamtx/`). A bare `clips/` once silently kept
   `app/(dashboard)/clips/` and `app/api/clips/` out of git entirely.
+- **A page that keeps its old content after `router.refresh()`, or a link that
+  does nothing** (2026-12-24): the React in Next 16.2 loses the wake-up of a
+  waiting update. It is repaired by `patches/next@16.2.10.patch`; a build says
+  "run pnpm install" when the repair is missing. HANDOVER "The page that never
+  came". Don't look for it in our pages, and don't drop the patch with an update
+  of Next before `club-mode-check.mjs` part 15 passes without it.
+- What passes `proxy.ts` is cut at 100 kB (`next.config.ts`,
+  `proxyClientMaxBodySize`, since 2026-12-24): Next keeps that much of every
+  question in memory before anybody asks who sends it. A new route that takes
+  more stays outside the matcher and checks its caller first, like
+  `api/drawn/agent`.
 - Next 16 refuses a second `next dev` in the same folder. To test a
   production build alongside the user's dev server: `pnpm build`, then run
   `.next/standalone` on port 3001.

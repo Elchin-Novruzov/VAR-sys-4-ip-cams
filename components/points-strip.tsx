@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { TFn } from "@/lib/i18n/translate";
 import { teamName } from "@/lib/team-name";
+import { useCourtSite, useSiteMode } from "./site-mode";
 
 /** A call or a point of the court PC's marks (lib/marks.ts) on the console's court clock: `at` = its time on
  *  its camera's recording clock + that camera's Align offset. A point's `start` is where its replay begins:
@@ -127,6 +128,8 @@ export function PointsStrip({
   hideShort?: boolean;
 }) {
   const t = useT();
+  const { screen } = useSiteMode();
+  const site = useCourtSite();
   const i = pointAt(points, wall);
   const cur = i >= 0 ? points[i] : null;
   const prev = prevPoint(points, wall);
@@ -196,12 +199,13 @@ export function PointsStrip({
         <ChevronsRight className="icon" aria-hidden />
       </button>
       <span className="flex-1" />
-      {cur && (
+      {cur && !screen && (
         // the point on screen in 3D, on the court part of the site (one website, 2026-12-09): the night analysis'
-        // 3D, or the 3D of its call made there and then. A new tab, so this replay keeps its place.
+        // 3D, or the 3D of its call made there and then. A new tab, so this replay keeps its place. (Not on the
+        // court's own touch screen, which has one page and no tabs to come back from: the console's 3D is there.)
         <a
           className="btn !min-h-9 !min-w-9 !px-2 inline-flex items-center gap-1"
-          href={`/court/#/game/${encodeURIComponent(cur.run)}/point/${cur.n}`}
+          href={`${site}/#/game/${encodeURIComponent(cur.run)}/point/${cur.n}`}
           target="_blank"
           rel="noopener"
           aria-label={t("ps.in3dAria", { n: cur.n })}

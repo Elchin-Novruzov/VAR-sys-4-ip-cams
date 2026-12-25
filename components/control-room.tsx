@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { CirclePlay } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
+import { useCourtSite } from "./site-mode";
 
 /** The parts of the courts page that change while it is open. */
 
@@ -94,12 +95,13 @@ const courtPc = {
  *  `fallback` is the court it serves when no game says so (COURT_PC_COURT, else court1). */
 export function CourtPcLink({ court, fallback }: { court: string; fallback: string }) {
   const t = useT();
+  const site = useCourtSite();
   const s = useSyncExternalStore(courtPc.subscribe, courtPc.now, () => ASKING);
   if (s.kind === "none" || court !== ((s.kind === "ok" && s.varCourt) || fallback)) return null;
   // the same height while asking, so the card does not jump when the answer comes
   if (s.kind === "asking") return <div className="col-span-2 min-h-11" aria-hidden />;
   if (s.kind === "down") return <p className="col-span-2 min-h-11 grid place-items-center text-center text-sm muted">{t("cr.noPc")}</p>;
-  const href = s.running ? "/court/#/live" : s.slugs.length === 1 ? `/court/#/court/${encodeURIComponent(s.slugs[0])}` : "/court/#/";
+  const href = `${site}/#/${s.running ? "live" : s.slugs.length === 1 ? `court/${encodeURIComponent(s.slugs[0])}` : ""}`;
   return (
     // (a plain link: /court is the court computer's own site, not a page of this one)
     <a href={href} className="btn btn-ghost col-span-2">

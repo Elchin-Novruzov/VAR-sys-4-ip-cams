@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { decode } from "next-auth/jwt";
+import { loginEnded } from "./ended";
+import { isCourtCamera } from "./screen-rules";
+import { TICKET_SESSION_S } from "./ticket";
 
 /**
  * The session check of the video routes (since 2026-12-10): the live HLS proxy (/api/video/hls/<camera>/...) and
  * the replay playlist, init sections and segments (/api/replay/<camera>/index.m3u8, init/..., seg/...). proxy.ts
- * leaves exactly these out of the Auth.js middleware, so each of their route handlers calls mediaAuthorized()
- * FIRST and answers `unauthorized()` when it says no. A video route that skipped it would be public: after adding
+ * leaves exactly these out of the Auth.js middleware, so each of their route handlers calls mediaRefused() with
+ * its camera FIRST and gives the answer it returns. A video route that skipped it would be public: after adding
  * one, grep that every route under app/api/video/hls and app/api/replay/[camera] calls it.
  *
  * Why: the middleware runs Auth.js's whole session cycle on every request it covers -- decrypt the session token,
@@ -19,23 +22,30 @@ import { decode } from "next-auth/jwt";
  * /api/replay/state, /api/live/cameras, /api/version every 5 min...), all still behind the middleware.
  *
  * Accepted is what the middleware accepts for a signed-in visitor: a session token this site issued (the same
- * secret, the cookie's name as the salt, as Auth.js encrypts it) that has not expired. There is no role check:
- * the middleware has none for these routes either (proxy.ts only asks "signed in?").
+ * secret, the cookie's name as the salt, as Auth.js encrypts it) that has not expired. One role is held to less
+ * (2026-12-23): the court's own touch screen of club mode ("screen", lib/screen-rules.ts) gets its own court's
+ * cameras and no other's. And a login of club mode may be over before its time (lib/ended.ts): that is asked on
+ * every request, never kept with the verdict.
+ *
+ * Null = go on. Else the answer to give: 401 for a visitor who is not signed in (the middleware's own for /api/),
+ * 403 for a screen asking for another court's camera.
  */
-export async function mediaAuthorized(req: Request): Promise<boolean> {
+export async function mediaRefused(req: Request, camera: string): Promise<Response | null> {
   const header = req.headers.get("cookie");
-  if (!header || !header.includes("authjs.session-token")) return false;
-  const jar = readCookies(header);
-  for (const name of SESSION_COOKIES) {
-    const token = sessionToken(jar, name);
-    if (token && (await verdict(name, token))) return true;
+  let signedIn = false;
+  if (header?.includes("authjs.session-token")) {
+    const jar = readCookies(header);
+    for (const name of SESSION_COOKIES) {
+      const token = sessionToken(jar, name);
+      const who = token ? await verdict(name, token) : null;
+      if (!who || (who.login && loginEnded(who.login.sub, who.login.iat))) continue;
+      if (who.courts === "all" || isCourtCamera(who.courts.only, camera)) return null;
+      signedIn = true;
+    }
   }
-  return false;
-}
-
-/** The answer of a video route to a visitor who is not signed in: the middleware's own 401 for /api/. */
-export function unauthorized(): Response {
-  return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  return signedIn
+    ? NextResponse.json({ error: "this screen is for its own court only" }, { status: 403 })
+    : NextResponse.json({ error: "unauthorized" }, { status: 401 });
 }
 
 /** Auth.js's session cookie: `__Secure-` on https (the real site), plain on http (local tests, the court PC's
@@ -50,31 +60,34 @@ const KEEP_MS = 60_000;
 /** Cookie values kept at once: a viewer brings ~12-30 new ones a minute while the session rolls. */
 const KEEP_MAX = 1000;
 
-/** `ok` is the pending decryption until it settles, so the six players starting together with a new cookie
- *  share one. */
-type Verdict = { until: number; ok: Promise<boolean> };
+/** Which courts' video a signed-in visitor gets: every court's, or a screen's own. login: a ticket's session (club
+ *  mode): whose, and when the ticket was written. */
+type Who = { courts: "all" | { only: string }; login?: { sub: string; iat: number } };
+/** `who` is the pending decryption until it settles, so the six players starting together with a new cookie
+ *  share one; null = not signed in. */
+type Verdict = { until: number; who: Promise<Who | null> };
 // On globalThis: the dev server gives each route its own copy of this module; the live and replay routes share
 // one cache.
-const G = globalThis as unknown as { __padelMediaAuthV1?: Map<string, Verdict> };
+const G = globalThis as unknown as { __padelMediaAuthV2?: Map<string, Verdict> };
 
-function verdict(name: string, token: string): Promise<boolean> {
-  const cache = (G.__padelMediaAuthV1 ??= new Map());
+function verdict(name: string, token: string): Promise<Who | null> {
+  const cache = (G.__padelMediaAuthV2 ??= new Map());
   // keyed by a hash (~2 us): refusals are kept too, and a signed-out client's made-up cookies (up to 16 KB each)
   // must not fill memory
   const key = createHash("sha256").update(name).update("\0").update(token).digest("base64url");
   const now = Date.now();
   const seen = cache.get(key);
-  if (seen && now < seen.until) return seen.ok;
+  if (seen && now < seen.until) return seen.who;
   if (seen) cache.delete(key);
-  const v: Verdict = { until: now + KEEP_MS, ok: Promise.resolve(false) };
+  const v: Verdict = { until: now + KEEP_MS, who: Promise.resolve(null) };
   // a refused token stays refused (it cannot become valid), so a "no" is kept for the minute as well
-  v.ok = sessionEnd(name, token).then((end) => {
-    if (end === null) return false;
-    v.until = Math.min(v.until, end);
-    return true;
+  v.who = readSession(name, token).then((s) => {
+    if (s === null) return null;
+    v.until = Math.min(v.until, s.end);
+    return s.who;
   });
   remember(cache, key, v, now);
-  return v.ok;
+  return v.who;
 }
 
 function remember(cache: Map<string, Verdict>, key: string, v: Verdict, now: number) {
@@ -89,9 +102,10 @@ function remember(cache: Map<string, Verdict>, key: string, v: Verdict, now: num
   cache.set(key, v);
 }
 
-/** When the session in this token ends (ms), or null: not a token this site issued (another secret, another
- *  cookie name, tampered, garbage), no expiry, or expired. Never throws. */
-async function sessionEnd(name: string, token: string): Promise<number | null> {
+/** When the session in this token ends (ms) and whose courts it opens, or null: not a token this site issued
+ *  (another secret, another cookie name, tampered, garbage), no expiry, expired, or a screen without its court.
+ *  Never throws. */
+async function readSession(name: string, token: string): Promise<{ end: number; who: Who } | null> {
   const secret = secrets();
   if (!secret.length) return null;
   try {
@@ -100,7 +114,13 @@ async function sessionEnd(name: string, token: string): Promise<number | null> {
     // stricter by those 15 s
     const payload = await decode({ token, secret, salt: name });
     const end = typeof payload?.exp === "number" ? payload.exp * 1000 : NaN;
-    return end > Date.now() ? end : null;
+    if (!payload || !(end > Date.now())) return null;
+    const login =
+      typeof payload.endAt === "number"
+        ? { sub: String(payload.id).replace(/^court:/, ""), iat: payload.endAt - TICKET_SESSION_S }
+        : undefined;
+    if (payload.role !== "screen") return { end, who: { courts: "all", login } };
+    return payload.court ? { end, who: { courts: { only: payload.court }, login } } : null;
   } catch {
     return null;
   }

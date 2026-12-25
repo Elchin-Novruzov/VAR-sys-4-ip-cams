@@ -1,8 +1,7 @@
 // MediaMTX HTTP endpoints, as reached from the Next.js server. Never exposed
 // to the browser: every request goes through a route handler that first
 // checks the session and that the camera path is one of a court's
-// (lib/courts.ts getCamera).
-const PLAYBACK_URL = (process.env.MEDIAMTX_PLAYBACK_URL ?? "http://127.0.0.1:9996").replace(/\/$/, "");
+// (lib/courts.ts getCamera). Its recordings are read from the disk (lib/recordings.ts), not asked of it.
 const HLS_URL = (process.env.MEDIAMTX_HLS_URL ?? "http://127.0.0.1:8888").replace(/\/$/, "");
 const API_URL = (process.env.MEDIAMTX_API_URL ?? "http://127.0.0.1:9997").replace(/\/$/, "");
 
@@ -14,36 +13,6 @@ function authHeaders(): Record<string, string> {
   const pass = process.env.MEDIAMTX_READ_PASS;
   if (!user || !pass) return {};
   return { Authorization: "Basic " + Buffer.from(`${user}:${pass}`).toString("base64") };
-}
-
-export type RecordingFormat = "fmp4" | "mp4";
-
-/** MediaMTX: GET /get?path=&start=RFC3339&duration=seconds&format=fmp4|mp4 */
-export function recordingUrl(
-  cameraPath: string,
-  start: Date,
-  durationSec: number,
-  format: RecordingFormat = "fmp4",
-): URL {
-  const u = new URL(`${PLAYBACK_URL}/get`);
-  u.searchParams.set("path", cameraPath);
-  u.searchParams.set("start", start.toISOString());
-  u.searchParams.set("duration", durationSec.toFixed(3));
-  u.searchParams.set("format", format);
-  return u;
-}
-
-/** Streams a time range of one camera's recording. The caller owns the body. */
-export async function fetchRecording(
-  cameraPath: string,
-  start: Date,
-  durationSec: number,
-  format: RecordingFormat = "fmp4",
-): Promise<Response> {
-  return fetch(recordingUrl(cameraPath, start, durationSec, format), {
-    headers: authHeaders(),
-    cache: "no-store",
-  });
 }
 
 /** One file of the live HLS stream (index.m3u8, stream.m3u8, init.mp4, parts). */
@@ -106,7 +75,8 @@ const STATUS_STALE_MS = 30_000;
 const STATUS_HOLD_MS = 10_000;
 
 type StatusState = { value: MediamtxStatus | null; at: number; goodAt: number; loading: Promise<MediamtxStatus> | null };
-// On globalThis: the dev server gives each route its own copy of this module; one request in flight for all.
+// On globalThis: the dev server gives each route its own copy of this module; one request in flight for all. The ages
+// are by performance.now(): the computer's clock may be put right at any moment (lib/recordings.ts, lastRefresh).
 const G = globalThis as unknown as { __padelMediamtxStatusV1?: StatusState };
 
 /** Which paths currently have a publisher, from the control API. Every page
@@ -118,11 +88,11 @@ const G = globalThis as unknown as { __padelMediamtxStatusV1?: StatusState };
  *  stops publishing still shows within a few seconds. */
 export async function mediamtxStatus(): Promise<MediamtxStatus> {
   const s = (G.__padelMediamtxStatusV1 ??= { value: null, at: 0, goodAt: 0, loading: null });
-  const age = Date.now() - s.at;
+  const age = performance.now() - s.at;
   if (s.value && age < STATUS_FRESH_MS) return s.value;
   const loading = (s.loading ??= askStatus()
     .then((v) => {
-      const now = Date.now();
+      const now = performance.now();
       if (v.ok) s.goodAt = now;
       if (v.ok || !s.value?.ok || now - s.goodAt > STATUS_HOLD_MS) s.value = v;
       s.at = now;

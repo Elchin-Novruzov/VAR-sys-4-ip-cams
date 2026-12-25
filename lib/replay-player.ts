@@ -10,8 +10,9 @@
  *  Browser only: import it from client components. */
 
 import type Hls from "hls.js";
-import type { ErrorData, Fragment, FragLoadedData, HlsConfig } from "hls.js";
+import type { ErrorData, Fragment, FragLoadedData, HlsConfig, LoadPolicy, RetryConfig } from "hls.js";
 import { hlsWorkerConfig, loadHls } from "./hls-loader";
+import { cannotShow, watchFormat } from "./video-format";
 
 export type Engine = "hls" | "native";
 export type WallRange = [number, number];
@@ -116,14 +117,69 @@ function lastWhere<T>(a: readonly T[], ok: (x: T) => boolean): number {
   return k;
 }
 
+/** Whether hls.js put this segment into the buffer and has not seen it taken out again (`video.buffered` alone can
+ *  say so of one that never came: `partHoles`). */
+function appended(f: Fragment): boolean {
+  return f.hasStreams && !!(f.elementaryStreams.video ?? f.elementaryStreams.audiovideo);
+}
+
+/** A hole of some seconds in the internet line is waited out: eight tries, half a second to four seconds apart, while the
+ *  picture stays and plays what is downloaded. hls.js alone gives up at once when nobody answers at all (code 0) and the
+ *  device does not know that it is offline. A refusal (4xx) stays final. */
+export const PATIENT: RetryConfig = {
+  maxNumRetry: 8,
+  retryDelayMs: 500,
+  maxRetryDelayMs: 4000,
+  shouldRetry: (rule, tries, _timeout, answer, retry) => retry || (answer?.code === 0 && tries < rule!.maxNumRetry),
+};
+const patient = ({ default: d }: LoadPolicy): LoadPolicy => ({ default: { ...d, errorRetry: PATIENT } });
+
+/** When each picture of a segment begins, as a share of its length (0 to 1): the segment says how long each one stands, in
+ *  the one table this site's server writes behind its first boxes (lib/recordings.ts, `segment`). Null for anything else. */
+export function pictureTimes(segment: Uint8Array): number[] | null {
+  const b = new DataView(segment.buffer, segment.byteOffset, segment.byteLength);
+  if (b.byteLength < 88 || b.getUint32(72) !== 0x7472756e) return null; // "trun"
+  const row = b.getUint32(76) & 0x800 ? 16 : 12; // (a camera that sends its pictures out of order says by how much)
+  const n = b.getUint32(80);
+  if (!n || 88 + n * row > b.byteLength) return null;
+  let sum = 0;
+  const at = Array.from({ length: n }, (_, k) => {
+    const its = sum + (row === 16 ? b.getInt32(88 + k * row + 12) : 0);
+    sum += b.getUint32(88 + k * row);
+    return its;
+  }).sort((x, y) => x - y);
+  return sum > 0 ? at.map((t) => (t - at[0]) / sum) : null;
+}
+/** Two times so close (s) are one picture's: browsers round them. */
+const SAME_SEC = 0.001;
+/** So many segments' pictures are remembered: more than a browser keeps downloaded. */
+const TIMES_KEPT = 200;
+
+/** Seconds one picture of this segment lasts, on average: its URL counts its pictures (`<from>-<to>`). */
+function pictureSec(f: Fragment): number {
+  const m = /\/(\d+)-(\d+)\.m4s(?:[?#]|$)/.exec(f.relurl ?? f.url);
+  const n = m ? Number(m[2]) - Number(m[1]) : 0;
+  return n > 0 ? f.duration / n : 0.04;
+}
+
 export class CameraPlayer {
   hls: Hls | null = null;
-  /** Presentation time of the frame on screen (requestVideoFrameCallback),
-   *  for exact frame steps. */
+  /** When the picture on screen begins (requestVideoFrameCallback), for exact frame steps and for what is drawn on it. */
   frameTime: number | null = null;
+  /** When each picture of the downloaded segments begins (pictureTimes), by the segment's URL. */
+  private times = new Map<string, number[]>();
+  /** This browser says of a picture that a jump has brought the moment that was asked for, not the picture's own beginning
+   *  (Firefox). Learned from the first one. */
+  private vague = false;
   private disposed = false;
   private pending: number | null = null;
   private inflight: number | null = null;
+  /** The newest seek's target until the picture that belongs to it was seen on screen, or was asked for a second
+   *  time (`look`). */
+  private unseen: number | null = null;
+  /** When the element was last sent to a moment (performance.now()), and whether a picture was shown since. */
+  private sentAt = 0;
+  private came = false;
   /** What the console wants: downloading or stopped. Kept before hls.js exists too: a camera hidden when its
    *  player starts never downloads (that wish used to be dropped while hls.js was still loading, and every
    *  restarted hidden camera fetched its playlist, a segment and its lookahead anyway, readers 2026-12-10). */
@@ -155,6 +211,7 @@ export class CameraPlayer {
   private openAt: number | null = null;
   private positioned = false;
   private recoveries: number[] = [];
+  private unwatch: (() => void) | null = null;
 
   constructor(
     readonly camera: string,
@@ -218,6 +275,9 @@ export class CameraPlayer {
       startFragPrefetch: false,
       testBandwidth: false,
       capLevelToPlayerSize: false,
+      manifestLoadPolicy: patient(H.DefaultConfig.manifestLoadPolicy),
+      playlistLoadPolicy: patient(H.DefaultConfig.playlistLoadPolicy),
+      fragLoadPolicy: patient(H.DefaultConfig.fragLoadPolicy),
       // the transmuxer in a worker where the site ships hls.js's worker file (lib/hls-loader.ts): the ESM build
       // has none of its own, so `enableWorker: true` alone did nothing and every segment of six cameras was
       // demuxed on the main thread, next to React and the drawings (readers 2026-12-10)
@@ -225,6 +285,9 @@ export class CameraPlayer {
     };
     const hls = new H(config);
     this.hls = hls;
+    this.unwatch = watchFormat(this.camera, this.video, hls, H, () => {
+      if (!this.rebuild()) this.cb.onFatal("the browser could not decode the pictures");
+    });
     const onDetails = () => {
       if (this.disposed) return;
       this.rangesCache = null;
@@ -260,6 +323,17 @@ export class CameraPlayer {
         body >= 0 && body <= 25 && body * 6 <= transit;
       this.cb.onFragLoaded?.(f.start, f.start + f.duration);
     });
+    // (not with FRAG_LOADED: the downloaded piece has gone to hls.js' worker by then, and comes back here)
+    hls.on(H.Events.BUFFER_APPENDING, (_e, { frag, data }) => {
+      const times = pictureTimes(data);
+      if (times) this.times.set(frag.relurl ?? frag.url, times);
+      if (this.times.size > TIMES_KEPT) this.times.delete(this.times.keys().next().value!);
+    });
+    hls.on(H.Events.FRAG_BUFFERED, (_e, data) => {
+      if (this.disposed || data.frag.sn === "initSegment" || String(data.frag.type) !== "main") return;
+      this.partHoles(hls, H);
+      this.look();
+    });
     hls.on(H.Events.ERROR, (_e, data) => this.onError(H, data));
     hls.attachMedia(this.video);
     hls.loadSource(url);
@@ -275,6 +349,7 @@ export class CameraPlayer {
   destroy() {
     this.disposed = true;
     this.video.removeEventListener("seeked", this.onSeeked);
+    this.unwatch?.();
     this.hls?.destroy();
     this.hls = null;
     if (this.engine === "native" || this.video.getAttribute("src")) {
@@ -293,18 +368,19 @@ export class CameraPlayer {
       return;
     }
     if (!data.fatal) return;
-    if (data.type === H.ErrorTypes.MEDIA_ERROR) {
-      // a decode hiccup: hls.js can rebuild the decoder in place, but not
-      // for ever (a codec this device cannot play would loop)
-      const now = Date.now();
-      this.recoveries = this.recoveries.filter((t) => now - t < 10_000);
-      if (this.recoveries.length < 2) {
-        this.recoveries.push(now);
-        this.hls?.recoverMediaError();
-        return;
-      }
-    }
+    if (data.type === H.ErrorTypes.MEDIA_ERROR && this.rebuild()) return;
     this.cb.onFatal(data.details);
+  }
+
+  /** A decode hiccup: hls.js can rebuild the decoder in place, but not for ever (a damaged segment would loop), and it
+   *  is no use where the browser cannot show the camera. False: this player is at its end. */
+  private rebuild(): boolean {
+    const now = Date.now();
+    this.recoveries = this.recoveries.filter((t) => now - t < 10_000);
+    if (this.recoveries.length >= 2 || cannotShow(this.camera)) return false;
+    this.recoveries.push(now);
+    this.hls?.recoverMediaError();
+    return true;
   }
 
   // ------------------------------------------------------------- timeline
@@ -418,6 +494,7 @@ export class CameraPlayer {
       if (this.openAt !== null && Math.abs(v.currentTime - this.openAt) > 3) return null;
       this.positioned = true;
     }
+    if (this.early()) return null;
     return this.wallAt(v.currentTime);
   }
 
@@ -452,6 +529,33 @@ export class CameraPlayer {
     if (i < 0) return null;
     const f = fs[i];
     return t <= f.start + f.duration + 1e-4 ? f : null;
+  }
+
+  /** The picture at video time `t`: when it begins and when the next one does. Null where the segment is not in. */
+  private pictureAt(t: number): { from: number; to: number } | null {
+    const f = this.segmentAt(t);
+    const times = f && this.times.get(f.relurl ?? f.url);
+    if (!f || !times) return null;
+    const k = Math.max(0, lastWhere(times, (x) => f.start + x * f.duration <= t + SAME_SEC));
+    return { from: f.start + times[k] * f.duration, to: f.start + (times[k + 1] ?? 1) * f.duration };
+  }
+
+  /** Where a frame step goes from video time `t`: to the middle of the next picture (`n` 1) or of the one before (-1), not
+   *  to its edge, which every browser rounds its own way. Null where the pictures are not known. */
+  besides(t: number, n: 1 | -1): number | null {
+    const p = this.pictureAt(t);
+    if (!p) return null;
+    const q = this.pictureAt(n > 0 ? p.to + SAME_SEC : p.from - 2 * SAME_SEC);
+    // (its segment is not in yet: about as long as this one)
+    return q ? (q.from + q.to) / 2 : (p.from + p.to) / 2 + n * (p.to - p.from);
+  }
+
+  /** Paused out of the play. Firefox then often shows the next picture already and does not say so: the first frame step
+   *  changed nothing, and a line was drawn on another picture than the one it was kept for. So the element is sent to the
+   *  middle of the picture it stands at. */
+  rest() {
+    const p = this.vague && !this.video.seeking ? this.pictureAt(this.video.currentTime) : null;
+    if (p) this.seek((p.from + p.to) / 2, false);
   }
 
   /** Seconds from video time `t` to the end of the segment holding it, or null. */
@@ -509,11 +613,33 @@ export class CameraPlayer {
       const active = this.hls.inFlightFragments.main;
       const f = active?.frag;
       if (active?.state !== "FRAG_LOADING" || !f || f.sn === "initSegment" || t < f.start || t >= f.start + f.duration) {
-        this.hls.stopLoad();
-        this.hls.startLoad(t);
+        this.loadFrom(this.hls, t);
       }
     }
-    v.currentTime = t;
+    this.unseen = t;
+    this.send(t);
+  }
+
+  /** Drops what is downloading and starts at `t`. While the segment on its way still waits for its header (EXT-X-MAP),
+   *  hls.js 1.7.5 learns a moment later that the header's download was ended, and ends whatever it is downloading by
+   *  then as well: a jump made while the page was still opening never got its picture (2026-12-24). So the new download
+   *  begins after that moment. */
+  private loadFrom(hls: Hls, t: number) {
+    const header = hls.inFlightFragments.main?.frag?.initSegment;
+    hls.stopLoad();
+    if (!header || header.data) hls.startLoad(t);
+    else {
+      setTimeout(() => {
+        if (hls === this.hls && this.loading && !hls.loadingEnabled) hls.startLoad(this.target() ?? t);
+      });
+    }
+  }
+
+  private send(t: number) {
+    this.inflight = t;
+    this.came = false;
+    this.sentAt = performance.now();
+    this.video.currentTime = t;
   }
 
   private onSeeked = () => {
@@ -522,8 +648,58 @@ export class CameraPlayer {
       const p = this.pending;
       this.pending = null;
       this.seek(p, false);
-    }
+    } else this.look();
   };
+
+  /** Is the picture on screen the one of the moment asked for? Chrome calls a seek done when the NEXT downloaded
+   *  stretch begins within twice the longest picture it was ever given (0.08 s at 25 fps; 2 s once a recorder's clock
+   *  stepped by a second, which the club's do every 85 minutes): it shows that later picture, and no other one when
+   *  the right segment comes. One frame back at the edge of a segment then did nothing, one second back showed a
+   *  picture up to a second late (2026-12-24). So once the segment is in and the picture is another one, the moment
+   *  is asked for again: one time, and only at rest -- paused, nothing newer asked for. A moment whose segment does
+   *  not come (a hole) is left alone. */
+  private look() {
+    const t = this.unseen;
+    const v = this.video;
+    if (t === null || v.seeking || !this.came || this.frameTime === null) return;
+    const f = v.paused ? this.segmentAt(t) : null;
+    const off = this.frameTime - t;
+    const one = f ? pictureSec(f) : 0;
+    const own = f && this.pictureAt(t); // (one that stands for long began long before the moment)
+    if (!f || (off < one / 4 && off > -1.5 * one) || (own && Math.abs(this.frameTime - own.from) < SAME_SEC)) {
+      this.unseen = null;
+      return;
+    }
+    if (!appended(f) || !this.isBuffered(t)) return; // on its way: FRAG_BUFFERED looks again
+    this.unseen = null;
+    this.send(t);
+  }
+
+  /** The element says it is there, but the segment holding the moment is not in yet: what it shows is a later
+   *  picture (`look`). To the console it is still on its way: a jump's preview stays, and Play waits. */
+  private early(): boolean {
+    const v = this.video;
+    if (this.unseen === null || v.seeking || !v.paused) return false;
+    const f = this.segmentAt(this.unseen);
+    return !!f && !appended(f);
+  }
+
+  /** By the same rule Chrome joins two downloaded stretches when the hole between them is shorter than that, and
+   *  calls the missing segment downloaded: hls.js then never fetches it, and every moment in it shows a picture up to
+   *  2 s late. Taking a slice out of the middle of a segment that never came parts them again. */
+  private partHoles(hls: Hls, H: typeof Hls) {
+    const fs = this.fragments();
+    const b = this.video.buffered;
+    for (let i = 0; i < b.length; i++) {
+      const from = b.start(i) - 0.02;
+      const to = b.end(i) + 0.02;
+      for (let k = lastWhere(fs, (f) => f.start < from) + 1; k < fs.length && fs[k].start + fs[k].duration <= to; k++) {
+        const { start, duration, gap } = fs[k];
+        if (gap || appended(fs[k])) continue;
+        hls.trigger(H.Events.BUFFER_FLUSHING, { startOffset: start + duration / 3, endOffset: start + (duration * 2) / 3, type: null });
+      }
+    }
+  }
 
   /** How far ahead to download and how much to keep behind (seconds; AHEAD / BEHIND above). hls.js reads both
    *  on its next look at the buffer, so a raised lookahead starts fetching within ~0.1 s. */
@@ -617,15 +793,21 @@ export class CameraPlayer {
 
   private watchFrames() {
     const v = this.video as HTMLVideoElement & {
-      requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number }) => void) => number;
+      requestVideoFrameCallback?: (cb: (now: number, meta: { mediaTime: number; presentationTime: number }) => void) => number;
     };
     if (!v.requestVideoFrameCallback) return;
-    const loop = (_now: number, meta: { mediaTime: number }) => {
+    const loop = (_now: number, meta: { mediaTime: number; presentationTime: number }) => {
       if (this.disposed) return;
-      this.frameTime = meta.mediaTime;
+      const p = this.pictureAt(meta.mediaTime);
+      const own = !p || Math.abs(meta.mediaTime - p.from) < SAME_SEC;
+      if (!own) this.vague = true;
+      this.frameTime = own ? meta.mediaTime : p.from;
+      // (the picture of the seek before can still arrive after the element was sent on)
+      if (meta.presentationTime >= this.sentAt) this.came = true;
       v.requestVideoFrameCallback!(loop);
+      this.look();
       // (after asking for the next frame: a throwing callback must not end the loop)
-      this.cb.onFrame?.(meta.mediaTime);
+      this.cb.onFrame?.(this.frameTime);
     };
     v.requestVideoFrameCallback(loop);
   }

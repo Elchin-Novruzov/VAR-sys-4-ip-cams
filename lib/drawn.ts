@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { clipsDir } from "./clips";
 
@@ -42,6 +42,8 @@ export type DrawnRequest = {
   /** plain: the moment it was asked for (camera clock, ms): the court PC sends that piece first */
   at?: number;
   superseded?: boolean;
+  /** kind "drawn": who wants it (a drawing given again has several). Only for whose turn it is; it is not sent out. */
+  by?: string[];
   court: string;
   from: number;
   to: number;
@@ -66,6 +68,8 @@ const REUSE_MS = 150_000;
  *  got that older moment; review 2026-12-11). */
 const REUSE_END_MS = 20_000;
 const AGENT_ONLINE_MS = 15_000;
+/** So many drawings of a court one person may have waiting: with more, his oldest waiting one is given up. */
+const WAITING_MAX = 6;
 const MAX_SPAN_MS = 10 * 60_000;
 const MAX_CHUNK_BYTES = 40 * 1024 * 1024;
 const PLAIN_MAX_SPAN_MS = 20_000;
@@ -92,6 +96,17 @@ async function cleanup() {
   }
 }
 
+/** The pieces an earlier run left: its requests went with it (memory), so nobody can ask for them any more. Called
+ *  once at the start on a court's own computer (instrumentation.ts), whose disk also holds the recordings. */
+export async function emptyDrawn() {
+  for (const name of await readdir(drawnDir()).catch(() => [] as string[])) {
+    if (store().reqs.has(name)) continue;
+    await rm(path.join(drawnDir(), name), { recursive: true, force: true, maxRetries: 3 }).catch((e) =>
+      console.error(`drawn: ${name} not removed:`, (e as Error).message),
+    );
+  }
+}
+
 export function agentOnline(court: string) {
   const at = store().agents.get(court);
   return at !== undefined && Date.now() - at < AGENT_ONLINE_MS;
@@ -100,8 +115,9 @@ export function agentOnline(court: string) {
 /** The `seconds` before `toMs` drawn (the detector PC picks it up); without `toMs` -- the replay page opening --
  *  the seconds before now. An earlier drawing of the court asked within REUSE_MS is given instead when it covers
  *  that span: it starts at most 5 s after the asked start and ends at most REUSE_END_MS before the asked end. Of
- *  several, the one reaching furthest (the newest asked can be a panel button's drawing of an older moment). */
-export async function createRequest(court: string, seconds: number, toMs?: number): Promise<DrawnRequest> {
+ *  several, the one reaching furthest (the newest asked can be a panel button's drawing of an older moment). `by`: who
+ *  asks (nextRequest). */
+export async function createRequest(court: string, seconds: number, toMs?: number, by?: string): Promise<DrawnRequest> {
   await cleanup();
   const now = Date.now();
   const to = toMs ?? now;
@@ -113,10 +129,15 @@ export async function createRequest(court: string, seconds: number, toMs?: numbe
     if (now - r.created >= REUSE_MS || r.from > from + 5_000 || r.to < to - REUSE_END_MS) continue;
     if (!reuse || r.to > reuse.to || (r.to === reuse.to && r.created > reuse.created)) reuse = r;
   }
-  if (reuse) return reuse;
+  if (reuse) {
+    if (by && reuse.by && !reuse.by.includes(by)) reuse.by.push(by);
+    if (by) keepFewWaiting(reuse, by);
+    return reuse;
+  }
   const r: DrawnRequest = {
     id: randomBytes(9).toString("base64url"),
     kind: "drawn",
+    ...(by ? { by: [by] } : {}),
     court,
     from,
     to,
@@ -126,7 +147,24 @@ export async function createRequest(court: string, seconds: number, toMs?: numbe
     chunks: [],
   };
   store().reqs.set(r.id, r);
+  if (by) keepFewWaiting(r, by);
   return r;
+}
+
+/** After `by` was given `r`: with more than WAITING_MAX of his waiting for this court, the oldest others are given up
+ *  (one somebody else wants too only loses his name). */
+function keepFewWaiting(r: DrawnRequest, by: string) {
+  if (r.state !== "waiting") return;
+  const others = [...store().reqs.values()]
+    .filter((x) => x !== r && x.court === r.court && x.state === "waiting" && x.by?.includes(by))
+    .sort((a, b) => a.created - b.created);
+  for (const x of others.slice(0, Math.max(0, others.length - (WAITING_MAX - 1)))) {
+    x.by = x.by!.filter((p) => p !== by);
+    if (x.by.length) continue;
+    x.superseded = true;
+    x.state = "error";
+    x.message = "superseded";
+  }
 }
 
 export function getRequest(id: string) {
@@ -165,14 +203,19 @@ export async function createPlainRequest(court: string, camera: string, from: nu
 }
 
 /** The detector PC's next request for a court (and its heartbeat). A request taken but silent for 2 minutes
- *  (the PC restarted mid-way) is offered again. */
+ *  (the PC restarted mid-way) is offered again. Whose turn it is: the oldest of whoever has the fewest waiting, so that
+ *  a referee's drawing does not wait behind all that somebody else asked for (2026-12-24); with one person asking, the
+ *  oldest. */
 export function nextRequest(court: string, kind: DrawnKind = "drawn"): DrawnRequest | undefined {
   store().agents.set(court, Date.now());
   const now = Date.now();
   const open = [...store().reqs.values()]
     .filter((r) => r.kind === kind && r.court === court && (r.state === "waiting" || (r.state === "drawing" && now - (r.takenAt ?? 0) > 120_000 && r.chunks.length === 0)))
     .sort((a, b) => a.created - b.created);
-  const r = open[0];
+  const waiting = new Map<string, number>();
+  for (const r of open) for (const p of r.by ?? [""]) waiting.set(p, (waiting.get(p) ?? 0) + 1);
+  const ahead = (r: DrawnRequest) => Math.min(...(r.by ?? [""]).map((p) => waiting.get(p)!));
+  const r = open.sort((a, b) => ahead(a) - ahead(b))[0]; // (of the same number the oldest: the order stays)
   if (r) {
     r.state = "drawing";
     r.takenAt = now;

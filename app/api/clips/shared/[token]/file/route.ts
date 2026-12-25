@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { clipFilePath, getClipByToken } from "@/lib/clips";
+import { clipFileName, clipFilePath, getClipByToken } from "@/lib/clips";
 import { serveFile } from "@/lib/http";
+import { getLang } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,5 @@ export async function GET(req: Request, ctx: { params: Promise<{ token: string }
   if (!clip) return NextResponse.json({ error: "not found" }, { status: 404 });
   const p = clipFilePath(clip, camera);
   if (!p) return NextResponse.json({ error: "not found" }, { status: 404 });
-  const name = `${clip.label}-${camera}.mp4`.replace(/[^\w.-]+/g, "_");
-  return serveFile(req, p, "video/mp4", name);
+  return serveFile(req, p, "video/mp4", await clipFileName(clip, camera, await getLang()));
 }

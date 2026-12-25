@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, unlink } from "node:fs/promises";
 import path from "node:path";
+import { writeAtomic } from "./atomic";
 import { TextBody } from "./http";
 import { OVERLAY_CAM_RE, overlayDir } from "./overlay";
 import type { CourtMarks, Mark, MarkCall, MarkPoint } from "./types";
@@ -111,10 +112,8 @@ export async function saveMarks(
   }
   const dir = dirOf(court);
   await mkdir(dir, { recursive: true });
-  const file = path.join(dir, `${run}.json`);
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, JSON.stringify(doc));
-  await rename(tmp, file);
+  // (whole, also on Windows where a rename over a file being read fails: lib/atomic.ts)
+  await writeAtomic(path.join(dir, `${run}.json`), JSON.stringify(doc));
   await cleanup(court);
   return { ok: true, count: doc.marks.length };
 }

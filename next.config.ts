@@ -25,6 +25,15 @@ const nextConfig: NextConfig = {
   // refuses its dev-only pieces to other hosts, and the page then never starts (no players, no requests).
   // DEV_ORIGINS=192.168.1.68,... lets those hosts in. Development only: a production build ignores it.
   allowedDevOrigins: (process.env.DEV_ORIGINS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
+  // Next keeps up to this much of EVERY question in memory for proxy.ts, before proxy.ts has asked who sends it, and waits minutes for the rest
+  // (its own limit is 10 MB: a hundred questions that never end would fill our server's memory, 2026-12-24). What is longer reaches its route cut
+  // off, without an error: everything the pages send is small, and a route that takes more has to stay outside proxy.ts's matcher (as the court
+  // computers' uploads, which check their token before they read)
+  experimental: { proxyClientMaxBodySize: "100kb" },
+  // The page's head goes out whole, for every browser (".*" is Next's own way to say so). Otherwise Next sends a page without waiting for its
+  // generateMetadata and puts what comes later at the end of the body, title and all: when the server was the slower one of the two, Chrome found
+  // no manifest there and would not install the site as an app (2026-12-25; club-mode-check.mjs part 23)
+  htmlLimitedBots: /.*/,
   // One website with the court PC's pages since 2026-12-09 (this address's /court, padel_analytics
   // inout/court_web): the two share one origin, so every VAR page gets a baseline -- never framed by another
   // site, no plugins, no <base>, forms only to this site. Scripts are not restricted here (Next's own inline

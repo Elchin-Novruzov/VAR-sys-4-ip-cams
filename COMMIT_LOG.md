@@ -3,7 +3,265 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
-## 2026-12-22 — A share link ends 30 days after the save (NOT deployed)
+## 2026-12-25 — Drawings and the 3D: what their review found (branch `club-video`, NOT live)
+
+A reader tried the entry below in a real Chrome. Repaired:
+
+- **On a phone the 3D had become a strip 32 px wide.** It is as wide as before (115 px at 390x664, 252 at 390x844).
+- **The drawings stopped for good when the 3D was left by another button** (Close-up, Stats, full screen, or 3D closed before it was ready), under a note that said more was coming.
+  One place decides now who fetches the next seconds (`useGrowing` in `review-desk.tsx`): the open 3D, or the drawings.
+- **After some seconds without the court computer the note promised more for ever**, with no button. It tries for about twelve seconds, then says that the drawings end, with "Draw the next 30 s".
+- **While the picture plays nothing is missing in between any more.** A playing picture asks 6.5 s ahead (13 s at 2x; 4.5 s near the newest moment, which has to be recorded first; on our own
+  server 8 s and 16 s, because the court computer fetches the video from there first), and the
+  seconds after the moment are made before those before it (`MOMENT_EXTEND`): on the trial court drawn without a gap at normal speed, also when the court computer has to start its programs for it
+  first, and to the end at 2x, where nothing was ever drawn.
+- **A third security camera got the north camera's lines and frames.** The court computer draws on the two at the ends of the court; on the others the page says that there are none.
+- A whole analysed game's drawings and a moment's no longer lie over each other, and a moment outside that game has its players' frames too.
+- Close-up on a still picture draws the lines sharp again. Switched off or left within a second, nobody is asked. "The drawings end here", once closed, comes back with the next switch.
+- A dash left on from a guessed ball made the court's lines and the players' frames dashed for an instant.
+- `screen-bar.tsx`: "Back to the game" was dead where the court website runs at port 80.
+
+Checked: types, lint, a production build; the reader's own cases again in Chrome on the trial court, with the real court computer and with a stand-in.
+
+## 2026-12-25 — Drawings and the ball in 3D on a court without line cameras (branch `club-video`, NOT live)
+
+The founder on Kort 2 (one security camera, no line cameras), with a photo of the page: "I don't see the ball on 3D neither the drawings, why? Fix it too." The switch
+drew only what a whole game's analysis had left there, and such a court never has one.
+
+- **Drawings, anywhere.** Switched on where nothing is drawn yet, the page asks the court computer for the moment, as for the 3D (`replay-console.tsx`, `drawMoment`),
+  and draws the court's lines, a frame with its position's name round each player, the ball with its trail and a ring at each bounce (`review-desk.tsx`, `Flight`
+  with `frames`). First drawing after about 5 s; it follows the growing 3D for 23 s more. With a playing picture it begins 3 s ahead, so the drawn seconds are the
+  ones still to come. At the end a line says so, with "Draw the next 30 s". One without a ball says that too.
+- **The 3D is seen from the camera's end.** `sync3d.js` found the camera menu by its English name: in Russian and Azerbaijani, and on every court with one camera, the 3D
+  opened from the far end. The page now says which camera is shown (`data-camera` on the 3D's box).
+- **An upright tablet has the 3D under the picture**, not beside it: the picture is half as wide again (the founder's photo showed two 400 px pictures and
+  much black). The 3D is drawn at its true size: shrunk to fit, the ball and the names were half as big as meant.
+- The 3D's head is one row (in Russian "To this moment" lay over the title). "Contact" is gone from a moment without a call.
+- With one camera the note says: an estimate, not always found.
+
+The ball itself is `padel_analytics/match_analytics/ball1.py`. Checked: types and lint clean, a production build, and the page in a real Chrome on the trial court with the
+founder's own rally: tablet upright and on its side, phone, laptop, in three languages.
+
+## 2026-12-25 — Nobody leaves the court's screen, and Chrome installs this site as an app every time (branch `club-video`, NOT live)
+
+The founder wants an upright touch screen by the court that shows only our websites (`padel_analytics/inout/COMMIT_LOG.md`, entry 31).
+
+- **On the court's screen** (role "screen", `components/screen-bar.tsx`): no link to anywhere but this site and the game's, no window, no download, no menu at a long press, no marked words, no zoom of the page (a picture's own zoom stays). In a browser's window a touch takes the whole screen, and making a camera large no longer ends it
+  (`replay-console.tsx`, `live-grid.tsx`). Installed as an app from here, it is the game's website.
+- **The page's head goes out whole** (`next.config.ts`, `htmlLimitedBots: /.*/`, Next's own way to say so). A page whose title depends on the visitor (nearly all here) was sent before its title and app link were ready, and those came at the end of the body. Chrome looks for the app link in the head only: when the server was the slower of the two, it
+  offered no "Install", only a shortcut with the address bar. The pages of today's live version are made the same way. The replay page takes as long as before (41 ms against 40).
+
+Checked: types and lint clean, a production build, `club-mode-check` with a new part 23 (the court's screen in a real Chrome, and whether Chrome would install the site). That check also found a mistake of this change before it went anywhere: the way back to a game's website under another name of the same computer was blocked.
+
+## 2026-12-25 — The score sheet on a phone held sideways, and bigger "+1" buttons on phones (branch `club-video`, NOT live)
+
+A reviewer read only the entry below and tried it on more phones. Held sideways, a phone's browser leaves 290 to 340 px, and the sheet with its message on top needs 351 to 374: the message stood above the screen's edge. After a tap whose answer was lost nobody saw "Tap again", so the point was easily missed for good.
+
+- Below 400 px of height the message lies over the sheet's title, beside the X (`components/court-score.css`). Nothing moves, all of it can be read, and a sheet that is still too tall can be scrolled.
+- **The line about the last point has a line of its own on tablets too.** Between the buttons a long name pushed "Game page" down by 27 px under the finger. Today's live version does it as well.
+- **"+1" is 52 px high on phones, as it was meant to be.** The rule for a phone's other buttons had made it 40, and 36 on its side.
+
+Checked: the real sheet in Chrome on twenty sizes from 320 x 568 to 1366 x 650, in three languages, with a point and with a long refusal: 120 looks, all right (before, the message was off the screen on seven of these sizes, in every language). `club-mode-check` looks at the message's place on a phone upright, on two held sideways and on a tablet.
+
+## 2026-12-25 — The score sheet's message stands on its upper edge, and its Undo rests at first (branch `club-video`, NOT live)
+
+A reviewer read only the entry below. On a phone the message stood between the head and the rows. The rows stood still, but the head with its X moved up by 66 px, and the message's "Undo" came to lie exactly where the X had been: "+1", X, and the point was gone (5 of 5 tries with real touches, 0 of 5 before that entry).
+
+- The message stands on the sheet's upper edge, above the head (`components/court-score.css`). Neither the X nor a row moves.
+- Its Undo hears nothing while the buttons rest and in the message's first half second (`components/court-score.tsx`), on every screen: nobody can have read it yet.
+
+Checked: with the reviewer's own script the X shuts the sheet and the point stays, 6 of 6. Types and lint clean, a production build, `club-mode-check` whole (new: the X stays too, the Undo pressed at once does nothing and pressed later takes the point back) and `own-club-check`, all good.
+
+## 2026-12-25 — The score sheet stands still on a phone; folding phones, and Russian words on an iPad (branch `club-video`, NOT live)
+
+Two reviewers read only the entry below, a checker tried what they had found.
+
+- **The score sheet on a phone** (`components/court-score.css`): it stands at the bottom edge and grew upwards when its message came, so every row moved up by 72 px. The next tap on A's +1 was B's, and one on B's left the replay for the game's page. The message stands above the rows now, and the line below them always has the same height: the
+  rows move by 0 px on six sizes in three languages. Today's live version has the same fault.
+- **An open folding phone** (`app/globals.css`): the last row of buttons lay under the screen's edge, upright (673 to 701 px wide) and on its side (841 x 590). The pictures give way there. On its side the replay has the screen to itself, as on every other phone, and its buttons stand in two rows as on a tablet.
+- **An iPad held upright, in Russian:** "Отметить" stood up to 13 px over the edges of its button. In Azerbaijani the menu's last word ran under the language button at 701 px.
+
+Checked: types and lint clean, `transport-check` 44 of 44, `clip-film-check` 14 of 14, a production build, `club-mode-check` whole 881 checks (new: the sheet's rows while its message comes, words inside their buttons on tablets, and eight more sizes) and `own-club-check`, all good.
+
+## 2026-12-25 — The score sheet once more, phones 480 px wide, and the server's build with the pnpm it was tested with (branch `club-video`, NOT live)
+
+Two reviewers read only the entry below.
+
+- **The score sheet after "Tap again"** (`lib/score-taps.ts`, `components/court-score.tsx`): when the sheet has said by itself that the lost tap counted, the next rally's +1 counts (it was taken for the same one for 20 seconds, and the same words came again). A tap for the next rally that went out with the old number was confirmed as
+  "Point to ..." when the feed was faster than the answer: it says "Your last tap counted" now. And two quick taps are one there as well: the buttons rest after "already counted" too, and longer after a tap that had to be repeated.
+- **Upright phones from 480 px:** "Save" was 12 px off the edge in Russian, and the last row under the screen in Azerbaijani, by 50 px with a marked moment. The rows are the narrow phones' up to 499 px, and the picture gives way up to 639 px (`app/globals.css`).
+- **`packageManager` in `package.json`:** the server's build took the newest pnpm there is, meanwhile another major version (12.30). It takes 11.12.0 now, the one everything was tested with. The newest was tried too: it installs from our lock file and puts the repair of React in, byte for byte.
+
+Checked: types and lint clean, `transport-check` 44 of 44 (the new part fails on the rules of before), a production build, `club-mode-check` whole 839 checks (new sizes: 480 x 760 and 540 x 800) and `own-club-check`, all good.
+
+## 2026-12-25 — Save on wide phones, "Go to time" at a match's beginning, and "Tap again" on the score sheet (branch `club-video`, NOT live)
+
+Two reviewers read what the three entries below had changed. What they found:
+
+- **On an upright phone 440 to 479 px wide (iPhone 16 and 17 Pro Max, Pixel 8 Pro) the Save button ran off the screen,** in Russian it read "Сохра". The two rules for narrow phones go up to 479 px now (`app/globals.css`). On 412 x 732 with a marked moment the last row lay four pixels under the screen.
+- **The red "No answer. Tap again." stayed beside a point that the second tap had just counted,** and whoever obeyed it once more gave the rally two points. The message knows now that such a tap has the time of its first press (`components/court-score.tsx`, `ScoreTaps.first`).
+- **An impatient finger on the sheet:** the buttons no longer go dead while a tap is on its way; they are pale, and a press on them is remembered (`lib/score-taps.ts tooSoon`, `hasty`). Whoever presses once more right after a slow answer is told that the point had counted instead of giving a second one.
+- **Undo without an answer, and Undo again,** still means the +1 that nobody had heard about, not the rally before.
+- **"Go to time" keeps the bar it was opened on.** When the picture played into a match behind the window, a time of the day was taken for minutes of the match (`components/review-desk.tsx GoToTime`).
+- **An account's new address:** its older clips are moved before the address is written (`lib/accounts.ts`). When the database was lost between the two, they belonged to whoever got the old address next.
+- "This browser is too old" says in Azerbaijani that the replay will not open, not that something "will not open again".
+
+Checked: types and lint clean, `transport-check` 43 of 43, `clip-film-check` 14 of 14, a production build, `club-mode-check` whole 833 checks (new: "Go to time" while a match begins, and the phones 412 x 732, 430 x 739 and 440 x 760) and `own-club-check`, all good.
+
+## 2026-12-25 — The score sheet: an impatient finger on a slow line (branch `club-video`, NOT live)
+
+- After a slow answer the sheet's buttons rest 0.6 seconds instead of 0.35 (`components/court-score.tsx rest`): the finger is on its way again, and nobody can have seen the new score yet.
+- A point given more than eight seconds before a tap (the system's own: twenty) is not that tap's point (`lib/score-taps.ts came`). The page was only behind, said "Point to ..." and the rally was lost. The sheet's own message asks the same rule now.
+
+Why, and the numbers: `padel_analytics/inout/COMMIT_LOG.md` (24).
+
+Checked: types, lint, `transport-check` 42 of 42 (the new part fails on the rules of before), `clip-film-check` 14 of 14, a production build, `club-mode-check` whole 823 checks and `own-club-check`, all good.
+
+## 2026-12-25 — The last review of the replay on phones (branch `club-video`, NOT live)
+
+Five reviewers and a tester went over the entry below. What they found, with a check for each in part 22 of `club-mode-check.mjs`:
+
+- **A phone turned while a finger holds the timeline left the replay dead:** Play did nothing any more, because nobody heard the finger let go. What goes away in somebody's hand is finished now (`useWhenGone`, `components/page-hooks.ts`).
+- **"Go to time" and the score sheet stay open when the page changes its shape.** On small phones the keyboard makes the page wider than high; it was taken for a phone on its side, and the window with the time went away while somebody typed. A phone on its side is at least 480 px wide now, and both windows stand by themselves
+  (`GoToTime`, `useScoreSheet`). The phone's Back closes them too.
+- **A quick second +1 on the score sheet counts** (`lib/score-taps.ts`: the point's number is taken from the answer as well; the live feed is nearly always there first). Undo right after a +1 without an answer means that +1.
+- Loading the page again shows the same picture on cameras with 120 pictures a second too: the moment in the address is rounded up. It showed the one before. The first Back after the menu's own Replay closes what lies over the page.
+- **An iPhone or iPad older than iOS 16.4 cannot run the site's programs** and stood at "Loading…" for ever. It is told so in three languages (`app/layout.tsx`).
+- **The timeline stands still while the video plays, and the playhead walks along it.** It moved with every picture, so its strip of small pictures never came to load: plain green bars on every older moment (`components/scrubber.tsx viewFor`).
+- **On an upright phone no button of the row is narrower than 33 px** (one picture back or on was 25, the flag 21), and the rows use the whole width. In Azerbaijani the menu's "OYUNÇULAR" ran under the language button.
+- A clip belongs to an account, not to its name (`session.user.id`), and on our own server too a save that failed leaves no files behind.
+
+Checked: types and lint clean, `transport-check` 42 of 42, a production build, part 22 of `club-mode-check.mjs` 60 of 60. The whole check follows on the committed state.
+
+## 2026-12-25 — Saving the whole rally, the replay on phones, one picture is one picture, a line that is too slow (branch `club-video`, NOT live)
+
+The second round of what the live test at the courts found, made by three builders side by side (parts 20, 21 and 22 of `club-mode-check.mjs` hold it).
+
+**Saving, and the saved clips**
+- **Saving from a point's replay offers this rally first**, from its beginning to its end; before, the clip usually missed the end. Everybody can save up to a minute, staff two (`components/save-sheet.tsx`, `lib/replay-opening.ts inStretch`).
+- **A player finds the clips he saved again**, in the menu under Clips, and only his own; staff see all. **On our own server too:** a player who opened `/clips` there saw everybody's clips until now (`lib/clips.ts clipsOf`). On a court's own computer the live cameras are for the staff (`proxy.ts`); on our server players keep them.
+- One save is one clip, also when weak Wi-Fi loses the answer and Save is pressed again. The note with the link stays until it is closed.
+- A clip of one camera is large on a phone on its side and never higher than the window. The day is in words, the button says "Save the video", the file is named in the club's letters, and the link is copied on plain http too.
+- **On our own server a clip's card and page said a time four hours early (UTC)**; now it is the club's time. And the public page of a clip no longer carries in its data the name of who saved it (nobody saw it on the page).
+
+**On phones, and the ways through the pages**
+- **Every button of the replay can be reached on a phone, Save too**, also with Safari's bars open. A phone on its side shows the picture as large as the screen allows: 72 to 76 % of its height, 34 to 44 before.
+- **The phone's Back closes a sheet, the calls, 3D or full screen instead of leaving the replay** (`components/page-hooks.ts`). The address carries the moment, so that a reload or a new sign-in comes back to the same picture (`lib/moment-address.ts`). Whoever is signed out is led to the sign-in page at once.
+- The court's touch screen goes back to the results of the game that was watched, waits 15 minutes while a recording plays (3 after a pause), and forgets one group's marks and switches with the next game (`lib/kept.ts`).
+- A court with one camera no longer offers All, Focus, a camera list or Align; Close-up is a switch there.
+
+**The player and the score**
+- **One picture forward or back is exactly one picture in every browser**, and a drawn line stays with its picture. In Firefox it jumped by two or not at all. The time bar can be dragged in Firefox and Safari too, and the space bar and arrow keys work right after it was touched.
+- **A few seconds without internet are waited out:** the video plays on and nobody sees a red line. Before, the player was thrown away. A line that is too slow is said in plain words at the foot of the picture, also when the video only stops and goes (`lib/stand-still.ts`).
+- **The score sheet shows the new score at once after a tap**, and takes "Tap again" away when the tap did count (`components/court-score.tsx`, `lib/score-taps.ts`). Wrong points in 1,000 rallies on made-up weak Wi-Fi: 68 before, 31 now.
+- The screen of a tablet or phone stays on while a video plays, and five minutes longer (`lib/stay-awake.ts`; only over https, a browser's rule).
+
+**Checked** on the joined work of all builders: types and lint clean; `transport-check` 42 of 42, `clip-film-check` 14 of 14; a production build; `club-mode-check.mjs` whole, 815 checks, none failed (Chrome, Firefox and WebKit, 22 parts, eight minutes; two parts ran a second time, because Node 24.15 on Windows can end by itself), and
+part 22 once more on the last build, 53 checks; `own-club-check.mjs` whole. The other half's tests stand in the entry (22) of `padel_analytics/inout/COMMIT_LOG.md`.
+
+**Not tried:** a real iPhone, iPad or Android phone; Safari with pictures that play; our own server's player clips with a real MongoDB.
+
+## 2026-12-24 — The replay site's Russian and Azerbaijani, read from the first word to the last (branch `club-video`, NOT live)
+
+Two editors per language read every text of `lib/i18n/dict/`; what they disagreed on was decided by hand. The words are written down in `padel_analytics/inout/WORDS_RU_AZ.md`, the same for the court website, the watch and this site. Examples: "Ball path" instead of "Track shot"
+(траектория мяча / topun yolu), "Other end" (другая сторона / o biri tərəf), a won game is a sentence. Names and numbers never get an ending. Types and lint clean; the browser check finds buttons by their English names, which it needs as they are (`Play`, `Pause`, `10s`, `back one frame`).
+
+## 2026-12-24 — What the live test at the courts found: the replay page, the live page and saved clips (branch `club-video`, NOT live)
+
+The new replay ran beside the live website for nine hours with the real security cameras of branch 2 (nothing of it was live), and testers used it like players, staff and people at home. Every row holds for our own server too, once it is deployed.
+
+- **A saved clip carries no sound any more.** The cameras' microphones hear what people say on court, and a clip can be shared. The site now copies the pictures of every camera out of its own recordings (`lib/clip-film.ts`), without ffmpeg and without asking the media
+  server; a sound track cannot be forgotten, because the site's index knows only pictures. Clips saved before today keep theirs.
+- **A clip around a cut of the network holds everything that was recorded.** Before, it ended at the first hole, or was refused, or missed the point. When the moment, a camera or more than a tenth is missing, one short sentence says so to whoever saves it and on the
+  clip's page and link. Two cameras side by side stay on one clock (`lib/clip-clock.ts`, `components/clip-missing.tsx`).
+- **An open live page gets its picture back** 3 to 9 seconds after the camera, the media server or the computer was away. Before, 9 of 11 open pages stayed black until somebody loaded them again: after a camera's return the first playlist is six gaps and one real piece,
+  and the library waited for a gap for ever (`lib/live-transport.ts`, `components/live-grid.tsx`). Today's live site has this fault.
+- **After a jump, or one second back, the picture on screen is the one that was asked for** (`lib/replay-player.ts`). Of 60 jumps up to 14 showed a picture up to two seconds off, about every 85 minutes of recording, where the recorder lets one picture stand for a second. Now none.
+- **A browser that cannot show the cameras' format says so** in one sentence, on the live page, the replay, a clip and a shared link (`lib/video-format.ts`, `components/cannot-show.tsx`). It said "No signal", or nothing.
+- **The replay page tells the truth at the edges of the recording** (`lib/replay-opening.ts`, `components/replay-console.tsx`). A moment that is deleted while somebody looks at it: the oldest picture there is, and a line that says so (it jumped to the present without a word).
+  A moment nobody recorded: the next picture, and a line. Ten seconds back gets over a hole. A hole that is played over is named for six seconds. If another camera recorded meanwhile, the page goes on with that one.
+- **"Go to time" asks for hour, minute and second** when there is no match on the bar, and the long bar goes by the clock too. It asked for minutes since the oldest video, which began anew whenever an old video went.
+- The score chip says "now" over an old moment: people took it for the score of then. "Live" and the number beside the clock no longer flicker. When nobody answers there is one plain sentence in three languages, never the browser's words ("Failed to fetch").
+- A clip's pages call the court by its own name, not "court1". The court's touch screen goes back to the game only when somebody answers there; a cut of the network left it on the browser's error page with no way back.
+
+**Checked:** the types, eslint, 29 offline tests, the films' test, the build, and the whole `club-mode-check.mjs` on it: 658 checks, 0 failed, 267 s (parts 14 to 19 in Chrome). Four builders made this side by side; the parts have their own numbers in the check, and it refuses to start when two are the same.
+
+**Not tried:** an iPhone or iPad, Safari itself (its engine was), an installed Firefox, an old clip with sound being cleaned of it.
+
+---
+
+## 2026-12-24 — The second review: the page that never came, the server's memory, one rally is one point (branch `club-video`, NOT live)
+
+**On our own server too, once it is deployed**
+- **A new language, or a deleted clip, often did not show on the saved-clips page, and a tapped link could do nothing.** The React inside Next.js 16.2 loses the wake-up of a waiting update when it comes while React draws
+  ([react#37805](https://github.com/react/react/issues/37805), repaired in React by [#36134](https://github.com/react/react/pull/36134), in no 16.2 release). `patches/next@16.2.10.patch` puts React's own line into our version, pnpm applies it, and
+  `scripts/check-react-repair.mjs` stops a build without it: **run `pnpm install` once in every copy of this folder.** Measured in Chrome with 40 clips: 2 of 9 language changes showed before, 15 of 15 after. HANDOVER "The page that never came".
+- **Questions that are never finished cannot fill the server's memory any more.** Next keeps up to 10 MB of every question for `proxy.ts`, before anybody has asked who sends it. Now 100 kB (`next.config.ts`, `proxyClientMaxBodySize`), and the login address takes
+  at most 100 kB (`app/api/auth/[...nextauth]/route.ts`). The court computers' uploads stay outside the proxy: they show their own password first.
+- **A point tapped on the replay page counts once** (`lib/score-taps.ts`, `components/court-score.tsx`): the tap has a number and eight seconds, and says when it was pressed; what arrives later is refused. Without an answer the sheet says so; the next tap on the same score,
+  within twenty seconds of the first press, is the same tap, and once the point shows, the sheet says that it counted. Undo means the point the sheet shows. The rules are the court website's (`COURT_WEB.md`, "One rally is one point, also on weak Wi-Fi").
+- A post that a browser sends from another website's page gets 403 (`proxy.ts`). To a browser every name under sslip.io is one site.
+- Drawings are made in turn: the next one is the oldest of whoever has the fewest waiting, and one person has at most six waiting for a court (`lib/drawn.ts`). With one person asking it is as before.
+- "Nothing was recorded at 05:47:46. This is 05:53:32." and "No picture since 05:58:34" on the replay page, when what is on screen is not what was asked for. "Live" is then not said.
+- "Older clips" on the clips page: it showed the newest 200 and nothing led to the others.
+- When the site was away for some seconds, an open page goes on where it was (`lib/replay-opening.ts nextClock`), and one touch on the time bar meanwhile no longer throws it to the end of the last game.
+- The age of an answer goes by `performance.now()`: a clock that Windows puts back no longer stops the replay (`lib/recordings.ts`, `lib/courts.ts`, `lib/mediamtx.ts`).
+- The numbers beside the score no longer lie over each other on a tablet in Russian (`components/review-desk.css`).
+
+**On a court's own computer (club mode)**
+- When all saved clips together take more than their share, the oldest clip of whoever holds the most goes, so nobody can push out somebody else's (`lib/clip-files.ts`).
+- A court's screen goes back to the address it came from (`home` in its ticket), also from the score's sheet: port 3000 answers only while the replay runs there (`components/site-mode.tsx useGamePage`).
+- A court without line cameras (`"calls": false` in the courts file) shows no 3D, Stats, Calls and Drawings, and when no court has calls the menu has no Highlights.
+- Long clips come in pieces of 1 MB (`lib/http.ts`): six cameras of a 30-second clip held all six connections a browser opens, and the rest of the page waited 14 seconds. A clip that is saved to the phone comes whole.
+- Outside the club, where the drawings are on a camera that is not chosen, the page says where they are; the button that shows the line cameras changes the picture on screen too.
+
+**Checked:** the types, eslint on the changed files, the 13 offline checks, and parts 14 and 15 of `scripts/checks/club-mode-check.mjs` on this state's own build. The whole browser check (578 checks) and `own-club-check.mjs` passed this morning, before the
+last repairs of the score sheet; they run again after the repairs from the live test, and the result stands in the next entry.
+
+---
+
+## 2026-12-23 — Club mode: this site on a court's own computer, without our database (branch `club-video`, NOT live)
+
+The founder's decision of that day: the replay videos stay on each court's own computer, our server keeps only data. So this site has to run there, without our
+database and our accounts. Switched on by `COURT_TICKET_SECRET` (32 characters or more) with no `MONGODB_URI`. How it works, and every setting: HANDOVER, "On a court's own computer".
+
+**In club mode**
+- **Signing in:** the court website sends a visitor over with a signed ticket (`/court-login`, `lib/ticket.ts`): good for a minute, once, and the session ends 12 hours after it. No login page and no accounts here; Sign out ends both websites.
+- **The court's touch screen** (role `screen`) opens the replay and the live cameras of its own court and nothing else. `lib/screen-rules.ts` is the one list; `proxy.ts`, `mediaRefused` and the routes that save or draw ask it. Its pages have one large "Back to the game", and go there by themselves after 3 minutes without a touch. It saves at most a minute a clip, 30 an hour, and shows the clip's link as a QR code (`lib/qr.ts`, made here, no library).
+- **Files instead of the database:** a clip is its folder with a `clip.json` written last (`lib/clip-files.ts`), the camera corrections are one JSON file. A failed save leaves nothing, a crash's rest goes at the next start, clips go by themselves after `CLIP_KEEP_DAYS`, and the oldest of them earlier when all together take more than `CLIP_KEEP_GB` (a quarter of the replay's folder; looked at after every save): without that limit a busy court's clips pushed the replay's videos out. A recorder that hangs is given up instead of holding the save for ever.
+- **Share links** begin with `PUBLIC_URL`, else with the address in the browser, and then say that they open on the club's Wi-Fi only.
+- **Outside the club one or two cameras at a time.** A picture seen outside goes out through the club's own internet line, and one camera is about 5 Mbit/s of it. The front has a second door for our server's link and says so on every request that came through it (`X-Padel-Entrance`, `lib/entrance.ts`). Such a visitor gets the court's two ends or the two chosen before: the server decides it (`?cams=`, then a cookie, `lib/chosen-cameras.ts`), so no page starts a third player. The chooser ("2 / 8", or a tap on a picture's name; `components/camera-choice.tsx`) shows a still of every camera, and the camera that stays plays on; a court with one camera has none. The clip page and the share page show two angles and load another when it is tapped; a saved clip still holds every camera. When the pictures have stood still for six seconds for want of data, one line says why and offers to keep one camera (`lib/stand-still.ts`, `components/slow-line.tsx`).
+- **Logins that end before their 12 hours.** The court website writes down which accounts it deleted or changed and which tablets it removed (`COURT_ENDED_FILE`, `lib/ended.ts`); within two seconds they are signed out here too, on the pages, in the API and in a video that is playing. A login made after that works; a missing or broken file ends nobody.
+
+**On our own server too, once it is deployed**
+- Admins and staff can delete a clip, after a question. There was no way before.
+- A session that does not say its role is a player's; it used to be staff's. Every session of the live site says its role.
+- `<court>-cam3` to `-cam9` are security cameras like the two ends. **`infra/mediamtx.yml` changed: this deploy needs the `--force-recreate mediamtx` step of HANDOVER §7.** The courts page's lamps count all of them, Compare can choose among all, and more than six cameras at once share the replay page (at 1194x834 the old grid gave ten cameras tiles 2 px high; now 162).
+- The replay's top bar stays one row on a tablet on its side in Russian and Azerbaijani too (from 1080 px; it needed 1326). There the tabs have words and no little pictures. English is as it was.
+- `lib/marks.ts` can write on Windows while somebody reads the file (`lib/atomic.ts`, shared with `lib/overlay.ts`). `mediaAuthorized(req)` became `mediaRefused(req, camera)`: a video route now names the camera it is asked for.
+
+**Node before 24.16 ends by itself on Windows.** The check for all this died now and then without a word, exit code 0xC0000409. A small debugger showed where: libuv asks Windows for its version with a record whose size it never fills in, on any new connection, and sometimes Windows then writes past its end. The site has it too: on this PC's Node 24.15 it ended in 58 of 80 starts within 2,000 new connections to the media server, on 24.19 in none of 40. The repair is in Node 24.16; Node 22 has none. The court computer's package needs a newer `node.exe`; the site names an old one in its log (`lib/node-version.ts`). Our server is Linux and not affected.
+
+**Checked:** typecheck, lint and the build; `scripts/checks/club-mode-check.mjs` (new, 498 checks in two minutes, no camera or browser needed): 0 failed, on Node 24.15 (it runs a part again that Node ended) and on 24.19; `transport-check.ts` 8 of 8. With the switch off, 392 questions to this build and to the one before it: 380 answers the same, 4 login pages that differ only in the form's build number, and 8 times the manifest without one cache header (it is made at each request now, for the club's own name). `tablet-check.mjs` (24 of 24, eight tablets), `fullscreen-check.mjs`, `review-check.mjs` and `live-sync-check.mjs` on the build before, on this one and in club mode, with the same outcome; `review-check.mjs` looked for two names the page no longer has, that is repaired. In Chrome with looped test pictures through a real MediaMTX, ten cameras: 390x844, 834x1112, 1194x834, 1920x1080 and 1080x1920 in EN / RU / AZ. The same sizes and 360x800 and 844x390, as a visitor from outside with eight cameras: the chooser, the line about the slow internet (after 5 to 6 seconds on a clip, 5 to 7 on the live page, 22 to 27 in the replay, whose pictures have that much in store) and both clip pages. Thirty-two deliberate breaks of the new parts, one at a time: `club-mode-check.mjs` noticed 31, three of them only after it had been extended; the last one (the stills of the chooser are club mode's only) shows with real recordings, and was seen there. With the made package and the three real programs, started by the court website's own supervisor (`padel_analytics/tests/test_local_replay.py TestReal`), and the same as a whole in Chrome with the real court website: coming in from outside and in the club, an account removed and a password changed while somebody watches, a tablet removed, signing out on either website.
+
+**Not tried:** a visitor over a club's real internet line, real security cameras, a real touch screen, tablet or phone, a phone reading the QR code from the screen (a program did), and the parts for our server with a real database.
+
+---
+
+## 2026-12-23 — The last opened court has a cookie name of its own (branch `ssd-recording`, NOT deployed)
+
+`lib/last-court.ts`: `padel_last_court` instead of `padel_court`, which is the court website's session cookie: under `/court` the browser sent both and a paired tablet was signed out.
+
+---
+
+## 2026-12-23 — Handover: the server's real size
+
+`HANDOVER.md` said 8 GB. Read on the server on 23 December: 4 cores, 16 GB, 208 GB of disk with 153 GB free. By its host's list it may move 16 TB a month, then it is slowed to 10 Mbit/s until the next month. What that means for more courts:
+`padel_analytics/inout/OPTO_PRICE_LIST_2026-12-22.md`, section 6. No code changed.
+
+---
+
+## 2026-12-22 — A share link ends 30 days after the save (DEPLOYED 17:07, public 4454059)
 
 A `/share/<token>` link worked for ever. Now `getClipByToken` (`lib/clips.ts`, `SHARE_DAYS`) answers nothing after 30 days, for the page and for the video files, as
 the court website's player links already do. The clip stays for the staff; its page shows the end date beside the link, or says that the link has ended. Read-only
@@ -11,7 +269,7 @@ check against the real list: of 4 clips, 1 link still works and 3 end at the dep
 
 ---
 
-## 2026-12-22 — Highlights in the shared menu (NOT deployed)
+## 2026-12-22 — Highlights in the shared menu (DEPLOYED 17:07, public 4454059)
 
 The court website has a Highlights page (`padel_analytics/inout/COURT_WEB.md`, "Highlights"); the two sites keep one menu, so the item is here too. Deploy it
 only after the court website has the page, or the item opens the court page instead. `tsc --noEmit` and eslint pass; not looked at in a browser yet.

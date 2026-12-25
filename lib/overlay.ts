@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
+import { writeAtomic } from "./atomic";
 import { clipsDir } from "./clips";
 import type {
   OverlayAvailability,
@@ -264,19 +265,6 @@ function normChunk(body: unknown, camera: string, minute: number): OverlayChunk 
 }
 
 // --------------------------------------------------------------- storage
-
-/** Writes through a temporary file, so a reader never sees half a minute. */
-async function writeAtomic(file: string, text: string) {
-  const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-  await writeFile(tmp, text);
-  try {
-    await rename(tmp, file);
-  } catch {
-    // Windows refuses the rename while a reader has the old file open
-    await writeFile(file, text);
-    await unlink(tmp).catch(() => {});
-  }
-}
 
 async function cleanup(camera: string) {
   const now = Date.now();

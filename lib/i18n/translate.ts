@@ -52,6 +52,21 @@ export function translateKnown(lang: Lang, text: string): string {
   return text;
 }
 
+/** The same behind a colon ("Could not save: the disk is full"): there it goes on in the middle of a sentence, so its first
+ *  letter is a small one. (Not of a word in capitals: "MONGODB_URI is not set".) */
+export function afterColon(lang: Lang, text: string): string {
+  const s = translateKnown(lang, text);
+  return /^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLocaleLowerCase(lang) + s.slice(1) : s;
+}
+
+/** What a person may read of a request that failed (`e`), for translateKnown: what the site itself said (an Error made of
+ *  its answer), else that nobody answered. Never the browser's own words (a TypeError; a SyntaxError when the answer was
+ *  not the site's) or a bare code: those are in its console. */
+export function whyFailed(e: unknown): string {
+  const said = e instanceof Error && e.name === "Error" ? e.message : "";
+  return /^$|\b[45]\d\d$/.test(said) ? "the recorder does not answer" : said;
+}
+
 /** The unit of seconds beside a number: "s", "с", "san". */
 export function secUnit(lang: Lang): string {
   return translate(lang, "u.s");
@@ -61,8 +76,8 @@ export function secUnit(lang: Lang): string {
  *  generic words only ("North end", "Court camera", "Pi 5 cam 1", the "Detector · " group word); a name the club
  *  chose for its own camera stays as written. */
 const CAM_WORDS: Record<string, { ru: string; az: string }> = {
-  "North end": { ru: "Северный торец", az: "Şimal ucu" },
-  "South end": { ru: "Южный торец", az: "Cənub ucu" },
+  "North end": { ru: "Северная сторона", az: "Şimal tərəfi" },
+  "South end": { ru: "Южная сторона", az: "Cənub tərəfi" },
   "Court camera": { ru: "Камера корта", az: "Kort kamerası" },
   "PC camera": { ru: "ПК", az: "Kompüter" }, // short: "Detektor · Kompüter ka…" was cut on a phone
 };
@@ -74,7 +89,15 @@ export function camLabel<T extends string | undefined>(lang: Lang, label: T): T 
   const rest = m[2];
   const word = CAM_WORDS[rest];
   const pi = /^Pi (\d+) cam (\d+)$/.exec(rest);
+  // a court's third security camera and on (lib/courts.ts)
+  const nth = /^Camera (\d+)$/.exec(rest);
   // "cam" short too: "Детектор · Pi 5 · камера 1" was cut on a phone's tile
-  const out = word ? word[lang] : pi ? (lang === "ru" ? `Pi ${pi[1]} · кам. ${pi[2]}` : `Pi ${pi[1]} · kam. ${pi[2]}`) : rest;
+  const out = word
+    ? word[lang]
+    : pi
+      ? lang === "ru" ? `Pi ${pi[1]} · кам. ${pi[2]}` : `Pi ${pi[1]} · kam. ${pi[2]}`
+      : nth
+        ? `${lang === "ru" ? "Камера" : "Kamera"} ${nth[1]}`
+        : rest;
   return (prefix + out) as T;
 }

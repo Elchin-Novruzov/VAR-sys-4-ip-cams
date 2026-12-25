@@ -114,6 +114,12 @@ paths:
   "~^court([2-9]|[1-9][0-9])-(north|south)$":
     record: yes
     overridePublisher: no
+  # A court's further security cameras (2026-12-23: a court has four to six,
+  # not only one behind each end): <court>-cam3 ... <court>-cam9. The site
+  # lists one by itself once it publishes or has recordings (lib/courts.ts).
+  "~^court[0-9]+-cam[3-9]$":
+    record: yes
+    overridePublisher: no
   # The in/out system's high-speed cameras, pushed by the detector PC while it
   # runs (padel_analytics: live_multi.py run --var, the Court Control app):
   # H.264 from its graphics card, 60 fps by default, ~4 Mbps each, as

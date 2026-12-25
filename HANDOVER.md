@@ -52,14 +52,14 @@ navigation lead to the companion court service.
 | Task | Where to go |
 |---|---|
 | Check a recent bounce | In **Cameras**, rewind 10 or 30 seconds or move along the 35-second bar. Pause and choose **Full replay** below the video (**Replay** on small screens) for frame controls. **Back to live** rejoins the stream. |
-| Open an older moment | Use **Full match** or **Go to time**. The elapsed bar starts at the recorded game start or the oldest available frame when the start is missing or expired. The separate filmstrip uses court time and offers **All**, **30m**, **5m**, **1m** and **30s** for finer placement. |
+| Open an older moment | Use the long bar or **Go to time**. With a match on it (**Full match**) both count the minutes of play from the recorded game start. Without one (**Recording**) both go by the clock: the bar says from when to when, **Go to time** asks for hour, minute and second. The separate filmstrip uses court time and offers **All**, **30m**, **5m**, **1m** and **30s** for finer placement; while the video plays it stands still and the playhead walks along it. |
 | Move precisely | Double-tap or double-click either edge to move three seconds. In Replay, arrows step a frame, Shift + arrows move one second and J / L move ten seconds. Space or K toggles playback. Rates are 1×, 0.5×, 0.25×, 0.1× and 2×. On short screens tap the rate to cycle. |
 | Check another angle | **All** shows available cameras. **Compare** cycles through the end pair and available high-speed pairs. **Focus** shows one angle. **Detail** starts a single angle at 2× zoom. Use the camera picker or **Change camera**. Pinch or Ctrl/Cmd + wheel up to 10×, then drag. A centre double-tap toggles zoom. |
 | Find a decision | **Calls** lists recorded decisions. Pick a time to pause there. P / N play the previous or next point with the lead-in. **Contact** or C pauses on the relevant contact. The in/out system supplies the decision. Wait for the preview badge to clear before inspecting the frame. |
 | Check the score | **Stats** shows recorded point and call counts and the last score at or before the cursor. Seek before a point to see the previous score. For a linked game, **Players & match report** opens the companion report. The fallback is **Recorded games**. |
-| Inspect tracking | **Drawings** enables scene overlays and analytics. **Stats → Analytics** toggles the readout. **Annotate** pauses for a sketch tied to that camera and frame. **Done** leaves drawing mode. The sketch stays on that frame until the replay closes. |
+| Inspect tracking | **Drawings** enables scene overlays and analytics; where no game was analysed (a court without line cameras) the court computer draws 30 s round the moment. **Stats → Analytics** toggles the readout. **Annotate** pauses for a sketch tied to that camera and frame. **Done** leaves drawing mode. The sketch stays on that frame until the replay closes. |
 | Review a flight | The top **3D** button uses a nearby recorded call or opens **Calls**. Choose **3D** beside a specific call to pause on it. The estimated model follows playback. **Go to contact** returns to the flight. The point strip's **3D** link opens a separate point page in a new tab. |
-| Revisit or share | **Mark** (M) flags a moment. **Loop** (O) repeats it and **Rock** (R) moves back and forth. Up to 30 marks persist per court in browser storage while in the buffer. **Save** (S) offers 10, 16 or 30 seconds around the selected incident or playhead. **Clips** holds saved video. A share link permits viewing without a login. |
+| Revisit or share | **Mark** (M) flags a moment. **Loop** (O) repeats it and **Rock** (R) moves back and forth. Up to 30 marks persist per court in browser storage while in the buffer. **Save** (S) offers the rally this replay was opened for, or else 10 seconds to a minute (two for staff) around the selected incident or playhead. **Clips** holds saved video: a player finds his own there, staff everybody's. A share link permits viewing without a login. |
 
 The Control room's 10 / 30 / 60 second shortcuts and the equivalent Replay
 buttons play recent recordings. **Live** inside Replay seeks about six
@@ -76,7 +76,7 @@ unresolved.
 |---|---|
 | source of truth | private repo `padel-full`, folder `var-replay/` (the dev PC: `C:\Users\Admin\Desktop\padel\var-replay`). **Never push it** — the owner's standing rule. |
 | what the server runs | public repo **github.com/Elchin-Novruzov/VAR-sys-4-ip-cams** — a snapshot of `var-replay/` only. Pushing here is allowed (the owner authorised it). The owner may also commit here from a Mac clone: look for such commits before exporting (§7). |
-| server | Hostinger VPS **72.62.236.90**, Ubuntu 25.10, 8 GB, shared with other services (two Mongos, two APIs, MSSQL) behind a **host Caddy**. Project at `/root/padel-var` (a clone of the public repo); containers `infra-mediamtx-1` and `infra-web-1`. **No SSH key from the dev PC** — the owner logs in with the root password or Hostinger's browser terminal and runs the commands. |
+| server | Hostinger VPS **72.62.236.90**, Ubuntu 25.10, 4 cores, 16 GB, 208 GB disk with 153 GB free (read 23 December 2026), shared with other services (two Mongos, two APIs, MSSQL) behind a **host Caddy**. Project at `/root/padel-var` (a clone of the public repo); containers `infra-mediamtx-1` and `infra-web-1`. **No SSH key from the dev PC** — the owner logs in with the root password or Hostinger's browser terminal and runs the commands. |
 | also on the server (since 2026-11-28) | the host Caddy routes **court.72-62-236-90.sslip.io** to `127.0.0.1:18080`: the court PC's own website (Court Control, in the private workspace `padel_analytics/inout/court_web/`), reached through a link the court PC keeps open to the server (`link.py`). Not part of this repo; leave that Caddy block and its link alone when deploying. Also `/root/padel-remote`: RustDesk's server (containers `padel-hbbs`, `padel-hbbr`, host network, ports 21115–21119/tcp + 21116/udp) for remote control of the court PC (private workspace `padel_analytics/inout/ops/remote/`). And `/root/padel-ops`: the alert watcher (container `padel-watch`, host network, the recordings volume read-only) that sends the owner Telegram messages about the court PC, the club cameras, this site and the disk (`padel_analytics/inout/ops/watcher/`). |
 | server secrets | `/root/padel-var/.env`: `DOMAIN`, `PUBLISH_PASS` (camera publish password), `MONGODB_URI`, `AUTH_SECRET`, `AUTH_URL`. Never in git. |
 | database | the labeling site's MongoDB server, database `var-replay`, collections `users`, `clips`. Logins are created with `pnpm seed-user`. The owner has the admin login. |
@@ -94,9 +94,9 @@ cameras ─RTSP─► NVR ◄─RTSP─ relay PC ─RTMP─► MediaMTX :1935
                                                │   1 s parts, 15 s files starting on a keyframe,
                                                │   deleted after 4 h
                                                ├ live HLS :8888 (internal) ──► web /api/video/hls ──► live page
-                                               └ playback /get :9996 (internal) ─► web: saving clips
+                                               └ playback /get :9996 (internal): nobody asks it since 2026-12-24
                                     web (Next.js, 127.0.0.1:3000) ◄── Caddy HTTPS ◄────────────── phone / tablet
-                                      reads /recordings itself (read-only mount) for replay
+                                      reads /recordings itself (read-only mount) for replay and saved clips
                                       MongoDB: users, clip records; clip files in the `clips` volume
 ```
 
@@ -153,7 +153,26 @@ checks the session and that the camera is in `config/courts.json`.
    iPhone without either. `?engine=native|hls` forces one. Maps video time ↔
    wall clock through the fragments' program-date-time; coalesces seeks; a
    seek into video that is not downloaded drops the running download;
-   `frameTime` = the frame on screen (requestVideoFrameCallback). hls.js is
+   `frameTime` = the frame on screen (requestVideoFrameCallback). **The
+   picture belongs to the moment asked for** (`look`, `partHoles`, since
+   2026-12-24): Chrome calls a jump done when the next downloaded stretch
+   begins within twice the longest picture it was ever given, and shows that
+   later picture. Every club recorder lets one picture stand for a second
+   about every 85 minutes; from then on "one second back" could show a
+   picture up to 2 s late under a right clock. Now the player asks for the
+   moment once more when its segment is in (only paused, one time a jump);
+   until then the camera counts as loading. **One picture on or back is one
+   picture, in every browser** (`pictureTimes`, `besides`, `rest`): each
+   segment says how long its pictures stand, so `frameTime` is always the
+   beginning of the picture on screen, a step goes to the middle of its
+   neighbour, and a drawn line finds its picture again. Firefox needs this:
+   it gives the asked moment as `mediaTime`, not the picture's own, and at a
+   pause it shows the next picture already and says nothing.
+   **A hole in the internet line is waited out** (`PATIENT`): eight more
+   tries, 0.5 to 4 s apart, 23.5 s together, while nobody answers (or with a
+   5xx). A 4xx counts at once, as before: the 410 after this site has been
+   restarted. The red line comes with the second state poll in a row that
+   got no answer; what hls.js says goes to the browser's console. hls.js is
    its light build with its transmuxer worker (`lib/hls-loader.ts`, CLAUDE.md
    lessons). **What it fetches ahead depends on what it is doing**
    (`AHEAD`, `BEHIND`, since 2026-12-11; six full-rate cameras share one line,
@@ -277,7 +296,7 @@ the segment URL. One thread, lowest priority, never two passes at once. A
 recording's thumbnails go with it (checked once a minute).
 - **Route:** `GET /api/replay/<camera>/thumb/<file>/<from>.jpg`, outside
   `proxy.ts` like the segments and checking the session itself
-  (`mediaAuthorized`). It answers `private, max-age=86400, immutable`, makes a
+  (`mediaRefused`). It answers `private, max-age=86400, immutable`, makes a
   missing one on request (at most two ffmpeg at a time, 3 s), else 404 (the
   page shows no preview).
 - **Settings:** `THUMBS=0` off, `THUMBS=request` only when asked (no
@@ -401,6 +420,16 @@ camera-seconds stalled in 20 s of watching; the low-latency parts also meant
   flat 5 s after hls.js's own retries); a 404 from MediaMTX (its session
   gone) restarts it at once. A detector camera that leaves the publishing
   list keeps its tile 15 s, reconnecting.
+- **A camera that comes back** (since 2026-12-24; before, 9 of 11 open pages
+  stayed black for good). MediaMTX's first playlist then has one real segment
+  behind six gaps; hls.js 1.7.5 asks for a gap, gives it up, throws the real
+  one's download away with it and waits for ever. So a tile begins at the
+  first real segment (`pastGaps`, `lib/live-transport.ts`). For every other
+  reason of that kind each tile is looked at once a second (`Stuck`): no
+  moving picture and no byte for 8 s while its playlist goes on, and it
+  starts again like a dropped one. Not a tile that is hidden, paused, rewound
+  or waits for a tap; on a slow line the bytes keep coming, so it is left
+  alone too.
 - Offsets come with the page and with `/api/live/cameras` every 6 s.
 
 Measured on six cameras (production build, 20 Mbit/s, 90 ms, two runs of
@@ -422,12 +451,19 @@ Media Source.
 **Drawings** below the pictures enables the scene and the analytics readout.
 **Stats → Analytics** toggles the readout independently. On a full-court
 angle with a nearby call, enabling Drawings can request tracked ball flight.
-Use **Track shot** or **Track nearest call** to request another. The orange
+Use **Ball path** or **Nearest ball path** to request another. The orange
 wall outline belongs to detector views. Camera changes and timeline movement
 alone never start analysis for a different call.
 
+Without a call, and where no whole game's drawings lie (`/api/overlay/available`), the same switch asks for the moment on screen
+(since 2026-12-25; `drawings` in `replay-console.tsx`): the court's lines, the players' frames, the ball and its bounces come with
+the 3D's scene (`scene.drawn`, `match_analytics/quick3d.py`), the first after about 5 s, and grow to 20 s after and 10 s before. A playing
+picture asks 6.5 s ahead (13 s at 2x, 4.5 s near the newest moment: `drawAheadMs`), so that nothing is missing in between. The open 3D fetches the later seconds itself (`sync3d.js`);
+while the drawings are alone on the picture, `useGrowing` does. They exist for the two cameras at the ends of the court. A court without line cameras has its drawings only this way. An older court computer sends no `drawn`: then
+only the ball's trail is drawn, as before.
+
 **Stats → Drawn video** is available with detector footage. Opening the
-panel shows a range choice. **Last 2 min** or **Around the replay's moment**
+panel shows a range choice. **Last 2 min** or **Around the moment on screen**
 requests detector video with the drawings rendered into it. The latter
 asks for 60 seconds before and 30 seconds after the playhead. This separate
 workflow depends on the court computer. Ordinary Save clips contain the
@@ -628,6 +664,18 @@ drawings.
 - **A phone on its side, or a small phone upright (under 640 px tall),**
   has room for one strip: the points strip hides while the incident strip
   shows. The bar marks and the keys stay.
+- **A court with one camera** has no All, Focus, camera list or Align:
+  Close-up is the only view to choose there, and a switch.
+- **The address holds the moment on screen** (`?at=...&paused=1`,
+  `lib/moment-address.ts`): a reload, signing in again and a copied address
+  come to the same picture. Live, nothing is written. It goes past Next's
+  router on purpose (`components/page-hooks.ts`): a change the router hears
+  of throws away a link that was tapped just before.
+- **The phone's Back** closes what lies over the pictures (the save sheet,
+  the QR code of the saved clip, the outside visitor's list of cameras),
+  then full screen, and only then leaves the page (`useBackCloses`, same
+  file). Back brings the address of the history entry beneath with it, so
+  the hook sees to it that the cameras in that one are the ones of now.
 
 **Framing.** The calls are the in/out system's (the 120 fps cameras), never
 the club cameras'. The card says so.
@@ -660,22 +708,100 @@ specific entry in **Calls** removes any ambiguity.
    actual shot. If the service, footage or WebGL is unavailable, the player
    can close the pane and keep watching the recording.
 
+### What the replay page says when a picture is missing
+
+One sentence above the pictures, until the next jump or until it is closed (since 2026-12-24):
+
+- "Nothing was recorded at 05:47:46. This is 05:53:32.": every way to a moment (a link, the bar, ten seconds back, **Go to
+  time**) ends at the next picture there is, and says so when that is more than 5 seconds away. Ten seconds back from the end
+  of a hole goes over the hole.
+- "This moment (05:47:46) is older than the 4 h replay. This is 05:53:32.": its video was deleted while the page stood there or
+  played it, and the page went to the oldest there is. "... is no longer kept" when it went before its 4 hours (a full disk).
+  A link to such a moment opens live, and the sentence says that.
+
+And without a line of its own:
+
+- "44 s without a picture" stands over the pictures for 6 seconds when the replay has just run over a hole of 5 seconds or
+  more. When another camera on screen recorded meanwhile, the page plays on with that one, and nothing is lost.
+- "now" on the score chip: the moment on screen is more than about a minute old, or older than the running game. The score is
+  always the one of now, and +1 and Undo go on working.
+- "Live" and "−0:10" beside the clock stay as they are while the picture simply plays on (the newest moment comes in steps of
+  seconds; they used to change with every one).
+- "The replay website does not answer. Trying again." Never the browser's words or a code: those are in its console. The rules
+  are in `lib/replay-opening.ts`, what may be said of a failed request in `lib/i18n/translate.ts` (`whyFailed`).
+- Nothing is said of up to 15 seconds before the oldest or after the newest
+  recording, and "No picture since 05:58:34" when no camera on screen records any more. "Live" is then not said.
+- When the site was away for some seconds, an open page waits for its cameras and goes on where it was
+  (`lib/replay-opening.ts nextClock`).
+- "This browser cannot show the camera's pictures. Open the page in Chrome, Edge or Safari, or on another device."
+  (`lib/video-format.ts`, since 2026-12-24; also on the live page and where a saved clip plays): the security cameras
+  send H.265, and this browser has no decoder for it. It is said when the browser refuses the format, or after three
+  picture errors without a single picture; the first picture takes it back. A page that has shown one picture of that
+  format never says it: then the trouble is another one.
+
 ### Other flows
 
+- **What changes something must come from this site's own pages.** `proxy.ts` answers 403 to a post that a browser sends
+  from another website's page. To a browser every name under sslip.io is one site, so the visitor's login would have gone
+  with it. Programs send no such header and are not affected.
 - **Live** uses `/api/video/hls/<camera>/…` to proxy MediaMTX playlists
   and media. hls.js prefers parts when eligible, with whole segments as
   fallback. The route checks the session itself, asks MediaMTX while it looks
   the camera up, gzips playlists and lets the browser keep the init section
   an hour.
-- **Save / share**: `POST /api/clips` → `lib/clips.ts` asks MediaMTX `/get`
-  (`format=mp4`) for each camera, writes `clips/<id>/<camera>.mp4`, stores a
-  Mongo doc with a random share token. `/share/<token>` and
+- **Save / share**: `POST /api/clips` → `lib/clips.ts` writes a film of each
+  camera, `clips/<id>/<camera>.mp4` ("What a saved clip holds" below), and
+  stores a Mongo doc with a random share token. `/share/<token>` and
   `/api/clips/shared/<token>/file` are public; files are served with Range.
+  Admins and staff can delete a clip (since 2026-12-23: the bin on its card and
+  on its page, `components/delete-clip.tsx`, `DELETE /api/clips/<id>`), after a
+  question: what describes it goes first, so its link is dead at once, then
+  its videos. The clips page shows 200; "Older clips" leads to the ones before
+  them (`/clips?before=<id>`).
+- **What Save offers** (since 2026-12-24). A replay opened for a stretch offers
+  that stretch first, whole: `?at=<ms>&to=<ms>` (the court website's points),
+  or `?back=<s>` ("the last 15 s"). Only while the picture is in it, or up to
+  8 seconds behind it (`inStretch`, `lib/replay-opening.ts`); elsewhere the
+  seconds around the moment are meant. A clip is a minute at most, two minutes
+  for staff and admins (`CLIP_MAX_S`).
+- **One save is one clip**, also on weak Wi-Fi. The sheet stays open until the
+  clip is there. Pressed again after a lost answer, the page sends the same
+  number (`save`), and the server answers with the clip it has already made
+  (`saveOnce` in `lib/clips.ts`; it remembers ten minutes, in memory). The note
+  with the link stays until somebody closes it.
+- **Whose clips.** Staff and admins see all of them, a player the ones he saved
+  (`clipsOf`, by `createdBy`): the list, a clip's page, `GET /api/clips`, the
+  videos. A share link opens for everybody who has it. A downloaded video is
+  called what the clip is, the court, the day and the time, in the club's own
+  letters (`clipFileName`). The time is the club's, on the pages too: our own
+  server's clock is UTC (`byClubClock`, `lib/time.ts`).
+- **What a saved clip holds** (since 2026-12-24; `lib/clip-film.ts`,
+  `lib/clip-clock.ts`). The site copies the pictures out of the recordings
+  itself, with the replay's own index, and encodes nothing anew: a minute of a
+  1440p camera takes a tenth of a second.
+  - *No sound.* The cameras' microphones hear what people say on court, and no
+    film of this system carries that. The index knows the pictures only. So
+    clips do not come from MediaMTX's `/get` any more (it copies the sound, and
+    ends a film at the first hole), and no ffmpeg has to run. A clip saved
+    before that day still has its sound.
+  - *A hole in the recording* (the camera or the network was away): what comes
+    after it follows at once, nothing stands still. `start` and `durationSec`
+    are what the clip really shows. A film that is not simply all of the clip
+    says from which second to which it has pictures (`has`). The clip's page
+    keeps its cameras on one clock by that: one without a picture now waits,
+    with "no recording at this moment" over it.
+  - *What is missing is said* (`missing`, `components/clip-missing.tsx`): the
+    moment itself was not recorded (the replay sends it along as `at`), a
+    camera has nothing, or there is less than about nine tenths. One short
+    sentence for the one who saves, also beside the QR code on the court's
+    screen; the clip's page and its link name every camera. Nothing about a
+    line camera before and after a game: it records games only.
 - **Auth**: Auth.js credentials (bcrypt users in Mongo), JWT sessions (8 h,
   30 days with "remember me"); `proxy.ts` guards everything except the public
   prefixes **and the media GETs** (`/api/video/hls/**`, the replay playlist,
   init and segment routes), which check the session themselves with
-  `mediaAuthorized` (`lib/media-auth.ts`, since 2026-12-11): the proxy
+  `mediaRefused(req, camera)` (`lib/media-auth.ts`, since 2026-12-11; it was
+  `mediaAuthorized` until 2026-12-23): the proxy
   re-signed and re-sent the session cookie on each of ~30 media requests a
   second. It verifies the cookie (both names, chunked cookies too), keeps the
   verdict at most 60 s and never past the session's end, sets no cookie; the
@@ -718,12 +844,12 @@ specific entry in **Calls** removes any ambiguity.
 | `lib/recordings.ts` | recording-file index (kept warm in the background), run/segment cutting, playlist, init sections, segment remux |
 | `lib/replay-player.ts` | `CameraPlayer`: hls.js/native player, time ↔ wall clock, seeks, loading control, what it fetches ahead (`AHEAD`, `BEHIND`) |
 | `lib/hls-loader.ts`, `scripts/copy-hls-worker.mjs` | hls.js's light build, loaded once per page as early as possible, and its transmuxer worker (`public/hls.worker.js`, generated before every build and dev start, git-ignored) |
-| `lib/media-auth.ts` | `mediaAuthorized`: the session check of the media routes outside `proxy.ts` |
+| `lib/media-auth.ts` | `mediaRefused(req, camera)`: the session check of the media routes outside `proxy.ts`: null, or the 401 / 403 to answer |
 | `lib/replay-state.ts` | the body of `/api/replay/state`, also rendered with the replay page so its players start at once |
 | `lib/replay-opening.ts` | where a replay page opens and which camera leads (`openingFromQuery`, `openingMoment`, `openingLeader`, `shownIn`, `isHere`): shared by the console and its server page |
 | `lib/replay-preload.ts` | the leading camera's first segment and init, preloaded by the replay page's HTML (`openingPreloads`) |
 | `components/replay-console.tsx` | Shared clock, multi-camera layouts, transport, save and keyboard controls |
-| `components/review-desk.tsx`, `review-desk.css` | Elapsed match rail, on-demand call analysis, 3D pane, manual ink and projected flight |
+| `components/review-desk.tsx`, `review-desk.css` | Elapsed match rail, on-demand call analysis, 3D pane, manual ink and projected flight. The rail is the browser's own range input: its line and button have one rule for Chrome and Safari (`-webkit-slider-…`) and one for Firefox (`-moz-range-…`), a change goes into both; after a press it gives the keyboard back to the page (Space, arrows, J) |
 | `public/court-flight.svg`, `public/court-flight-still.svg` | Decorative loading illustration and reduced-motion alternative |
 | `components/live-rewind.ts`, `live-station.css`, `lib/live-transport.ts` | Buffered rewind, live layout, replay handoff and shared HLS delay |
 | `components/scrubber.tsx` | Recording filmstrip and zoom controls |
@@ -735,8 +861,18 @@ specific entry in **Calls** removes any ambiguity.
 | `app/api/video/hls/…` | live HLS proxy |
 | `app/api/clips/…` | save, list, serve clips; public shared-clip files |
 | `app/api/health`, `app/api/version` | deployment doctor (public), build id |
-| `lib/mediamtx.ts` | MediaMTX client: clip cutting (`/get`), live HLS, "who is streaming" (API) |
+| `lib/mediamtx.ts` | MediaMTX client: live HLS, "who is streaming" (API) |
+| `lib/clip-film.ts`, `lib/clip-clock.ts`, `components/clip-missing.tsx` | a saved clip's films: cut out of the recordings, without sound and without the holes; which moments each has, and what is said when some are missing (§4) |
 | `lib/clips.ts`, `lib/courts.ts`, `lib/mongodb.ts`, `lib/http.ts`, `lib/time.ts` | clips, `config/courts.json`, Mongo, file/gzip responses, clock formatting |
+| `lib/club-mode.ts`, `lib/ticket.ts`, `app/court-login/` | a court's own computer without our database: when it is on, the ticket that signs in ("On a court's own computer") |
+| `lib/ended.ts` | logins of a court's own computer that are over before their 12 hours |
+| `lib/own-club.ts`, `components/logo.tsx`, `components/club-look.tsx`, `app/club/[file]` | whose courts these are: another club's name and logo on a court's own computer |
+| `lib/entrance.ts`, `lib/chosen-cameras.ts`, `components/camera-choice.tsx`, `lib/stand-still.ts`, `components/slow-line.tsx` | a visitor outside the club: how the site knows, which one or two cameras they get, the chooser, what is said when the pictures stand still |
+| `lib/stay-awake.ts` | the screen of a tablet or phone stays on while a picture of the replay or live page plays, and five minutes after it stopped or somebody touched the page. The browser needs https for it, and Safari a touch |
+| `lib/screen-rules.ts`, `lib/screen-session.ts`, `components/screen-bar.tsx`, `components/qr-sheet.tsx` | what the court's own touch screen may open, its way back to the game, the QR code of a clip it saved |
+| `lib/clip-files.ts`, `lib/atomic.ts`, `lib/share-link.ts`, `lib/qr.ts` | clips as files, writing a file whole (also on Windows, while somebody reads it), the address of share links, the QR maker |
+| `components/site-mode.tsx`, `components/delete-clip.tsx` | which kind of site a client component is on (`useSiteMode`), deleting a clip |
+| `components/save-sheet.tsx`, `lib/copy-text.ts`, `lib/i18n/day.ts` | the save sheet; copying a link, also on plain http and on an iPhone; a day in words ("23 January") in the three languages |
 | `lib/offsets.ts`, `app/api/replay/offset` | per-camera clock offsets (Align) |
 | `lib/overlay.ts`, `app/api/overlay/…` | drawings and analytics uploaded by the court PC: checks, storage (`CLIPS_DIR/overlay/`), readers (§4 "Drawings and analytics") |
 | `components/overlay-canvas.tsx`, `lib/overlay-draw.ts` | the Drawings / Analytics canvases over each replay picture: per-camera cache, drawing in step with the frame on screen |
@@ -756,11 +892,12 @@ specific entry in **Calls** removes any ambiguity.
 | route | access | purpose |
 |---|---|---|
 | `/login`, `/share/<token>`, `/api/clips/shared/<token>/file`, `/api/version`, `/manifest.webmanifest` | public | login, shared clips, build id |
+| `/court-login?t=<ticket>&to=<page>`, `/court-login/again` | public, club mode only (else 404) | the ticket that signs in; the page that says one was old or used |
 | `/api/health` | public | env presence, `recordings.cameras` (files per camera folder; `null` = folder unreadable) |
-| `/courts`, `/courts/<slug>`, `/courts/<slug>/live`, `/clips`, `/clips/<id>` | session | pages |
+| `/courts`, `/courts/<slug>`, `/courts/<slug>/live`, `/cameras`, `/clips`, `/clips/<id>` | session; a player's clips are his own; on a court's own computer the live pages are the staff's | pages |
 | `/api/replay/state?court=<slug>` | session | per camera: epoch, recorded spans, newest moment, ended, `offsetMs` (spans include it) |
 | `PUT /api/replay/offset` `{court, camera, offsetMs}` | staff / admin | save one camera's clock offset (±30 s) |
-| `/api/replay/<camera>/index.m3u8?e=<epoch>` | session (checked in the route, `mediaAuthorized`) | replay playlist (`_HLS_skip=YES` → delta) |
+| `/api/replay/<camera>/index.m3u8?e=<epoch>` | session (checked in the route, `mediaRefused`) | replay playlist (`_HLS_skip=YES` → delta) |
 | `/api/replay/<camera>/init/<hash>.mp4` | session (in the route) | init section |
 | `/api/replay/<camera>/seg/<file>/<from>-<to>.m4s` | session (in the route) | media segment |
 | `/api/replay/<camera>/thumb/<file>/<from>.jpg` | session (in the route) | keyframe preview when enabled and available |
@@ -768,14 +905,15 @@ specific entry in **Calls** removes any ambiguity.
 | `/court/api/score` (GET; POST `{action: "point", team: "A"\|"B"}` or `{action: "undo"}`), `/court/api/events` (SSE) | companion court service | the running game's score and its live feed; `var_court` says which VAR court the game is on (`components/court-score.tsx`, since 2026-12-19) |
 | `/api/video/hls/<camera>/<file>` | session (in the route) | live HLS from MediaMTX: playlists gzipped, the init section kept by the browser an hour; MediaMTX's session gone → 404 (the page restarts that player at once), MediaMTX unreachable → 502 |
 | `/api/live/cameras?court=<slug>` | session | `{cameras, offsets?}`: the cameras the live page shows now (the club's + the publishing detector cameras) and the court's Align offsets (left out until the server has read them once); the page polls it every 6 s |
-| `/api/clips` (GET, POST), `/api/clips/<id>/file?camera=` | session | clips |
+| `/api/clips` (GET, POST), `/api/clips/<id>/file?camera=` | session; a player gets his own | clips |
+| `DELETE /api/clips/<id>` | staff / admin | delete a clip and its videos for good |
 | `PUT /api/overlay/agent/<camera>/static` | agent token (public in `proxy.ts`) | the court PC's fixed drawing of a camera (lines, wall, box), replaced |
 | `PUT /api/overlay/agent/<camera>/chunk/<minuteStartMs>` | agent token | one minute of moving drawings (people, ball, events, analytics panel), replaced as it grows |
 | `GET /api/overlay/agent/stream?path=<camera>` | agent token | `{serverNow, readyTime}`: MediaMTX's readyTime of the path, for the PC's stream-delay estimate |
 | `/api/overlay/<camera>?from=<ms>&to=<ms>` | session | `{static, chunks}` for the minutes overlapping the span (≤ 10 min, camera clock); ETag / 304 |
 | `/api/overlay/available?court=<slug>` | session | per-camera layer type and available time spans when overlays are enabled |
 | `POST /api/hifps` `{courtSlug, camera, at, before?}` | session | the 120 fps view: a request for a detector camera's seconds around `at` (camera clock), every frame; poll `/api/drawn/<id>`, pieces at `/api/drawn/<id>/file` |
-| `GET /api/drawn/agent/next?court=<slug>&kind=plain` | agent token | the court PC's 120 fps worker: the oldest 120 fps request (without `kind`: the drawn replay's queue) |
+| `GET /api/drawn/agent/next?court=<slug>&kind=plain` | agent token | the court PC's 120 fps worker: the next 120 fps request, the oldest first. Without `kind`: the drawn replay's queue, and there whose turn it is: the oldest request of whoever has the fewest waiting. One person has at most six waiting for a court; the seventh ends his oldest one, and that page says "Not drawn: too many were waiting. Choose the time again." |
 | `PUT /api/overlay/agent/marks/<court>/<run>` | agent token | one game's line calls and points (the whole list, replaced), each on its camera's recording clock |
 | `GET /api/overlay/marks?court=<slug>` | session | `{games: [{run, sides, marks}]}`: every game's calls and points kept (24 h), for the bar and the points strip |
 
@@ -784,14 +922,15 @@ specific entry in **Calls** removes any ambiguity.
 **Configuration.** Env vars (`.env.example` documents each): `MONGODB_URI`,
 `AUTH_SECRET`, `AUTH_URL`, `DEV_LOGIN_*` (dev only), `LOCAL_LOGIN` (test rigs
 only: `1` with no `MONGODB_URI` lets `DEV_LOGIN_*` sign in to a production
-build; **never set on the VPS**), `MEDIAMTX_PLAYBACK_URL`,
+build; **never set on the VPS**), `MEDIAMTX_PLAYBACK_URL` (nobody asks it since 2026-12-24),
 `MEDIAMTX_HLS_URL`, `MEDIAMTX_API_URL`, optional `MEDIAMTX_READ_USER/PASS`,
 `COURTS_FILE`, `CLIPS_DIR`, **`RECORDINGS_DIR`** (root of MediaMTX's
 `recordPath`; Docker sets `/recordings`). Server-only: `DOMAIN`,
 `PUBLISH_PASS`, optional `DRAWN_AGENT_TOKEN` (the token of the court PC's
 uploads -- drawn replay, overlays; empty = `PUBLISH_PASS`), `COURT_ASSERT_SECRET` (signs who is signed in for
 the court part /court; the same value is on the court PC, set by its `python -m court_web.site_auth --setup`;
-empty = the court part keeps its own login). Invariants: camera paths in `config/courts.json` = `paths:`
+empty = the court part keeps its own login). A court's own computer has four more ("On a court's own
+computer"); **never set `COURT_TICKET_SECRET` on the VPS**. Invariants: camera paths in `config/courts.json` = `paths:`
 in `infra/mediamtx.yml`; `retentionHours` = `recordDeleteAfter`;
 `recordFormat: fmp4`.
 
@@ -838,11 +977,199 @@ in `infra/mediamtx.yml`; `retentionHours` = `recordDeleteAfter`;
 
 **Add a court or camera:** `config/courts.json` and `paths:` in
 `infra/mediamtx.yml`, then ship. The relay's `CAMERAS=` on the club PC
-decides what is pushed.
+decides what is pushed. A court's third to ninth security camera needs
+neither (since 2026-12-23): sent as `<court>-cam3` ... `<court>-cam9` it joins
+by itself, like the detector cameras but as one of the club's own
+(`lib/courts.ts`, `infra/mediamtx.yml`).
 
 **The club PC** (AnyDesk): `Get-ScheduledTaskInfo -TaskName padel-relay`
 (LastTaskResult 0), `Get-Process ffmpeg` (one per camera), logs in
 `C:\padel-relay\logs\`. Steps and pitfalls: `infra/club-relay/README.md`.
+
+## On a court's own computer
+
+Since 2026-12-23, branch `club-video`, **not live**. The founder's decision of that day: the replay videos stay on each
+court's own computer in the club, our server keeps only data (`padel_analytics/inout/CLUB_VIDEO_PLAN_2026-12-23.md`).
+So this site can run there too, without our database: **club mode** (`lib/club-mode.ts`).
+
+**On** = `COURT_TICKET_SECRET` (32 characters or more) is set **and** `MONGODB_URI` is empty. One of the two alone
+changes nothing. Our server has the database and no such secret, so nothing of this section is on there. The court
+website starts this site, keeps it running and writes its settings
+(`padel_analytics/inout/replay_here.py` is the switch, `court_web/replay_config.py site_env()` the settings).
+
+```
+ONE COURT'S COMPUTER, IN THE CLUB                                              BROWSER
+security cameras ──────► MediaMTX ─► recordings/ ─► this site ──────┐          the court's touch screen,
+line cameras' copies ──► (this computer only)      127.0.0.1        ├─ front ◄─ phones on the club's Wi-Fi
+                          the court website (court_web) ────────────┘    ▲
+                          accounts, START, the score                     └─ our server's link ◄─ people outside the club
+                                                            /court/... = the court website, everything else = this site
+```
+
+**Signing in.** There is no login page and no accounts page here: the court website has both.
+
+1. Whoever opens a page without a session goes to `/court/go/replay?to=<that page, with its query>` (`/login` too).
+2. The court website knows the visitor (its own login, or a paired touch screen) and sends the browser back to
+   `/court-login?t=<ticket>&to=<page>`.
+3. `app/court-login/route.ts` takes the ticket (`lib/ticket.ts`) and makes an ordinary Auth.js session (`auth.ts`). An
+   old, used or false ticket shows one page with one button, "Sign in again": never a redirect loop.
+
+- The ticket has the form of `lib/court-assert.ts`: `v1.<base64url JSON>.<HMAC-SHA256>` with
+  `{aud: "replay", sub, name, role, court, jti, iat, exp}`. It is good for a minute and for one sign-in. The used ones
+  are kept in memory, and a ticket from before this site's own start is refused, so "once" holds across a restart.
+  Whoever has the court website open at another address than this one has one more field, `home`: that address, the
+  website's own port in the club (`http://192.168.66.20:8080`) or its address from anywhere (`https://<name>`, with
+  `/court` under our server's main address), for somebody who tapped "I am on the club's Wi-Fi". Until 2026-12-24 only
+  the court's touch screen had it, and a person's menu led to a second sign-in. Anything else counts as no `home` and
+  never makes a ticket bad.
+- The session has the id `court:<sub>` and the ticket's role and court. It ends 12 hours after the ticket, however
+  often it is renewed.
+- **A login can end before that.** When the court website deletes an account, gives it a new password or another role, or
+  removes a tablet, it writes that down in `COURT_ENDED_FILE`: `{"<sub>": <unix seconds>}`
+  (`court_web/replay_ticket.py end()`). Every session of that `sub` with an older ticket is then signed out everywhere
+  within 2 seconds: pages, APIs, videos, the live view, and a ticket still on its way (`lib/ended.ts`; asked in
+  `auth.ts`, `lib/media-auth.ts`, `lib/ticket.ts`). A login made afterwards is a good one. The file is looked at every
+  2 seconds at most and read only when it has changed. No file, or a broken one: nobody is signed out by it.
+- "Sign out" ends both: `POST /court/api/logout`, then `/logout` here, then `/court/` (`components/nav-links.tsx`).
+  With a `home` it goes to `<home>/#/logout` at the end, which signs out there. Every link to the court website begins
+  with `useCourtSite()` (`components/site-mode.tsx`): never write `/court/...` into a page by hand.
+- Signed out while a page is open, the page goes to the sign-in by itself (`components/session-watch.tsx`, on our
+  server too): at once when the replay is told 401, else within 30 seconds, and from there back to the moment that was on
+  screen. Once a minute at most; in between it says so and has the button.
+- A session that does not say its role is a player's (everywhere, not only here). It used to be staff.
+- **The live pages are the staff's** (and the court's own touch screen's). A player who types `/cameras` or
+  `/courts/<slug>/live` gets the replay (`proxy.ts`), and the arrow of a replay opened with `?back=` leads him to the
+  game. On our server the live pages are open to every account, as before.
+
+**The court's own touch screen** (role `screen`, always with its court) is used by players without a login. It may open
+the replay and the live cameras of its court and what those two pages ask for. Everything else is a 403, or, for a
+page, the way back to its replay: no clips, no accounts, no Align, no deleting, no other court.
+
+- The list is `lib/screen-rules.ts`. **A new page or API route is closed for the screen until it is written there.**
+  Three places ask it: `proxy.ts` (pages, APIs), `lib/media-auth.ts` (`mediaRefused(req, camera)`, the videos) and
+  `lib/screen-session.ts` (the routes whose court comes in the body or behind an id: save, drawn replay, 120 fps).
+- The front does not let this site's pages for programs out to anybody, and answers 404 for `/_next/data/...` too: that is
+  the framework's second address for every page, also for `/api/health`; this site never uses it.
+- Its pages have no menu, only "Back to the game" (`components/screen-bar.tsx`). It leads to `<home>/#/live`, the
+  address the screen came from, and without `home` to `/court/#/live`; "Game page" in the score's sheet leads to the
+  same place (`useGamePage()` in `components/site-mode.tsx`). From the replay of a game that is over it leads to that
+  game's results: the court website writes the game's number into those links (`?game=multi_...`). Port 3000 answers
+  only while the replay runs on this computer, so a screen of port 8080 must not be left there. After 3 minutes without
+  a touch it goes back by itself, while a recording plays after 15 (`data-plays` on the page), and 3 after a pause;
+  the last 20 seconds are counted on the button. It leaves only when somebody answers there (a short question first,
+  since 2026-12-24): without an answer it stays on the replay, the bar says so, and it asks again every 5 seconds. Before,
+  a cut of the network left it on the browser's own error page, which has no way back.
+- What somebody marks or switches there (marked moments, the timeline, 120 fps) belongs to one game, the one that is on
+  or the one that is watched again: the next group finds a page nobody has touched (`lib/kept.ts`). In a person's own
+  browser it stays.
+- It may save a clip: a minute at most, 30 an hour. Then it shows the clip's share link as a QR code
+  (`components/qr-sheet.tsx`; `lib/qr.ts` makes it here on the server, without a library).
+
+**Outside the club: one or two cameras at a time.** Every picture that somebody outside sees goes out through the club's
+own internet line (about 20 Mbit/s of upload; one camera is about 5). So the founder decided: outside, people watch
+saved clips and one or two cameras; all of them only in the club.
+
+- *Who is outside.* The front has two doors, the club's network and our server's link. It writes
+  `X-Padel-Entrance: outside` on every request of the link and takes that header away from whatever a visitor sends, at
+  both doors. `lib/entrance.ts` is the one place that reads it, in club mode only.
+- *Which cameras.* The server decides (`lib/chosen-cameras.ts`) and gives the replay and the live page only these, so no
+  script of theirs starts a third player: `?cams=<a>,<b>` in the address, else what this visitor chose last on this
+  court (cookie `var_cams_<court>`), else the court's two ends. A name that is not a camera of this court is passed
+  over; `?camera=` (a link to one camera's replay) is one of the two. `/api/live/cameras` answers the same, and `all`
+  beside it: what may be chosen now.
+- *The chooser* (`components/camera-choice.tsx`) opens from the button "2 / 8", or from a picture's name, and then that
+  picture is the one that changes. It shows a small still of every camera: `/api/replay/<camera>/thumb/at/<ms>.jpg` and
+  `.../at/now.jpg`, made here by the timeline's own thumbnails; without them the names alone. The picture that stays
+  plays on while the other one changes. A court with one camera has nothing to choose, and no button.
+- *Everything else knows all cameras:* the calls, the points, the 3D's moment. A saved clip holds every camera, because
+  it is cut on this computer. The clip's page and its share page show two angles at a time; another one loads when it is
+  tapped.
+- *The club's line.* The front lets all videos for people outside, of both websites, take a set number of Mbit/s
+  together, in equal shares (Admin → This PC, 12 when nobody changed it, 0 = no limit; `court_web/front.mjs film()`).
+  Everything else goes at once, and in the club nothing is held back. When the pictures stood still for 6 seconds of the
+  last 30 for want of data, in one piece or in many short stops, one sentence at the foot of the picture says that the
+  line is too slow and offers to keep one camera (`lib/stand-still.ts`): on the replay, the live and the clip pages, with
+  one camera too. After 8 seconds without a stop it goes. The first 3 seconds of a jump do not count.
+- *What is not locked:* somebody who types a third camera's video address by hand gets that video, and a player a live
+  one's. The line's limit counts it too.
+
+**Files instead of the database.**
+
+| what | where |
+|---|---|
+| saved clips | `CLIPS_DIR/<24 hex digits>/`: one MP4 per camera as before, and `clip.json`, what the database would hold. It is written last, so a folder without one is an unfinished save. A failed save removes its folder; what a crash left goes at the next start, once it is an hour old (`lib/clip-files.ts`) |
+| Align | `OFFSETS_FILE`: `{"<camera>": {"offsetMs", "updatedAt", "updatedBy"}}`, written whole. Missing or broken = no corrections, never an error; the next save keeps a broken one beside it as `.broken` (`lib/offsets.ts`) |
+
+- Clips go by themselves after `CLIP_KEEP_DAYS` (at the start and once a day), and the clips page says so. Some go
+  earlier when all of them together take more than `CLIP_KEEP_GB` (also looked at after every save), because a busy
+  court's clips would push its recordings out: each time the oldest clip of whoever holds the most. One account that saves
+  and saves loses its own as soon as it holds the most; whoever holds the most can lose the oldest to somebody else's new
+  one. So every date the pages promise is "at the latest".
+- Only a folder with a clip's name is ever removed: never a link to another folder, never what else lies in
+  `CLIPS_DIR`. More than 20 folders without a `clip.json` are not a crash's (somebody pointed `CLIPS_DIR` at our
+  server's clips): they stay, and the log says so.
+- `CLIPS_DIR/drawn` is emptied at the start.
+- A save does not need the media server: it reads the recordings on the disk ("What a saved clip holds", §4).
+
+**A court without line cameras.** The court website writes `"calls": false` for it into the courts file. Its replay then
+has no 3D, Stats, Calls and Drawings, and when no court of the file has calls, the menu has no Highlights. On our server
+the key is absent and nothing changes.
+
+**A long video comes in pieces.** In club mode a request without an end (`Range: bytes=N-`) gets 1 MB at most
+(`lib/http.ts`); the player asks for the next piece by itself. In the club a browser opens six connections, and six
+cameras of a 30-second clip held all of them: everything else on the page waited 14 seconds.
+
+**The recordings may change under this site while it runs.** The court website may rename them (a wrong time zone, only
+while the media server is stopped) or delete some (a clock that was put back). This site then builds its list again by
+itself. How old an answer is goes by `performance.now()`, not by the computer's clock (`lib/recordings.ts`,
+`lib/courts.ts`, `lib/mediamtx.ts`): when Windows puts the clock back, the replay goes on at once.
+
+**Share links** begin with `PUBLIC_URL` when it is set. Without it they begin with the address in the browser, and the
+pages say that the link opens on the club's Wi-Fi only. When the screen itself has the site open as 127.0.0.1, which on
+a phone would be the phone, the link gets this computer's address in the club's network (`lib/share-link.ts`).
+
+| setting (beside those of §7) | |
+|---|---|
+| `COURT_TICKET_SECRET` | signs the tickets; the court website has the same one (`replay_here.secrets()`) |
+| `OFFSETS_FILE` | the camera corrections, one JSON file; not in the folder of the videos |
+| `PUBLIC_URL` | what share links begin with, e.g. `https://court1.example.com`; may be empty |
+| `CLIP_KEEP_DAYS` | how many days a clip stays; empty = until somebody deletes it |
+| `CLIP_KEEP_GB` | how much room all clips may take together; beyond it the oldest of whoever holds the most go; empty = no limit |
+| `COURT_ENDED_FILE` | the logins that ended before their time, written by the court website; empty = none does |
+| `CLUB_NAME`, `CLUB_LOGO`, `CLUB_BADGE` | a club that is not the first one: its name, its logo and a small square picture of it (PNG files); empty = "Padel Center Baku", as on our own server |
+| never set there | `AUTH_URL`, `LOCAL_LOGIN`, `DEV_LOGIN_*`, `COURT_ASSERT_SECRET` |
+
+**Another club's name and logo.** The pages show the first club, because our own server shows its courts. On a court's own
+computer in another club the court website hands over that club's (`court_web/club.py`; Admin → Settings → This club), and
+starts this site again, between games, when they change. `lib/own-club.ts` is the one place that reads them, on the
+server only: a page takes `<Logo />` from `components/logo.tsx`, a client component asks `components/club-look.tsx`. Never
+write a club's name or logo into a page or a text table. `node scripts/checks/own-club-check.mjs` asks for every page and
+file as another club and looks for the first one's in it.
+
+**Node 24.16 or newer, and never 22.** On Windows an older one can end by itself at any connection it opens, without a
+word in any log: a fault in its own network code (`lib/node-version.ts` explains it). Measured 2026-12-23: on Node 24.15
+this site ended in 58 of 80 starts within 2,000 new connections to the media server (after 28 to 976 of them), on 24.19
+in none of 40. MediaMTX keeps its connections open, so the site opens far fewer in real use, but every new one is a
+risk. The site names such a Node in its log at the start. The one that counts is the `node.exe` in the package the court
+website starts (`court_web/replay_package.py make --node`). Our own server is Linux: the fault is not in it.
+
+**Look at it:** `pnpm build`, then `node scripts/checks/club-mode-check.mjs`. It starts the build by itself with scratch
+folders and a stand-in for the media server, needs no camera and no internet, and takes seven minutes. Started
+from a folder with `playwright-core` (scripts/checks/README.md) it also looks at the pages and the pictures in a real
+Chrome (parts 14 to 22; part 20 in Firefox too, when Playwright has its own); from anywhere else those say SKIP. It
+proves all of the above, every refusal too, and that without the secret, or with a database beside it, the site behaves
+as before. **Run it after every change to sign-in, clips or the screen's pages.** A line "AGAIN part 3" is
+the Node fault above, not this site's: that part was run once more.
+
+**When you change a page:** it now has two lives, and in club mode two kinds of visitors. `useSiteMode()`
+(`components/site-mode.tsx`) says which one a client component is in, and `outside` whether its visitor is; what our own
+server sends must not change by a byte when only club mode needs something else. (A new property that is `undefined` is
+written into the page too: give it with a conditional spread.) A new page with videos: never more than two at once when
+`outside`.
+
+**Not tried yet:** real security cameras, a real touch screen, tablet or phone, a phone reading the QR code from
+the screen (a program read it back), and a real visitor on a club's real internet line. COMMIT_LOG 2026-12-23 says what
+was measured.
 
 ## 8. When something is wrong
 
@@ -855,7 +1182,9 @@ decides what is pushed.
 | Courts says "media server unreachable" | `mediamtx` container down | `… ps`, `… logs mediamtx`, `… up -d mediamtx web` |
 | One tile says "no recording at this moment" | that camera has a gap there (the relay lost one camera) | relay log for that camera on the club PC |
 | Tiles say "reconnecting…" for a second or two | the server restarted (new epoch) | none; the page restarts its players |
-| "This browser cannot play the replay stream" | no MSE and no native HLS | Chrome, Edge, Safari, Firefox all work |
+| "This browser cannot play the replay stream" | no MSE and no native HLS | a browser of the last years |
+| "This browser cannot show the camera's pictures" | the cameras send H.265 and this browser has no decoder for it: a Chrome on a computer whose graphics chip has none, some Firefox. Tried 2026-12-24: Chrome and Edge on a computer with one show it; a Chrome without it and the test tool's Firefox do not (an installed Firefox and Safari were not tried) | Chrome or Edge on another computer, Safari, a phone. The line cameras send H.264: every browser shows them |
+| About every 85 minutes the picture of every camera stands still for a second, on all of them at the same moment | the club's recorder puts its own clock right | nothing: no picture is missing |
 | Something odd only on an iPhone / iPad | untested engine path | try the page with `?engine=native`, then `?engine=hls`; report which works |
 | Stutter with both cameras on a phone | two 4 Mbps streams need ~9 Mbps | focus one camera ("North end" / "South end"); lasting fix in §10 |
 | South end smears fast balls | channel 8 shutter still automatic | next club visit, §10 |
@@ -863,6 +1192,11 @@ decides what is pushed.
 | A detector camera with a new name is refused (`… logs mediamtx`: "path '…' is not configured") | MediaMTX still runs the config from before 2026-11-03 (four fixed names) | the `--force-recreate mediamtx` step of §7 |
 | Detector tile stutters or freezes, the detector itself fine | the club's upload cannot carry the streams (the `fifo` drops) | lower `--var-kbps` / `--var-fps` on the detector PC; check the club's upload speed |
 | Detector and club cameras show different moments | offsets not set, or changed (a relay restart) | Align on the replay page, Save for everyone |
+| On a court's own computer every sign-in ends on "Sign in again" | the two sites do not have the same `COURT_TICKET_SECRET` (one still runs with older settings), or their clocks differ (they must be on one computer) | start both again; `replay_here.secrets()` is where both read it |
+| On a court's own computer somebody in the club gets two cameras and a chooser | the outside address is open there: that is our server's link, the other door | in the club use the court computer's own address (Admin → This PC shows both) |
+| Outside the club the pictures keep standing still | the club's upload is full, or the limit is too low for so many visitors | Admin → This PC: the line about videos to people outside the club; one camera is about 5 Mbit/s |
+| On a court's own computer a page of this site answers 404 for `/court/...` | the front is not in between: the visitor is on this site's own port | use the court's one address; `court_web/front.mjs` |
+| On a court's own computer this site ends now and then, nothing in its log (exit code 0xC0000409, -1073740791, in Git Bash 127) | its Node is older than 24.16; the log says so at the start | a package with a newer `node.exe` ("On a court's own computer") |
 
 ## 9. Changing and verifying
 
@@ -874,9 +1208,11 @@ production build (pin it to a few cores on this PC: under 60 % CPU or it
 overheats). **Restart the dev server after editing `lib/recordings.ts`**
 (its index survives hot reloads).
 
-Run `node --import tsx --test scripts/checks/transport-check.ts` for eight
+Run `node --import tsx --test scripts/checks/transport-check.ts` for thirty-six
 offline tests covering HLS eligibility, the shared clock, fallback, handoff,
-replay request overlap, init hints, the preloaded first segment and seek reuse. For browser setup see
+replay request overlap, init hints, the preloaded first segment, seek reuse, which camera the clock goes on with,
+a moment nobody recorded or that was deleted, a hole, a time of the day, "Live" and the number beside it, the score of now, the words of a failed request, cameras that stopped, the score sheet's taps on weak Wi-Fi, the picture of the moment
+asked for, one picture on and back in Chrome and Firefox, a hole in the internet line, a line too slow, the screen that stays on, a live camera that comes back and a browser without the cameras' format. For browser setup see
 [scripts/checks/README.md](scripts/checks/README.md). Older layout checks
 may target earlier labels and control positions.
 
@@ -950,6 +1286,35 @@ only at 563 ms (when the page's code runs, CPU-bound), the playlist at 751
 a club camera leading (2 s segments, ~twice the bytes; the simulation's club
 cameras send nothing).
 
+### The page that never came (2026-12-24)
+
+On the saved-clips page a new language, or a clip that was deleted, often did
+not show until somebody loaded the page again: 2 of 9 language changes showed,
+measured in Chrome with 40 clips. The server had answered, whole and at once.
+The page had the answer and did not draw it, and a link tapped then did nothing.
+
+The cause is React, not our pages. Next.js 16.2 brings React 19.3.0-canary of
+17 March 2026, which drops the wake-up of a waiting update when it comes while
+React is drawing ([react#37805](https://github.com/react/react/issues/37805)).
+React repaired it a week later ([#36134](https://github.com/react/react/pull/36134));
+no 16.2 release has the repair.
+
+- `patches/next@16.2.10.patch` puts React's own repair, one line, into the two
+  react-dom files of our exact version; pnpm applies it when it installs
+  (`patchedDependencies` in `pnpm-workspace.yaml`, `COPY patches` in the
+  `Dockerfile`). `packageManager` in `package.json` names the pnpm that all of
+  this was tested with; without it the server's build takes the newest one,
+  another major version since then (12.30.1 was tried on 25 December 2026: it
+  installs and repairs the same).
+- `scripts/check-react-repair.mjs` runs before every build and stops one that
+  has the old React: **"run pnpm install"** then means exactly that, once in
+  each copy of this folder.
+- With the repair 15 of 15 changes showed. `club-mode-check.mjs` part 15 tests
+  it in Chrome (six changes of the language, five deletions, a clip's own page).
+- When Next.js is updated: another 16.2 needs the patch made for its number.
+  From 16.3 on the patch, the check and their three places can go, when part 15
+  passes without them.
+
 ### Look and brand (since 2026-10-28)
 
 The site wears **Padel Center Baku**'s brand, taken from padelcenter.az:
@@ -1020,15 +1385,29 @@ The pieces that make it hold, all in `globals.css`:
   screen use `calc(100dvh - var(--chrome-top))`, so the home-screen app on
   an iPhone (status bar over the page) keeps its header. The body pads
   `safe-area-inset-left/right` (a notched phone on its side).
-- `--tiles-min`: the pictures' floor (38dvh; 26dvh on short upright phones;
+- `--tiles-min`: the pictures' floor (38dvh; 17dvh on short upright phones;
   30dvh on a phone on its side). They grow into whatever the controls leave.
-- Variants: `short:` (on its side, ≤ 520 px high: no header, 36 px
-  controls, one sliding control row, a single speed button that cycles,
+- **The replay on phones since 2026-12-24** (`components/review-desk.css`;
+  part 22 of `club-mode-check.mjs` measures it in three languages). Upright,
+  every button is on the screen from 553 px of height on, which is what
+  Safari's bars leave: the row used to slide there, and nobody found Save.
+  Under 640 px it has two rows and one speed button, above it three. On its
+  side a phone shows a top line, the picture and one row of buttons; the
+  timeline, its previews and the range chips are not drawn (`timeline` in
+  `replay-console.tsx`; the viewer's own switch is not touched). Full screen
+  is the picture and that row.
+- Variants: `short:` (on its side: ≤ 520 px high and ≥ 480 px wide, because
+  an upright phone with its keyboard open is wider than high too: no header, 36 px
+  controls, one control row, a single speed button that cycles,
   ±1 s and the timeline toggle hidden, two-column save sheet), `desk:` (a
   mouse or trackpad is present: keyboard hints and the shortcut card only
   then, so a touch-only iPad does not show them), `max-[359px]:` (the
   320 px iPhone SE hides ±1 s and the timeline toggle), and under 400 px the
   replay buttons lose some padding.
+- Under 480 px no button of the row is narrower than 33 px, and the first two
+  rows take the whole width (end of `review-desk.css`). A window that somebody
+  types into stands by itself in the console (`GoToTime`, `useScoreSheet`): what
+  is drawn only on one shape of the page goes away when the keyboard comes.
 - The replay console has `overflow-x: hidden`: a focused button can no
   longer slide it sideways on a narrow phone.
 
@@ -1059,6 +1438,17 @@ COMMIT_LOG 2026-12-11 (2)). Not yet seen with real cameras: the club relay
 was off and no detector camera published that day (`/api/health`: 0 files
 per camera). Next time the cameras stream: the live and replay pages on a
 tablet, signed in.
+
+**Found 2026-12-23 while building club mode, older, left as it is on our
+server** (none of it is in club mode):
+- the data of a public share page holds who saved the clip (`createdBy`, an
+  email); the page does not show it, but its source has it;
+- `CLIPS_DIR/drawn` keeps the pieces from before a restart for ever;
+- a save that fails leaves its folder with the videos cut so far;
+- a recorder that hangs holds a save for fetch's own five minutes;
+- players see **Align**, though the server refuses their save;
+- on a 360-390 px phone in Azerbaijani and Russian the replay's last tab runs
+  off the screen (`.club-site` in `app/globals.css` has the repair).
 
 Open, roughly in order:
 
@@ -1145,3 +1535,4 @@ Open, roughly in order:
 | 2026-12-11 | live and replay made fast with six cameras at full quality (the owner: "unbearable"): one-GOP segments, one opening moment, small fetch-ahead budgets, followers released on the leader's segment, live at one common delay on whole segments, media routes outside the proxy, the index kept warm, hls.js light + its worker; replay opens in 2.3 s instead of 3.9–18 s on 20 Mbit/s, live stays ~4 s behind instead of drifting to 13 s (§9) |
 | 2026-12-13 | Courtside controls and lower live delay (`521e0ba`), precise handoff and faster angle changes (`6571c80`), on-demand 3D status and reduced-motion loading (`8eed690`). |
 | 2026-12-13 | the replay page's HTML preloads the leading camera's first segment (`lib/replay-preload.ts`, the opening shared in `lib/replay-opening.ts`): first picture on a phone profile 1.27–1.35 s instead of 1.84–1.97 s, LAN unchanged; not deployed |
+| 2026-12-23 | club mode: the same site on a court's own computer, without our database (sign-in by ticket from the court website, the court's touch screen, clips and corrections as files); deleting a clip; up to nine security cameras a court; not live ("On a court's own computer") |

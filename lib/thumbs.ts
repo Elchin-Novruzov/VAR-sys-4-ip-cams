@@ -702,6 +702,24 @@ export async function thumbnail(camera: string, file: string, from: number, sign
   return wait(st, w, signal);
 }
 
+/** The picture of a camera at about moment `at` (ms, on the camera's own recording clock): the last keyframe up to it.
+ *  For the list of cameras a visitor outside the club chooses from (components/camera-choice.tsx). Null when nothing
+ *  was recorded within STILL_REACH_MS of it: an older picture would pass for that moment. */
+export async function stillAt(camera: string, at: number, signal?: AbortSignal): Promise<Buffer | null> {
+  const ch = (await replayIndex(camera)).chunks;
+  let lo = 0;
+  let hi = ch.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (ch[mid].wall <= at) lo = mid + 1;
+    else hi = mid;
+  }
+  // (in a gap, or before the first one: the next keyframe, when that one is near)
+  const c = [ch[lo - 1], ch[lo]].find((x) => x && Math.abs(x.wall - at) <= STILL_REACH_MS);
+  return c ? thumbnail(camera, c.file.name, c.from, signal) : null;
+}
+const STILL_REACH_MS = 60_000;
+
 async function wait(st: State, w: Want, signal?: AbortSignal): Promise<Buffer | null> {
   if (signal?.aborted) return null;
   w.waiters++;

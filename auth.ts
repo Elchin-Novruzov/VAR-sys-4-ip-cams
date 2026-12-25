@@ -1,9 +1,13 @@
 import NextAuth from "next-auth";
+import type { Provider } from "next-auth/providers";
 import Credentials from "next-auth/providers/credentials";
 import { encode as defaultEncode } from "next-auth/jwt";
 import { CredentialsSignin } from "next-auth";
 import { compare } from "bcryptjs";
 import { failed, findLogin, succeeded, throttled } from "@/lib/accounts";
+import { clubMode } from "@/lib/club-mode";
+import { loginEnded } from "@/lib/ended";
+import { TICKET_SESSION_S, takeTicket } from "@/lib/ticket";
 
 // Same session policy as the labeling site: "remember me" controls the JWT's
 // own exp claim; the cookie itself is always set for REMEMBER_MAX_AGE.
@@ -36,6 +40,53 @@ export class Throttled extends CredentialsSignin {
   code = "throttled";
 }
 
+/** The login page's way in: a name and a password of our database. */
+const byPassword = Credentials({
+  credentials: {
+    // an email or, since 2026-12-09, a name (lib/accounts.ts findLogin); the field keeps its name
+    email: { label: "Email or name", type: "text" },
+    password: { label: "Password", type: "password" },
+    remember: { label: "Remember me", type: "text" },
+  },
+  authorize: async (credentials, request) => {
+    const login = credentials?.email;
+    const password = credentials?.password;
+    if (typeof login !== "string" || typeof password !== "string") return null;
+    const remember = credentials.remember === "true";
+
+    const dev = devLogin(login, password);
+    if (dev) return { ...dev, remember };
+
+    // five wrong tries per login (twenty per address) in five minutes, then wait (lib/accounts.ts)
+    const address = (request?.headers?.get("x-forwarded-for") ?? "").split(",")[0].trim() || "?";
+    if (throttled(login, address)) throw new Throttled();
+    const user = await findLogin(login);
+    const valid = user ? await compare(password, user.passwordHash) : false;
+    if (!user || !valid) {
+      failed(login, address);
+      return null;
+    }
+    succeeded(login);
+    return { id: user._id!.toString(), email: user.email ?? null, name: user.name, role: user.role, remember };
+  },
+});
+
+/** A ticket's visitor has this before his name in the court website: never one of our database's ids. */
+const COURT_ID = "court:";
+
+/** The way in of club mode (lib/club-mode.ts): the court website's signed ticket, used once (lib/ticket.ts,
+ *  app/court-login/route.ts). The name and the role are the ticket's; there is no user to look up here. */
+const byTicket = Credentials({
+  id: "court-ticket",
+  name: "Court website",
+  credentials: { ticket: { label: "Ticket", type: "text" } },
+  authorize: async (credentials) => {
+    const t = takeTicket(credentials?.ticket);
+    if (!t) return null;
+    return { id: `${COURT_ID}${t.sub}`, name: t.name, role: t.role, court: t.court, home: t.home, endAt: t.iat + TICKET_SESSION_S };
+  },
+});
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   session: { strategy: "jwt", maxAge: REMEMBER_MAX_AGE },
   pages: { signIn: "/login" },
@@ -43,54 +94,46 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   jwt: {
     encode: async (params) => {
       const remember = params.token?.remember === true;
-      const maxAge = remember ? REMEMBER_MAX_AGE : DEFAULT_MAX_AGE;
+      const endAt = params.token?.endAt;
+      const maxAge =
+        typeof endAt === "number"
+          ? Math.max(1, Math.floor(endAt - Date.now() / 1000)) // a ticket's session: what is left of it, never more
+          : remember
+            ? REMEMBER_MAX_AGE
+            : DEFAULT_MAX_AGE;
       return defaultEncode({ ...params, maxAge });
     },
   },
-  providers: [
-    Credentials({
-      credentials: {
-        // an email or, since 2026-12-09, a name (lib/accounts.ts findLogin); the field keeps its name
-        email: { label: "Email or name", type: "text" },
-        password: { label: "Password", type: "password" },
-        remember: { label: "Remember me", type: "text" },
-      },
-      authorize: async (credentials, request) => {
-        const login = credentials?.email;
-        const password = credentials?.password;
-        if (typeof login !== "string" || typeof password !== "string") return null;
-        const remember = credentials.remember === "true";
-
-        const dev = devLogin(login, password);
-        if (dev) return { ...dev, remember };
-
-        // five wrong tries per login (twenty per address) in five minutes, then wait (lib/accounts.ts)
-        const address = (request?.headers?.get("x-forwarded-for") ?? "").split(",")[0].trim() || "?";
-        if (throttled(login, address)) throw new Throttled();
-        const user = await findLogin(login);
-        const valid = user ? await compare(password, user.passwordHash) : false;
-        if (!user || !valid) {
-          failed(login, address);
-          return null;
-        }
-        succeeded(login);
-        return { id: user._id!.toString(), email: user.email ?? null, name: user.name, role: user.role, remember };
-      },
-    }),
-  ],
+  // one way in, never both: a site with the database has no ticket login, a court's own computer no password login
+  providers: [clubMode() ? byTicket : byPassword] as Provider[],
   callbacks: {
     jwt({ token, user }) {
       if (user) {
         token.id = user.id;
-        token.role = user.role ?? "staff";
+        // without a role: the lowest one, never staff (every account has one, and every session since the first
+        // version of this site carries the role it was signed in with)
+        token.role = user.role ?? "player";
         token.remember = user.remember ?? false;
+        if (user.endAt) {
+          token.court = user.court ?? null;
+          token.home = user.home; // (undefined is not written into the session)
+          token.endAt = user.endAt;
+        }
+      }
+      // every page renews the session; a ticket's session still ends 12 hours after its ticket (null = signed out),
+      // or at once when the court website has ended that login (lib/ended.ts)
+      if (typeof token.endAt === "number") {
+        if (Date.now() / 1000 >= token.endAt) return null;
+        if (loginEnded(String(token.id).slice(COURT_ID.length), token.endAt - TICKET_SESSION_S)) return null;
       }
       return token;
     },
     session({ session, token }) {
       if (session.user && token.id) {
         session.user.id = token.id;
-        session.user.role = token.role ?? "staff";
+        session.user.role = token.role ?? "player";
+        if (typeof token.endAt === "number") session.user.court = token.court ?? null;
+        if (token.home) session.user.home = token.home;
       }
       return session;
     },

@@ -14,6 +14,9 @@
 .cs-chip .cs-cg { color: var(--muted); font-size: 17px; }
 .cs-chip .cs-cp { min-width: 1.6em; text-align: center; color: var(--accent); font-size: 20px; overflow: hidden; }
 .cs-chip .cs-dash { color: var(--line-strong); }
+/* the replay stands at a moment of before: the word first, and the score without the light of the one on screen */
+.cs-chip .cs-now { padding-right: 9px; border-right: 1px solid var(--line-strong); color: var(--text); font-size: 13px; font-weight: 650; }
+.cs-chip.is-now .cs-cp { color: var(--muted); }
 .cs-bar { display: block; flex: none; width: 4px; height: 18px; border-radius: 2px; background: var(--team-a); }
 .cs-bar.cs-B, .cs-B .cs-bar { background: var(--team-b); }
 /* beside Calls / Drawings in the replay console's row: the row's own heights and padding (they shrink on a phone
@@ -41,7 +44,7 @@
 @media (max-width: 639px), (max-height: 520px) {
   .cs-layer { pointer-events: auto; background: rgba(0, 0, 0, .45); }
   .cs-sheet { top: auto; bottom: 0; right: 0; left: 0; width: auto; border-radius: 18px 18px 0 0;
-    padding-bottom: max(16px, env(safe-area-inset-bottom)); animation-name: cs-up; }
+    max-height: 100%; overflow-y: auto; padding-bottom: max(16px, env(safe-area-inset-bottom)); animation-name: cs-up; }
   @keyframes cs-up { from { transform: translateY(40px); opacity: 0; } }
 }
 .cs-head { display: flex; align-items: center; gap: 8px; }
@@ -60,26 +63,41 @@
 .cs-games { text-align: center; font-size: 32px; overflow: hidden; }
 .cs-pts { padding: 7px 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: center;
   font-size: 36px; color: var(--accent); overflow: hidden; }
-.cs-plus { min-height: 52px; border-radius: 12px; font-size: 20px; font-weight: 800; cursor: pointer; color: var(--team-a);
+.cs-row .cs-plus { min-height: 52px; }      /* (stronger than the 40 and 36 px that a phone's other buttons get in globals.css: this one is pressed in the middle of a game) */
+.cs-plus { border-radius: 12px; font-size: 20px; font-weight: 800; cursor: pointer; color: var(--team-a);
   border: 1px solid color-mix(in srgb, var(--team-a) 55%, transparent); background: color-mix(in srgb, var(--team-a) 12%, transparent); }
 .cs-plus.cs-B { color: var(--team-b); border-color: color-mix(in srgb, var(--team-b) 55%, transparent);
   background: color-mix(in srgb, var(--team-b) 12%, transparent); }
-.cs-plus:hover:enabled { border-color: currentColor; }
-.cs-plus:active:enabled { transform: scale(.94); }
-.cs-plus:disabled, .cs-undo:disabled { opacity: .45; cursor: default; }
+.cs-plus:hover:enabled:not([aria-disabled="true"]) { border-color: currentColor; }
+.cs-plus:active:enabled:not([aria-disabled="true"]) { transform: scale(.94); }
+.cs-plus:is(:disabled, [aria-disabled="true"]), .cs-undo:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: default; }
 .cs-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .cs-undo, .cs-game, .cs-note button {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px;
   border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
 }
 .cs-game { margin-left: auto; text-decoration: none; }
-.cs-undo:hover:enabled, .cs-game:hover { border-color: var(--accent); }
+.cs-undo:hover:enabled:not([aria-disabled="true"]), .cs-game:hover { border-color: var(--accent); }
 .cs-undo svg, .cs-game svg, .cs-note svg { width: 16px; height: 16px; }
-.cs-last { color: var(--muted); font-size: 13px; }
+/* What is said of the last point has one line of its own at all times: between the buttons a long name pushed "Game page" to another line, under the finger. (Only a phone held sideways has no height for it, but width) */
+.cs-last { order: 1; flex: 1 0 100%; min-width: 0; min-height: 1.3em; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 480px) and (max-height: 520px) { .cs-last { order: 0; flex: 1 1 0; min-height: 0; } }
 .cs-note, .cs-toast { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
   padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--ok-bg); color: var(--ok-text); font-size: 14px; font-weight: 600;
   animation: cs-in .2s ease-out; }
 .cs-note.is-bad, .cs-toast.is-bad { background: var(--danger-bg); color: var(--danger-text); }
+.cs-note button { flex: none; white-space: nowrap; }      /* (the sentence beside it takes the lines) */
+/* At the bottom edge the sheet grows upwards: with the message at its end every row moved up under the finger, and the next tap on A's +1 gave B the point, on B's it left for the game's
+   page (2026-12-25). So there the message stands above everything, on the sheet's upper edge (between the head and the rows its "Undo" came to lie where the X had been: "+1", X, and the point
+   was gone) */
+@media (max-width: 639px), (max-height: 520px) {
+  .cs-sheet { display: flex; flex-direction: column; }
+  .cs-note { order: -1; margin: 0 0 6px; }
+}
+/* A phone held sideways has 260 to 390 px, and the sheet takes 284 of them: above its edge nobody would see the message. There it lies over the title, and the X beside it stays where it is */
+@media (max-height: 400px) {
+  .cs-note { position: absolute; z-index: 1; top: 10px; left: 16px; right: 68px; min-height: 52px; margin: 0; padding: 4px 4px 4px 14px; line-height: 1.3; }
+}
 .cs-toast { position: fixed; z-index: 80; right: 16px; top: calc(var(--chrome-top) + 64px); margin: 0; padding: 10px 16px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, .5); pointer-events: none; }
 @media (max-width: 639px) { .cs-toast { left: 12px; right: 12px; top: auto; bottom: max(12px, env(safe-area-inset-bottom)); } }

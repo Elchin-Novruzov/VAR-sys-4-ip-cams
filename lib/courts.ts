@@ -7,7 +7,9 @@ import type { CameraConfig, CourtConfig, CourtsFile } from "./types";
 /** Every page and video request asks for the camera list (getCamera is the
  *  path check of every video route): what it reads is kept on globalThis --
  *  the dev server gives each route its own copy of this module -- so one
- *  look at the disk and one MediaMTX request serve all of them. */
+ *  look at the disk and one MediaMTX request serve all of them. The ages are
+ *  by performance.now(): the computer's clock may be put right at any moment
+ *  (lib/recordings.ts, lastRefresh). */
 type CourtsState = {
   config?: { mtimeMs: number; checkedAt: number; courts: CourtConfig[] };
   detectors: { paths: string[] | null; at: number; loading: Promise<string[]> | null };
@@ -30,7 +32,7 @@ const CONFIG_CHECK_MS = 1000;
  *  re-read when it changes, so an edit does not need a restart. */
 async function configuredCourts(): Promise<CourtConfig[]> {
   const s = state();
-  const now = Date.now();
+  const now = performance.now();
   if (s.config && now - s.config.checkedAt < CONFIG_CHECK_MS) return s.config.courts;
   const p = courtsPath();
   const st = await stat(p);
@@ -51,6 +53,11 @@ async function configuredCourts(): Promise<CourtConfig[]> {
  *  cameras. The listed ones keep their labels. infra/mediamtx.yml accepts
  *  the same names (its `~^court[0-9]+-det-` path). */
 export const DETECTOR_PATH_RE = /^(.+?)-det-([a-z0-9][a-z0-9_-]{0,23})$/;
+/** The third to ninth security camera of a court (2026-12-23: a court has four to six, not only one behind each end):
+ *  `<court>-cam3` ... `<court>-cam9`. The first two are `<court>-north` and `<court>-south`. They join by themselves
+ *  like the detector cameras, but as the club's own (group "var"). */
+export const EXTRA_CAMERA_RE = /^(.+)-cam([3-9])$/;
+const joins = (p: string) => DETECTOR_PATH_RE.test(p) || EXTRA_CAMERA_RE.test(p);
 /** The detector list is used as it is while younger than this... */
 const DETECTORS_FRESH_MS = 2000;
 /** ...and answered at once up to this age while one shared look refreshes it
@@ -79,11 +86,11 @@ async function scanDetectors(): Promise<string[]> {
   // last file is deleted, and a camera of a test court ("local1") stayed listed for days (2026-12-07)
   const recorded = await Promise.all(
     folders
-      .filter((f) => DETECTOR_PATH_RE.test(f))
+      .filter(joins)
       .map(async (f) => ((await hasRecording(path.join(recordingsDir(), f))) ? f : null)),
   );
   return [...new Set([...publishing, ...recorded.filter((f): f is string => f !== null)])]
-    .filter((p) => DETECTOR_PATH_RE.test(p))
+    .filter(joins)
     .sort();
 }
 
@@ -94,12 +101,12 @@ async function scanDetectors(): Promise<string[]> {
  *  meanwhile started its own. */
 async function detectorPaths(): Promise<string[]> {
   const d = state().detectors;
-  const age = Date.now() - d.at;
+  const age = performance.now() - d.at;
   if (d.paths && age < DETECTORS_FRESH_MS) return d.paths;
   const loading = (d.loading ??= scanDetectors()
     .then((paths) => {
       d.paths = paths;
-      d.at = Date.now();
+      d.at = performance.now();
       return paths;
     })
     .catch(() => d.paths ?? [])
@@ -113,17 +120,23 @@ async function detectorPaths(): Promise<string[]> {
 function withDetectors(court: CourtConfig, paths: string[]): CourtConfig {
   const listed = new Set(court.cameras.map((c) => c.path));
   const extra: CameraConfig[] = [];
+  const club: CameraConfig[] = [];
   for (const p of paths) {
+    if (listed.has(p)) continue;
     const m = DETECTOR_PATH_RE.exec(p);
-    if (m && m[1] === court.slug && !listed.has(p)) {
-      extra.push({ path: p, label: `Detector · ${m[2]}`, fps: 60, group: "detector" });
-    }
+    const c = m ? null : EXTRA_CAMERA_RE.exec(p);
+    if (m && m[1] === court.slug) extra.push({ path: p, label: `Detector · ${m[2]}`, fps: 60, group: "detector" });
+    if (c && c[1] === court.slug) club.push({ path: p, label: `Camera ${c[2]}`, fps: 25, group: "var" });
   }
-  return extra.length ? { ...court, cameras: [...court.cameras, ...extra] } : court;
+  if (!club.length) return extra.length ? { ...court, cameras: [...court.cameras, ...extra] } : court;
+  // the club's own cameras stay together, before the detector's
+  const own = court.cameras.filter((c) => (c.group ?? "var") === "var");
+  const rest = court.cameras.filter((c) => (c.group ?? "var") !== "var");
+  return { ...court, cameras: [...own, ...club, ...rest, ...extra] };
 }
 
 /** Every court with its cameras: the listed ones plus the detector cameras
- *  seen in the last few seconds. */
+ *  (and further security cameras) seen in the last few seconds. */
 export async function getCourts(): Promise<CourtConfig[]> {
   const [courts, detectors] = await Promise.all([configuredCourts(), detectorPaths()]);
   return detectors.length ? courts.map((c) => withDetectors(c, detectors)) : courts;

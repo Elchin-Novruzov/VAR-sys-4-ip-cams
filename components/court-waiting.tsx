@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { CourtArt } from "@/components/brand";
 import { RefreshWhileVisible } from "@/components/control-room";
+import { NotOnScreen } from "@/components/site-mode";
 import { getT } from "@/lib/i18n/server";
 import type { CourtConfig } from "@/lib/types";
 
@@ -17,10 +18,12 @@ export async function CourtWaiting({ court }: { court: CourtConfig }) {
           <h1 className="text-lg font-semibold text-balance">{t("cr.notConnected", { court: court.name })}</h1>
           <p className="text-sm muted">{court.club}</p>
         </div>
-        <Link href="/courts" className="btn btn-ghost">
-          <ArrowLeft className="icon" aria-hidden />
-          {t("nf.back")}
-        </Link>
+        <NotOnScreen>
+          <Link href="/courts" className="btn btn-ghost">
+            <ArrowLeft className="icon" aria-hidden />
+            {t("nf.back")}
+          </Link>
+        </NotOnScreen>
       </div>
       <RefreshWhileVisible seconds={10} />
     </div>

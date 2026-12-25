@@ -9,6 +9,7 @@ import {
   ChartGantt,
   Box, Clock3, Crosshair, Eye, Focus, Grid3x2, PanelsTopLeft, Scan, Activity,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Flag,
@@ -24,7 +25,8 @@ import {
   Square,
   StepBack,
   StepForward,
-
+  TriangleAlert,
+  VideoOff,
   X,
 } from "lucide-react";
 import type { CameraConfig, CourtConfig, CourtMarks, OverlayAvailability, SerializedClip } from "@/lib/types";
@@ -45,27 +47,54 @@ import { fmtClock } from "@/lib/time";
 import { teamName } from "@/lib/team-name";
 import { useLang, useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
-import { camLabel, translateKnown, type Vars } from "@/lib/i18n/translate";
+import { afterColon, camLabel, translateKnown, whyFailed, type TFn, type Vars } from "@/lib/i18n/translate";
+import { copyText } from "@/lib/copy-text";
 import { AHEAD, BEHIND, CameraPlayer, pickEngine, type Engine, type WallRange } from "@/lib/replay-player";
 // where the page opens and which camera leads: shared with the server, which preloads that camera's first segment
-import { expiredMoment, isHere, LIVE_LAG_SEC, OPEN_LEAD_SEC, openingFromQuery, openingLeader, openingMoment, shownIn } from "@/lib/replay-opening";
+import {
+  CLIP_MAX_MS, expiredMoment, holeBetween, inStretch, isHere, leapt, leftBehind, LIVE_LAG_SEC, longAgo, neverRecorded, nextClock, noPictureSince, OPEN_LEAD_SEC, openingFromQuery, openingLeader,
+  openingMoment, saysBehind, saysLive, shownIn, type Stretch,
+} from "@/lib/replay-opening";
 export { openingFromQuery, openingLeader } from "@/lib/replay-opening";
 import { ZoomPan } from "./zoom-pan";
 import { Scrubber } from "./scrubber";
 import { SaveSheet, type ClipLength } from "./save-sheet";
+import { QrSheet, type ClipShare } from "./qr-sheet";
+import { ClipMissing } from "./clip-missing";
+import { useCourtSite, useSiteMode } from "./site-mode";
+import { CameraButton, CameraName, CameraSheet, useCameraChoice } from "./camera-choice";
+import { SlowLine } from "./slow-line";
+import { ON_ITS_SIDE, useBackCloses, useMedia, useMomentInAddress } from "./page-hooks";
+import { SIGNED_OUT } from "./session-watch";
+import { CannotShow } from "./cannot-show";
+import { cannotShow } from "@/lib/video-format";
+import { StandStill } from "@/lib/stand-still";
+import { gameHere, HIS, keptWith, type Kept } from "@/lib/kept";
+import { useStayAwake } from "@/lib/stay-awake";
 import { DrawnPanel } from "./drawn-panel";
 import { OverlayCanvas } from "./overlay-canvas";
 import { HiFpsLayer, type HiFpsStatus } from "./hifps-layer";
 
-import { AnalysisPane, Flight, FlightWait, Ink, MatchRail, momentOf, useCallReview, type Target } from "./review-desk";
+import { AnalysisPane, drawnOn, Flight, FlightWait, GoToTime, Ink, isMoment, MatchRail, momentOf, useCallReview, useGrowing, type Target } from "./review-desk";
 import "./review-desk.css";
-import { CourtScore } from "./court-score";
+import { useScoreSheet } from "./court-score";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
 /** VAR review window around an incident: from 2 s before to 1 s after, the
  *  stretch a review rocks back and forth over. */
 const REVIEW_BEFORE_MS = 2000;
 const REVIEW_AFTER_MS = 1000;
+/** The seconds a moment is drawn for begin 3 s before it: with a playing picture the moment is this far ahead, and they begin
+ *  3.5 s after the tap. The first six take about four seconds to make (six, when the court computer has to start its
+ *  programs for them) and each next six about three and a half: this far ahead nothing is missing in between (measured
+ *  2026-12-25). `far`: on our own server the court computer has to fetch the video from here first, and they are there five
+ *  seconds after the tap (seven and a half). At 2× the picture is past the first ones before they are there unless they lie
+ *  further on, and close to the newest moment (`near`) they must have been recorded first. */
+const drawAheadMs = (rate: number, far: boolean, near = false) => {
+  const made = far ? 5000 : 3500;
+  return near ? 3000 + 1500 * rate : rate > 1 ? (3000 + made) * rate : 3000 + made * rate;
+};
+const NEAR_MS = 20000;
 const STATE_EVERY_MS = 5000;
 const TICK_MS = 100;
 /** A tile shows its spinner only after waiting this long (no flicker on
@@ -104,10 +133,19 @@ const STEP_PREFETCH_SEC = 0.3;
 /** A paused opening at a moment not recorded yet moves there once it is, for this long after the page opened
  *  (`openExact`). */
 const OPEN_EXACT_MS = 15_000;
+/** With no camera on screen recording any more (noPictureSince), the page says since when while it stands this near to
+ *  the newest picture there is: as far back as "last 60 s" goes. */
+const AT_THE_END_MS = 70_000;
 /** `seekWall` keeps every move at least this far before the newest moment the cameras on screen recorded. The paused
  *  opening's catch-up (`openExact`) therefore waits until a camera on screen has recorded this far past its moment:
- *  sooner, that limit held the move a few frames short and the catch-up was over (review 2026-12-12). */
+ *  sooner, that limit held the move a few frames short and the catch-up was over (review 2026-12-12). And this far after
+ *  the oldest: the browser rounds the time it is sent to, and a hair before the playlist's first segment hls.js fetches
+ *  the newest one instead, so the picture never came. */
 const EDGE_KEEP_MS = 300;
+/** The recorder deletes a video a little before or after its hours are over: up to here "older than 4 h" is said. */
+const DELETED_EARLY_MS = 120_000;
+/** "44 s without a picture" stands over the pictures this long. */
+const HOLE_SHOWN_MS = 6000;
 /** A frame step from a camera whose picture is behind the clock (`step`) finds that camera's frame at the clock's
  *  moment on the grid through the frame it shows (frames 1/fps apart: the copies' times are whole milliseconds of
  *  a fixed rate, the club cameras' 40 ms) when that frame is this close; farther, a restart of the stream can lie
@@ -171,9 +209,14 @@ type Ui = {
   ranges: WallRange[];
   buffered: WallRange[];
   tiles: Record<string, Tile>;
+  /** As near to the newest moment as "Live" is (saysLive), playing or not; and how far behind it, as it is said (ms, saysBehind). */
+  live: boolean;
+  behind: number | null;
+  /** More than about a minute ago (longAgo): the score of now is not the score of this moment. */
+  old: boolean;
 };
 
-const EMPTY_UI: Ui = { wall: null, playing: false, from: null, until: null, ranges: [], buffered: [], tiles: {} };
+const EMPTY_UI: Ui = { wall: null, playing: false, from: null, until: null, ranges: [], buffered: [], tiles: {}, live: false, behind: null, old: false };
 
 /** A running VAR review of one incident. "loop" plays the window again and
  *  again; "rock" plays it forward, then walks it backwards frame by frame
@@ -199,17 +242,46 @@ function fmtBehind(ms: number): string {
   return h ? `−${h}:${String(m).padStart(2, "0")}:${ss}` : `−${m}:${ss}`;
 }
 
+/** "44 s", "2 min 11 s", "1 h 20 min". */
+function lengthOf(ms: number, T: TFn): string {
+  const s = Math.round(ms / 1000);
+  const m = Math.floor(s / 60);
+  const [a, b] = m >= 60 ? [[Math.floor(m / 60), T("c.hourUnit")], [m % 60, T("rc.minUnit")]] : [[m, T("rc.minUnit")], [s % 60, T("u.s")]];
+  return [a, b].filter(([n]) => n).map(([n, unit]) => `${n} ${unit}`).join(" ");
+}
+
+/** Everything these cameras recorded. */
+function spansOf(cams: CameraConfig[], info: Record<string, CamInfo> | undefined): WallRange[] {
+  return cams.flatMap((c) => info?.[c.path]?.ranges ?? []);
+}
+
+/** The cameras the page opens on: the one the link names (?camera=, when it recorded anything), else all of them. */
+function openedOn(cams: CameraConfig[], info: Record<string, CamInfo> | undefined): CameraConfig[] {
+  const camera = new URLSearchParams(window.location.search).get("camera");
+  const one = cams.filter((c) => c.path === camera && (info?.[c.path]?.segments ?? 0) > 0);
+  return one.length ? one : cams;
+}
+
 function centis(ms: number): string {
   return String(Math.floor((ms % 1000) / 10)).padStart(2, "0");
 }
 
 /** Grid for n tiles: side by side in landscape, stacked in portrait, and a
- *  2 x 2 / 3 x 2 grid once there are more than two. */
+ *  2 x 2 / 3 x 2 grid once there are more than two. Past six (a court with
+ *  security cameras along its sides and its line cameras): up to 4 x 3 (two
+ *  columns for ten on a very upright screen, as the court's own is), and rows
+ *  for whatever else there is. */
 function gridFor(n: number): string {
   if (n <= 1) return "grid-cols-1 grid-rows-1";
-  if (n === 2) return "portrait:grid-rows-2 portrait:grid-cols-1 landscape:grid-cols-2 landscape:grid-rows-1";
+  // (two on a low phone: beside each other they are larger than one above the other)
+  if (n === 2) return "portrait:grid-rows-2 portrait:grid-cols-1 landscape:grid-cols-2 landscape:grid-rows-1 [@media(max-width:650px)_and_(max-height:600px)]:grid-cols-2! [@media(max-width:650px)_and_(max-height:600px)]:grid-rows-1!";
   if (n <= 4) return "grid-cols-2 grid-rows-2";
-  return "portrait:grid-cols-2 portrait:grid-rows-3 landscape:grid-cols-3 landscape:grid-rows-2";
+  if (n <= 6) return "portrait:grid-cols-2 portrait:grid-rows-3 landscape:grid-cols-3 landscape:grid-rows-2";
+  if (n <= 8) return "portrait:grid-cols-2 portrait:grid-rows-4 landscape:grid-cols-4 landscape:grid-rows-2";
+  const slim = n <= 10 ? " [@media(max-aspect-ratio:3/5)]:grid-cols-2! [@media(max-aspect-ratio:3/5)]:grid-rows-5!" : "";
+  if (n === 9) return `grid-cols-3 grid-rows-3${slim}`;
+  if (n <= 12) return `portrait:grid-cols-3 portrait:grid-rows-4 landscape:grid-cols-4 landscape:grid-rows-3${slim}`;
+  return "portrait:grid-cols-3 landscape:grid-cols-4 auto-rows-fr";
 }
 
 function mergeRanges(lists: WallRange[][]): WallRange[] {
@@ -289,6 +361,27 @@ export function exactReachable(edges: (number | null)[], target: number): boolea
   return newest - EDGE_KEEP_MS >= target;
 }
 
+/** The line under the top strip that says what the moment on screen is when it is not the one asked for, or not live
+ *  (`bad`: something is wrong with the cameras). `then`: a second sentence, whose place is kept while it is not known
+ *  yet. The clocks in them stand in the console's numbers, like the clock above. */
+function MomentNote({ text, then, known = true, bad = false, onClose }: { text: string; then?: string; known?: boolean; bad?: boolean; onClose?: () => void }) {
+  const T = useT();
+  const words = (s: string) => s.split(/(\d\d:\d\d:\d\d)/).map((w, i) => (i % 2 ? <b key={i}>{w}</b> : w));
+  return (
+    <div className={`rd-note${bad ? " is-bad" : ""}`} role={bad ? "status" : "note"}>
+      {bad ? <VideoOff aria-hidden /> : <Info aria-hidden />}
+      <p>
+        {words(text)} {then && <span className={known ? undefined : "invisible"}>{words(then)}</span>}
+      </p>
+      {onClose && (
+        <button className="shrink-0 grid place-items-center h-11 w-11" aria-label={T("rc.closeNote")} onClick={onClose}>
+          <X className="icon" aria-hidden />
+        </button>
+      )}
+    </div>
+  );
+}
+
 /** The courtside VAR screen. Each camera plays its whole replay buffer as
  *  one HLS timeline (lib/replay-player.ts over lib/recordings.ts), so the
  *  bar covers the full recording like a YouTube video: drag anywhere, play
@@ -336,19 +429,34 @@ export function ReplayConsole({
   court,
   initialState = null,
   marksExpected = false,
+  choice,
 }: {
   court: CourtConfig;
   initialState?: { now?: number; cameras: Record<string, unknown> } | null;
   /** The court PC sent calls or points inside the buffer: the point strip's place is kept while they load. */
   marksExpected?: boolean;
+  /** Only for a visitor outside the club (lib/chosen-cameras.ts): every camera he may choose from. `court` then has
+   *  the one or two he chose, and nothing here plays any other. */
+  choice?: CameraConfig[];
 }) {
   // the visitor's language (lib/i18n): `T("key", { vars })`; `lang` for the server's own messages
   const T = useT();
   const lang = useLang();
+  // the court's own touch screen (no way to other pages, a QR code after a save), who may align, what links start with
+  const { club, screen, shareBase, wifiOnly, align: mayAlign } = useSiteMode();
+  const courtSite = useCourtSite();
   // opened from the live page (its Replay, its rewinds: ?ago= / ?back=): back goes there, else to the courts
   const query = useSearchParams();
   const fromLive = query.has("ago") || query.has("back");
+  // (a player on a court's own computer has no live page, proxy.ts: the game's page sent him, and has him back; that is
+  //  the court website's, a plain link as in the menu)
+  const { staff, home } = useSiteMode();
+  const toGame = fromLive && club && !screen && !staff;
+  const WayBack = toGame ? "a" : Link;
   const cams = court.cameras;
+  /** No line cameras, no calls: then none of the buttons that need them (they led nowhere, or said the court computer
+   *  was unavailable). */
+  const hasCalls = court.calls !== false;
   const [engine, setEngine] = useState<Engine | null | undefined>(undefined);
   const initialCams = (initialState?.cameras ?? {}) as Record<string, CamInfo>;
   const [info, setInfo] = useState<Record<string, CamInfo>>(initialCams);
@@ -414,12 +522,44 @@ export function ReplayConsole({
   const [writing,setWriting] = useState(false);
   const [stats,setStats] = useState(false);
   const [callList,setCallList] = useState(false);
+  /** The two security cameras Compare shows, once chosen (a court with more than two). */
+  const [comparePick,setComparePick] = useState<string[]>([]);
   const [scrubVisible, setScrubVisible] = useState(true);
-  const [save, setSave] = useState<{ status: "idle" | "saving" | "done" | "error"; msg?: string; clip?: SerializedClip }>({
-    status: "idle",
-  });
-  /** "Save the moment" sheet: the moment it was opened on (wall ms). */
-  const [sheet, setSheet] = useState<{ center: number; incident: boolean } | null>(null);
+  /** Where the marks and the switches are kept; on the court's touch screen that is known once the court computer has
+   *  said which game is on (null until then). */
+  const [kept, setKept] = useState<Kept | null>(screen ? null : HIS);
+  useEffect(() => {
+    if (!screen) return;
+    let live = true;
+    void gameHere(court.slug, window.location.search).then((game) => live && setKept(keptWith(game)));
+    return () => {
+      live = false;
+    };
+  }, [screen, court.slug]);
+  const sideways = useMedia(ON_ITS_SIDE);
+  /** Outside the club: which cameras are chosen (other ones came: both of them show), and whether the pictures wait
+   *  for the club's internet line. */
+  const outside = !!choice;
+  const choosing = !!choice && choice.length > 1; // (a court with one camera: nothing to choose)
+  const pick = useCameraChoice(court.slug, cams.map((c) => c.path), outside ? () => setFocusState("all") : undefined);
+  useStayAwake();
+  const [slow, setSlow] = useState(false);
+  const still = useRef(new StandStill());
+  const [save, setSave] = useState<{
+    status: "idle" | "saving" | "done" | "error";
+    msg?: string;
+    clip?: SerializedClip;
+    /** On the court's own touch screen: the link as a QR code (components/qr-sheet.tsx). */
+    share?: ClipShare;
+  }>({ status: "idle" });
+  /** "Save the moment" sheet: the moment it was opened on (wall ms), and the stretch it offers first. */
+  const [sheet, setSheet] = useState<{ center: number; incident: boolean; stretch: Stretch | null } | null>(null);
+  /** What the link that opened this page is about: a rally (`?at=&to=`), or the last seconds (`?back=`, `openBack`: how
+   *  many; from the first picture shown to the newest one there was then). */
+  const stretch = useRef<Stretch | null>(null);
+  const openBack = useRef<number | null>(null);
+  /** What this sheet asked the server, for which choice. */
+  const asked = useRef<{ choice: string; body: string } | null>(null);
   const [copied, setCopied] = useState(false);
   /** Incidents marked on the timeline this session (wall ms, sorted), and
    *  the one selected; a review runs on the selected one. */
@@ -439,9 +579,12 @@ export function ReplayConsole({
   const pendingAgo = useRef<number | null>(null);
   /** `?at=` with no state with the page: whether it is still kept is judged on the first state poll. */
   const pendingAt = useRef<number | null>(null);
-  /** A moment asked for that the recorder no longer keeps (the court's retention, 4 h): the page opened live and a
-   *  banner says so, until it is closed. */
-  const [tooOld, setTooOld] = useState<number | null>(null);
+  /** A moment asked for, or left on screen, that is not there: the page shows another one (or, opened on it, live) and a
+   *  line says so, until the next jump or until it is closed. `why`: "old" = older than the court keeps (4 h), "gone" =
+   *  deleted before that because the disk needed the room, "none" = no camera recorded it (neverRecorded). */
+  const [missed, setMissed] = useState<{ at: number; why: "old" | "gone" | "none"; live?: boolean } | null>(null);
+  /** The picture has just run over a stretch nobody recorded, `ms` long: said for some seconds. */
+  const [hole, setHole] = useState<{ ms: number } | null>(null);
   const keptMs = court.retentionHours * 3600_000;
   /** A paused opening at an exact moment (?at=, ?ago=) the recordings may not reach yet: the live page's Replay asks
    *  for the frame it showed, ~3 s behind live, while the newest recorded segment trails arrival by 2-5 s, so the
@@ -476,6 +619,8 @@ export function ReplayConsole({
   const players = useRef<Record<string, CameraPlayer>>({});
   const failures = useRef<Record<string, string>>({});
   const restarts = useRef<Record<string, number>>({});
+  /** The replay site does not answer (the last state poll failed). */
+  const away = useRef(false);
   const master = useRef<string | null>(null);
   /** What the user asked for; the tick makes the videos follow it. */
   const wantPlay = useRef(true);
@@ -494,6 +639,14 @@ export function ReplayConsole({
   const shownFrame = useRef<Record<string, CameraPlayer>>({});
   const scrub = useRef<{ wasPlaying: boolean; timer: ReturnType<typeof setTimeout> | null } | null>(null);
   const lastWall = useRef<number | null>(null);
+  /** The moment the last tick saw on screen, after a jump the one it goes to: what tells the tick that the moment was deleted
+   *  under it (leftBehind) or that the picture ran over a hole (holeBetween). null while a finger drags the bar. */
+  const seen = useRef<number | null>(null);
+  /** What the page said last, "Live" or not (saysLive) and how far behind (saysBehind); null = a move decides anew. */
+  const saidLive = useRef<boolean | null>(null);
+  const saidBehind = useRef<number | null>(null);
+  /** The server's clock less this device's (ms), from its last answer; null = it has not said yet. */
+  const clockAhead = useRef<number | null>(null);
   /** A jump (or the opening) in progress, `wall` its moment: until every shown camera shows its picture there,
    *  each fetches only the segment holding it (AHEAD.first), and a playing replay waits on that picture
    *  (GATE_MS) so the cameras start together instead of chasing the leading one (readers 2026-12-10). */
@@ -525,6 +678,8 @@ export function ReplayConsole({
   const uiRef = useRef<Ui>(EMPTY_UI);
   const publishedAt = useRef(0);
   const rangesMemo = useRef<{ inputs: WallRange[][]; out: WallRange[] } | null>(null);
+  /** Outside the club: the cameras the players were made for last. */
+  const hadCams = useRef<string[] | null>(null);
 
   const visiblePaths = useCallback(
     () => cams.filter((c) => shownIn(focusRef.current, c) && isHere(c, infoRef.current)).map((c) => c.path),
@@ -532,9 +687,26 @@ export function ReplayConsole({
   );
   const masterPlayer = useCallback((): CameraPlayer | null => {
     const m = master.current ? players.current[master.current] : undefined;
-    if (m && visiblePaths().includes(m.camera)) return m;
-    for (const p of visiblePaths()) if (players.current[p]) return players.current[p];
-    return null;
+    const vis = visiblePaths();
+    if (m && vis.includes(m.camera)) return m;
+    const inf = infoRef.current;
+    const ps = vis.map((path) => players.current[path]).filter((p) => p !== undefined);
+    const edges = ps.map((p) => {
+      const edge = p.liveEdge();
+      // (one that was stopped a while keeps the playlist of then: refreshStale)
+      return edge === null ? null : Math.max(edge, inf[p.camera]?.until ?? edge);
+    });
+    // one that played here and lost its player comes back by itself, unless it fails again and again although the site
+    // answers
+    const coming = vis.some(
+      (path) =>
+        !players.current[path] &&
+        shownFrame.current[path] !== undefined &&
+        (inf[path]?.segments ?? 0) > 0 &&
+        (away.current || (restarts.current[path] ?? 0) <= 3),
+    );
+    const i = nextClock(edges, lastWall.current, coming);
+    return i === null ? null : ps[i];
   }, [visiblePaths]);
 
   // ---- engine and recorder state ----
@@ -557,14 +729,17 @@ export function ReplayConsole({
     };
   }, [cams]);
 
-  // the state rendered with the page, kept as it came (a later render's props must not restart the polls)
+  // the state rendered with the page, kept as it came (a later render's props must not restart the polls), and the
+  // cameras it opens with (outside the club others may be chosen later)
   const initialRef = useRef(initialState);
+  const openCams = useRef(cams);
   // where it opens (openingFromQuery): at a moment (?at=<epoch ms>, the court website's point page), that long
   // before the server's clock when the page was rendered (?ago=<s>, the live page's Replay: the frame it showed),
   // or that far back from the newest moment (?back=10, the live page's instant replay) instead of OPEN_LEAD_SEC,
   // with the replay banner; &paused=1 opens paused on that frame. (Before the players exist: they start there.)
   useEffect(() => {
     const init = initialRef.current;
+    if (typeof init?.now === "number") clockAhead.current ??= init.now - Date.now();
     const o = openingFromQuery(
       window.location.search,
       typeof init?.now === "number" ? init.now : null,
@@ -581,7 +756,8 @@ export function ReplayConsole({
         : undefined);
     if (gone !== undefined) {
       openLead.current = LIVE_LAG_SEC;
-      const t = setTimeout(() => setTooOld(gone), 0);
+      saidLive.current = true;
+      const t = setTimeout(() => setMissed({ at: gone, why: "old", live: true }), 0);
       return () => clearTimeout(t);
     }
     if (o.paused) wantPlay.current = false;
@@ -589,8 +765,11 @@ export function ReplayConsole({
       const at = o.at;
       if (!init && o.ago === null) pendingAt.current = at;
       lastWall.current = at;
+      if (o.to !== undefined) stretch.current = { from: at, to: o.to };
       if (o.paused) openExact.current = { wall: at, until: performance.now() + OPEN_EXACT_MS };
-      const t = setTimeout(() => act.current.showStinger("rc.stReplay", fmtClock(at)), 0);
+      const had = init?.cameras as Record<string, CamInfo> | undefined;
+      const nothing = neverRecorded(at, spansOf(openedOn(openCams.current, had), had));
+      const t = setTimeout(() => (nothing ? setMissed({ at, why: "none" }) : act.current.showStinger("rc.stReplay", fmtClock(at))), 0);
       return () => clearTimeout(t);
     }
     if (o.ago !== null) {
@@ -600,16 +779,23 @@ export function ReplayConsole({
     }
     if (o.back === null) return;
     const back = o.back;
-    openLead.current = back;
+    openLead.current = openBack.current = back;
     const t = setTimeout(() => act.current.showStinger("rc.stReplay", { key: "rc.stLast", vars: { n: back } }), 0);
     return () => clearTimeout(t);
   }, [keptMs]);
 
+  const serverNow = useCallback(() => Date.now() + (clockAhead.current ?? 0), []);
   const refreshInfo = useCallback(async () => {
     try {
       const res = await fetch(`/api/replay/state?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
+      if (res.status === 401) window.dispatchEvent(new Event(SIGNED_OUT));
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as { now?: number; cameras: Record<string, CamInfo> };
+      if (typeof data.now === "number") {
+        // (kept while it says the same: every answer is some hundredths longer or shorter on its way)
+        const ahead = data.now - Date.now();
+        if (clockAhead.current === null || Math.abs(ahead - clockAhead.current) > 1000) clockAhead.current = ahead;
+      }
       // ?ago= without a state rendered with the page: this answer's clock is the server's (lib/replay-state.ts)
       const asked =
         pendingAgo.current !== null && typeof data.now === "number"
@@ -625,11 +811,16 @@ export function ReplayConsole({
             openExact.current = null;
             openLead.current = LIVE_LAG_SEC;
             wantPlay.current = true;
-            setTooOld(asked);
-          } else if (ago) {
-            lastWall.current = asked;
-            if (!wantPlay.current) openExact.current = { wall: asked, until: performance.now() + OPEN_EXACT_MS };
-            act.current.showStinger("rc.stReplay", fmtClock(asked));
+            saidLive.current = true;
+            setMissed({ at: asked, why: "old", live: true });
+          } else {
+            const nothing = neverRecorded(asked, spansOf(openedOn(openCams.current, data.cameras), data.cameras));
+            if (nothing) setMissed({ at: asked, why: "none" });
+            if (ago) {
+              lastWall.current = asked;
+              if (!wantPlay.current) openExact.current = { wall: asked, until: performance.now() + OPEN_EXACT_MS };
+              if (!nothing) act.current.showStinger("rc.stReplay", fmtClock(asked));
+            }
           }
         }
       }
@@ -652,6 +843,9 @@ export function ReplayConsole({
         if (p && drafts.current[path] === undefined) p.setOffset(ci.offsetMs ?? 0);
       }
       infoRef.current = data.cameras;
+      // the site is back: what failed meanwhile was no camera's fault
+      if (away.current) restarts.current = {};
+      away.current = false;
       // the same answer again (nothing recording, nothing aligned) re-renders nothing
       const text = JSON.stringify(data.cameras);
       if (text !== infoText.current || !infoReady.current || restart) {
@@ -661,7 +855,12 @@ export function ReplayConsole({
       }
       setInfoError(null);
     } catch (e) {
-      setInfoError((e as Error).message);
+      const why = (e as Error).message, first = !away.current;
+      // (the page says that nobody answers; the browser's words and the code are for whoever looks into it, once each time)
+      if (first) console.warn("replay state:", why);
+      away.current = true;
+      // one question without an answer is a short hole in the line, and the pictures wait it out (lib/replay-player.ts)
+      if (!first || !infoReady.current || why === "HTTP 401") setInfoError(why);
     }
   }, [court.slug, keptMs]);
 
@@ -686,32 +885,30 @@ export function ReplayConsole({
 
   // ---- incidents kept in this browser ----
   useEffect(() => {
+    if (!kept) return;
     const t = setTimeout(() => {
       try {
-        const saved = JSON.parse(localStorage.getItem(MARKS_KEY(court.slug)) ?? "[]") as unknown;
+        const saved = JSON.parse(kept.get(MARKS_KEY(court.slug)) ?? "[]") as unknown;
         if (Array.isArray(saved)) {
           const ms = saved.filter((x): x is number => typeof x === "number" && Number.isFinite(x)).sort((a, b) => a - b);
           if (ms.length) setMarks((cur) => [...new Set([...ms, ...cur])].sort((a, b) => a - b).slice(-30));
         }
       } catch {
-        // private mode, blocked storage: marks live for this visit only
+        // not ours, or broken: marks live for this visit only
       }
     }, 0);
     return () => clearTimeout(t);
-  }, [court.slug]);
+  }, [court.slug, kept]);
   const marksLoaded = useRef(false);
   useEffect(() => {
     // the first run is the empty start, before the saved marks are read
+    if (!kept) return;
     if (!marksLoaded.current) {
       marksLoaded.current = true;
       return;
     }
-    try {
-      localStorage.setItem(MARKS_KEY(court.slug), JSON.stringify(marks));
-    } catch {
-      // not kept, still marked
-    }
-  }, [marks, court.slug]);
+    kept.set(MARKS_KEY(court.slug), JSON.stringify(marks));
+  }, [marks, court.slug, kept]);
 
   // ---- the court PC's drawings: which cameras have them, and the viewer's switches ----
   // ---- the court PC's calls and points (lib/marks.ts): the points strip and the marks on the bar ----
@@ -781,21 +978,13 @@ export function ReplayConsole({
   }, [court.slug,overlays.drawings,overlays.analytics]);
   useEffect(() => {
     const t = setTimeout(() => {
-      try {
-        if (localStorage.getItem(HIFPS_PREF_KEY) === "off") setHifpsOn(false);
-      } catch {
-        // blocked storage: on
-      }
+      if (kept?.get(HIFPS_PREF_KEY) === "off") setHifpsOn(false);
     }, 0);
     return () => clearTimeout(t);
-  }, []);
+  }, [kept]);
   const toggleHifps = () => {
     setHifpsOn((on) => {
-      try {
-        localStorage.setItem(HIFPS_PREF_KEY, on ? "off" : "on");
-      } catch {
-        // not remembered, still switched
-      }
+      kept?.set(HIFPS_PREF_KEY, on ? "off" : "on");
       if (on) setHifps(null);
       return !on;
     });
@@ -803,25 +992,17 @@ export function ReplayConsole({
   // the filmstrip, the bar and the range chips: the viewer's switch, remembered on this device; off at first on a
   // short touch screen (a tablet on its side), where they left the pictures a quarter of the screen (UX C041)
   useEffect(() => {
+    if (!kept) return;
     const t = setTimeout(() => {
-      let saved: string | null = null;
-      try {
-        saved = localStorage.getItem(TIMELINE_KEY);
-      } catch {
-        // blocked storage: the default
-      }
+      const saved = kept.get(TIMELINE_KEY);
       if (saved === "off" || (saved === null && window.matchMedia(SHORT_TOUCH).matches)) setScrubVisible(false);
     }, 0);
     return () => clearTimeout(t);
-  }, []);
+  }, [kept]);
   const toggleTimeline = () => {
     const next = !scrubVisible;
     setScrubVisible(next);
-    try {
-      localStorage.setItem(TIMELINE_KEY, next ? "on" : "off");
-    } catch {
-      // not remembered, still switched
-    }
+    kept?.set(TIMELINE_KEY, next ? "on" : "off");
   };
   const toggleOverlay = (which: "drawings" | "analytics") => {
     setOverlays(o=>({...o,[which]:!o[which]}));
@@ -862,6 +1043,21 @@ export function ReplayConsole({
   // ---- one player per camera that has recordings ----
   useEffect(() => {
     if (!engine || !infoReady.current) return;
+    // outside the club other cameras were chosen (components/camera-choice.tsx): the player of one that is gone goes
+    // too, one that stays plays on, and a new one opens (below) at the moment on screen
+    if (outside) {
+      const has = cams.map((c) => c.path);
+      const had = hadCams.current;
+      hadCams.current = has;
+      if (had && had.join() !== has.join()) {
+        focusRef.current = "all";
+        still.current.again();
+        for (const path of had.filter((p) => !has.includes(p))) {
+          players.current[path]?.destroy();
+          for (const byCamera of [players, held, gaps, waitingSince, previews, shownFrame, failures]) delete byCamera.current[path];
+        }
+      }
+    }
     // the opening (no player yet): every camera opens at ONE moment of the court clock (?at= and ?back= go the
     // same way); the camera the clock follows downloads first and the others once its segment is in
     // (onFragLoaded), each fetching only the segment holding that moment until all show it (`jump`)
@@ -872,6 +1068,8 @@ export function ReplayConsole({
         info,
         openLead.current,
       );
+      const [from, back] = [lastWall.current, openBack.current];
+      if (from !== null && back !== null) stretch.current = { from, to: from + back * 1000, back };
     }
     const startWall = lastWall.current;
     let leader: string | null = null;
@@ -909,6 +1107,7 @@ export function ReplayConsole({
           p.destroy();
           delete players.current[cam.path];
           failures.current[cam.path] = why;
+          if (!epoch) console.warn(`replay player ${cam.path}:`, why);
           if (epoch) {
             // the server restarted and named its new index epoch (a 410): start again at once on the new
             // numbering, no back-off (it is no fault of the camera's) and no state poll first
@@ -949,7 +1148,7 @@ export function ReplayConsole({
     if (opening && created && startWall !== null) jump.current = { wall: startWall, since: performance.now(), leaderAt: null };
     // (before hls.js exists the player keeps these for its first config)
     if (created) applyBudgets();
-  }, [engine, info, cams, gen, refreshInfo, applyBudgets, setPreview]);
+  }, [engine, info, cams, outside, gen, refreshInfo, applyBudgets, setPreview]);
 
   useEffect(() => {
     const ps = players.current;
@@ -1014,6 +1213,9 @@ export function ReplayConsole({
     const same =
       sameWall(u.wall, next.wall) &&
       u.playing === next.playing &&
+      u.live === next.live &&
+      u.behind === next.behind &&
+      u.old === next.old &&
       sameRanges(u.buffered, next.buffered) &&
       sameTiles(u.tiles, next.tiles);
     const sameSpan = u.from === next.from && u.until === next.until && sameRanges(u.ranges, next.ranges);
@@ -1031,11 +1233,38 @@ export function ReplayConsole({
 
   // ---- the clock: keep videos on the user's intent and on one another ----
   useEffect(() => {
+    const spansShown = () => visiblePaths().flatMap((path) => players.current[path]?.ranges() ?? []);
     const tick = () => {
       const vis = visiblePaths();
       const m = masterPlayer();
       if (m) master.current = m.camera;
       const now = performance.now();
+
+      const was = seen.current;
+      if (m && was !== null && !document.hidden && !scrub.current) {
+        // the moment on screen was deleted while the page stood there or played it: to the oldest there is, and a word.
+        // (Left to itself the picture runs on for what is downloaded, then hls.js puts it at the newest moment.) Another
+        // camera on screen can still have it: then the clock follows that one
+        if (leftBehind(was, m.ranges())) {
+          seen.current = null;
+          review.current = null;
+          setReviewUi(null);
+          act.current.seekWall(was);
+          if (!vis.some((path) => (players.current[path]?.timeAt(was) ?? null) !== null)) {
+            setMissed({ at: was, why: was < serverNow() - keptMs + DELETED_EARLY_MS ? "old" : "gone" });
+          }
+          return;
+        }
+        // the camera the clock follows ran over a hole of its own while another one on screen recorded: on with that one
+        const to = wantPlay.current && !m.video.seeking ? m.wallNow() : null;
+        const on = to !== null && to - was > 1000 ? leapt(was, to, m.ranges(), spansShown()) : null;
+        if (on !== null) {
+          act.current.seekWall(on);
+          const ms = holeBetween(was, lastWall.current ?? was, spansShown());
+          if (ms) setHole({ ms });
+          return;
+        }
+      }
 
       if (m && !document.hidden) {
         const mv = m.video;
@@ -1156,6 +1385,14 @@ export function ReplayConsole({
 
       const wall = shownWall(m);
       if (wall !== null) lastWall.current = wall;
+      if (scrub.current) seen.current = null;
+      else if (wall !== null && !m?.video.seeking) {
+        if (seen.current !== null && Math.abs(wall - seen.current) > 1000) {
+          const ms = holeBetween(seen.current, wall, spansShown());
+          if (ms) setHole({ ms });
+        }
+        seen.current = wall;
+      }
 
       // a paused opening at a moment the recordings had not reached yet: there once a camera on screen has
       // recorded it (openExact, exactReachable)
@@ -1275,6 +1512,7 @@ export function ReplayConsole({
         let t: Tile;
         if (!ci) t = { kind: "loading" };
         else if (ci.segments === 0) t = { kind: "none", msg: "rc.tile.none" };
+        else if (cannotShow(c.path)) t = { kind: "error", msg: vis.every(cannotShow) ? undefined : "lg.noPicture" };
         else if (failures.current[c.path] && !p) t = { kind: "error", msg: "rc.tile.reconnect" };
         else if (!p) t = { kind: "loading" };
         else if (shownFrame.current[c.path] !== p && p.video.readyState < 2) t = { kind: "loading" };
@@ -1298,18 +1536,37 @@ export function ReplayConsole({
         if (preview && (t.kind === "ok" || t.kind === "loading")) t.preview = preview;
         tiles[c.path] = t;
       }
+      if (outside) {
+        // a picture on screen that waits for its data (not one a finger drags over the bar)
+        const waits = !document.hidden && !scrub.current && vis.some((path) => players.current[path] &&
+          (tiles[path].kind === "loading" || (tiles[path].kind === "ok" && waitingSince.current[path] !== undefined)));
+        if (still.current.look(waits, now, jump.current?.since)) setSlow(still.current.slow);
+      }
+      const until = edges.length ? Math.max(...edges) : null;
+      // the camera the clock follows with no picture yet (one started while hidden and now shown, a restarted
+      // one) is loading the moment on screen: the clock and the controls stay on it meanwhile (they went blank
+      // and disabled until its first segment, 1-2.5 s on 4G; review 2026-12-11). The review above waits for
+      // the picture.
+      const at = wall ?? (m ? lastWall.current : null);
+      // (measured from the cameras on screen, as the jumps are; a pause ends it, and Play decides anew)
+      const newest = Math.max(...vis.map((path) => players.current[path]?.liveEdge() ?? -Infinity));
+      if (at !== null && Number.isFinite(newest)) {
+        const on = wantPlay.current && !scrub.current;
+        // (while it said "Live" it said no number: the first one after that is the true one)
+        saidBehind.current = saysBehind(on && !saidLive.current ? saidBehind.current : null, newest - at);
+        saidLive.current = saysLive(on ? saidLive.current : null, newest - at);
+      }
       publish({
-        // the camera the clock follows with no picture yet (one started while hidden and now shown, a restarted
-        // one) is loading the moment on screen: the clock and the controls stay on it meanwhile (they went blank
-        // and disabled until its first segment, 1-2.5 s on 4G; review 2026-12-11). The review above waits for
-        // the picture.
-        wall: wall ?? (m ? lastWall.current : null),
+        wall: at,
         playing: !!m && !m.video.paused,
         from: ranges.length ? ranges[0][0] : null,
-        until: edges.length ? Math.max(...edges) : null,
+        until,
         ranges,
         buffered: m ? m.buffered() : [],
         tiles,
+        live: saidLive.current === true,
+        behind: saidBehind.current,
+        old: at !== null && until !== null && longAgo(at, Math.max(until, clockAhead.current === null ? until : serverNow())),
       });
       applyBudgets();
     };
@@ -1319,7 +1576,7 @@ export function ReplayConsole({
       clearInterval(id);
       if (viewRef.current === view) viewRef.current = null;
     };
-  }, [cams, fpsOf, masterPlayer, visiblePaths, publish, applyBudgets, refreshStale, releaseFollower]);
+  }, [cams, outside, keptMs, serverNow, fpsOf, masterPlayer, visiblePaths, publish, applyBudgets, refreshStale, releaseFollower]);
 
   // ---- moving around ----
   const limits = () => {
@@ -1340,11 +1597,25 @@ export function ReplayConsole({
    *  from the tick, every SETTLE_MS), and all of them land on the exact frame
    *  once the input settles. A jump (no `lazy`) puts a keyframe preview on
    *  every camera that must download the moment; a small move takes every
-   *  preview away (a referee steps through real frames only). */
+   *  preview away (a referee steps through real frames only). A jump to a
+   *  moment that is not there says so, and takes away what the one before
+   *  said (`missed`); a drag of the bar only where the finger lets go. */
   const seekWall = (ms: number, play?: boolean, lazy?: "settle" | "throttle") => {
     const { ps, from, until } = limits();
-    if (!ps.length || from === null || until === null) return;
-    ms = Math.min(Math.max(ms, from), until - EDGE_KEEP_MS);
+    // (while the site does not answer, only line cameras whose game is over may be left to count: the bar and the keys
+    // then led to the end of that game, and the page stood there paused once the site was back)
+    if (!ps.length || from === null || until === null || !masterPlayer()) return;
+    saidBehind.current = null;
+    if (lazy === undefined) {
+      seen.current = null;
+      saidLive.current = null;
+      setHole(null);
+      if (!scrub.current) {
+        const none = neverRecorded(ms, ps.flatMap((p) => p.ranges()));
+        setMissed(none ? { at: ms, why: expiredMoment(ms, serverNow(), keptMs, infoRef.current) ? "old" : "none" } : null);
+      }
+    }
+    ms = Math.min(Math.max(ms, from + EDGE_KEEP_MS), until - EDGE_KEEP_MS);
     const now = performance.now();
     const later = lazy !== undefined && ps.length >= LAZY_FROM_CAMERAS;
     const followNow = followsNow(lazy, ps.length, now, lastFollow.current);
@@ -1448,9 +1719,11 @@ export function ReplayConsole({
     }
     applyBudgets();
     lastWall.current = ms;
+    // (a jump to the very last picture before a hole can show the first one after it, as the browser rounds: that is seen)
+    if (lazy === undefined && !scrub.current) seen.current = ms;
     // (while a finger drags the bar the tick shows the clock: a render per pointer move was 60-120 a second)
     if (!scrub.current) {
-      publish({ ...uiRef.current, wall: ms });
+      publish({ ...uiRef.current, wall: ms, behind: null });
       // Ask for this jump's keyframes now, before the next 100 ms clock tick.
       if (download && lazy === undefined) viewRef.current?.();
     }
@@ -1543,7 +1816,11 @@ export function ReplayConsole({
     wantPlay.current = false;
     // (paused by choice: "Tap to play" has nothing left to ask)
     if (blocked) setBlocked(false);
-    for (const p of Object.values(players.current)) p.video.pause();
+    for (const p of Object.values(players.current)) {
+      const played = !p.video.paused;
+      p.video.pause();
+      if (played) p.rest();
+    }
     applyBudgets();
   };
   const togglePlay = () => {
@@ -1564,7 +1841,17 @@ export function ReplayConsole({
     // fetch the next one), ±10 s a jump
     const small = Math.abs(sec) < 2;
     if (small) stepping.current = true;
-    if (w !== null) seekWall(w + sec * 1000, undefined, small ? "settle" : undefined);
+    if (w === null) return;
+    const asked = w + sec * 1000;
+    // back into a stretch nobody recorded: that many seconds of what was recorded, on the other side of it (the next
+    // recorded moment, where every other jump goes, was where one stood: ten seconds back never got past a hole).
+    // (snapped: the browser rounds, and a hair before the first picture after a hole counts as in it)
+    const { ps } = limits();
+    const m = masterPlayer();
+    const t = m && sec < 0 && !ps.some((p) => p.timeAt(asked) !== null) ? m.timeAt(w, true) : null;
+    const over = m && t !== null ? m.wallAt(t + sec) : null;
+    seekWall(over ?? asked, undefined, small ? "settle" : undefined);
+    if (over !== null && !small && holeBetween(over, asked, ps.flatMap((p) => p.ranges()))) setMissed({ at: asked, why: "none" });
   };
 
   /** One frame forward or back (paused), from the frame actually on screen.
@@ -1572,7 +1859,7 @@ export function ReplayConsole({
    *  60 fps detector camera steps 1/60 s; the 25 fps cameras hold their frame
    *  until their next one is due). The step starts from the moment the clock
    *  shows, which that camera's picture may not be on yet (below). */
-  const step = (n: number) => {
+  const step = (n: 1 | -1) => {
     // (read first: the others have not followed the last small move yet)
     const following = followAt.current !== null;
     endReview();
@@ -1598,19 +1885,17 @@ export function ReplayConsole({
     // (review and a model of this code, 2026-12-11) -- so the step goes from its frame at the clock's moment. (The
     // camera the clock follows is on that moment: it steps from its own frame, as always.)
     const tw = w0 !== null && m !== lead ? m.timeAt(w0) : null;
-    let t: number;
-    if (tw !== null && (following || Math.abs(v.currentTime - tw) > 1 / fps)) {
-      const f = m.frameTime;
-      t =
-        f !== null && Math.abs(tw - f) < STEP_GRID_SEC
-          ? f + (Math.floor((tw - f) * fps + 1e-6) + n + 0.5) / fps
-          : tw + n / fps;
-    } else {
-      t =
-        !v.seeking && m.frameTime !== null && Math.abs(m.frameTime - v.currentTime) < 1 / fps
-          ? m.frameTime + (n + 0.5) / fps
-          : v.currentTime + n / fps;
-    }
+    const f = m.frameTime;
+    const away = tw !== null && (following || Math.abs(v.currentTime - tw) > 1 / fps);
+    const shows = !away && !v.seeking && f !== null && Math.abs(f - v.currentTime) < 1 / fps;
+    const from = away ? tw : shows ? f : v.currentTime;
+    // The recording knows its pictures (CameraPlayer.besides). Counted at the camera's rate only where it does not: a
+    // stretch that is not downloaded, and the 120 fps view, which has pictures of its own between them.
+    const t =
+      (m.hifpsWall === null ? m.besides(from, n) : null) ??
+      (away && f !== null && Math.abs(tw - f) < STEP_GRID_SEC
+        ? f + (Math.floor((tw - f) * fps + 1e-6) + n + 0.5) / fps
+        : from + (shows ? n + 0.5 : n) / fps);
     const w = m.wallAt(t);
     if (w !== null) seekWall(w, false, "settle");
   };
@@ -1627,7 +1912,9 @@ export function ReplayConsole({
     endReview();
     leaveContactSpeed();
     const until = limits().until;
-    if (until !== null) seekWall(until - LIVE_LAG_SEC * 1000, true);
+    if (until === null) return;
+    seekWall(until - LIVE_LAG_SEC * 1000, true);
+    saidLive.current = true;
   };
 
   // ---- broadcast touches ----
@@ -1670,7 +1957,7 @@ export function ReplayConsole({
     setActiveMark(rest.length ? rest[rest.length - 1] : null);
   };
   // ---- the court PC's points (components/points-strip.tsx) ----
-  const labelOf = (path: string) => camLabel(lang, cams.find((c) => c.path === path)?.label) ?? path;
+  const labelOf = (path: string) => camLabel(lang, (choice ?? cams).find((c) => c.path === path)?.label) ?? path;
   /** A point from LEAD_MS before its deciding contact, playing at the speed chosen. */
   const goToPoint = (p: CourtPoint) => {
     endReview();
@@ -1805,7 +2092,7 @@ export function ReplayConsole({
       await refreshInfo();
       setAlign((a) => ({ ...a, busy: false, msg: T("rc.alignSaved", { n: ((data.offsetMs ?? 0) / 1000).toFixed(3) }) }));
     } catch (e) {
-      setAlign((a) => ({ ...a, busy: false, msg: T("rc.alignNotSaved", { msg: translateKnown(lang, (e as Error).message) }) }));
+      setAlign((a) => ({ ...a, busy: false, msg: T("rc.alignNotSaved", { msg: afterColon(lang, whyFailed(e)) }) }));
     }
   };
   const resetAlign = () => {
@@ -1950,47 +2237,56 @@ export function ReplayConsole({
   const openSave = () => {
     const w = activeMark ?? currentWall();
     if (w === null || save.status === "saving") return;
-    setSheet({ center: w, incident: activeMark !== null });
+    if (save.status === "error") setSave({ status: "idle" });
+    asked.current = null;
+    // (an incident somebody marked is what he means; and a link can name more seconds than one may save here)
+    const s = stretch.current;
+    const offered = s && activeMark === null && inStretch(s, w) && s.to - s.from <= CLIP_MAX_MS ? s : null;
+    setSheet({ center: w, incident: activeMark !== null, stretch: offered });
   };
-  const saveMoment = async (label: string, len: ClipLength) => {
-    if (!sheet) return;
-    const w = sheet.center;
-    setSheet(null);
+  /** One sheet is one clip: an answer can be lost on the way, and then the browser sends the question again, or the person
+   *  does. The same choice is the same question, word for word, with the same number in it, and the server answers with
+   *  the clip it has made already (lib/clips.ts saveOnce). */
+  const questionOf = (label: string, len: ClipLength, w: number) => {
+    const choice = JSON.stringify([label, len]);
+    if (asked.current?.choice === choice) return asked.current.body;
     const until = limits().until ?? w + len.after;
     const startMs = w - len.before;
     const durationSec = Math.max(2, Math.min((len.before + len.after) / 1000, (until - startMs) / 1000));
+    // (not randomUUID: it is there on https only, and in the club the page is plain http)
+    const number = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const body = JSON.stringify({ courtSlug: court.slug, start: new Date(startMs).toISOString(), durationSec, label, at: new Date(w).toISOString(), save: number });
+    asked.current = { choice, body };
+    return body;
+  };
+  const saveMoment = async (label: string, len: ClipLength) => {
+    if (!sheet || save.status === "saving") return;
+    const body = questionOf(label, len, sheet.center);
     setSave({ status: "saving" });
     setCopied(false);
     try {
-      const res = await fetch("/api/clips", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ courtSlug: court.slug, start: new Date(startMs).toISOString(), durationSec, label }),
-      });
-      const data = (await res.json()) as { clip?: SerializedClip; error?: string };
+      // (a line that is there and says nothing: half a minute, and he may press again)
+      const res = await fetch("/api/clips", { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: AbortSignal.timeout?.(30_000) });
+      const data = (await res.json()) as { clip?: SerializedClip; share?: ClipShare; error?: string };
       if (!res.ok || !data.clip) throw new Error(data.error ?? res.statusText);
-      setSave({ status: "done", clip: data.clip });
+      setSave({ status: "done", clip: data.clip, share: data.share });
+      setSheet(null);
       setFlashKey((k) => k + 1);
     } catch (e) {
-      setSave({ status: "error", msg: (e as Error).message });
+      setSave({ status: "error", msg: whyFailed(e) });
     }
   };
-  // the "moment saved" note goes away by itself
   useEffect(() => {
-    if (save.status !== "done") return;
-    const t = setTimeout(() => setSave((s) => (s.status === "done" ? { status: "idle" } : s)), 12_000);
+    if (!hole) return;
+    const t = setTimeout(() => setHole(null), HOLE_SHOWN_MS);
     return () => clearTimeout(t);
-  }, [save.status]);
+  }, [hole]);
 
   const copyShare = async () => {
     if (!save.clip) return;
-    const url = `${window.location.origin}/share/${save.clip.shareToken}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-    } catch {
-      window.prompt(T("clip.copyPrompt"), url);
-    }
+    const url = `${shareBase ?? window.location.origin}/share/${save.clip.shareToken}`;
+    if (await copyText(url)) setCopied(true);
+    else window.prompt(T("clip.copyPrompt"), url);
   };
 
   // the interval tick, the players' callbacks and the mount effects call the latest actions
@@ -2002,7 +2298,7 @@ export function ReplayConsole({
   type FsEl = HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
   const leaveFull = () => {
     const doc = document as FsDoc;
-    if (doc.fullscreenElement ?? doc.webkitFullscreenElement) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
+    if (!screen && (doc.fullscreenElement ?? doc.webkitFullscreenElement)) void (doc.exitFullscreen ?? doc.webkitExitFullscreen)?.call(doc);
     setFullCam(null);
     const back = focusBeforeFull.current;
     focusBeforeFull.current = null;
@@ -2013,12 +2309,14 @@ export function ReplayConsole({
    *  stop downloading while it is maximized (the bandwidth goes to the picture being judged). */
   const toggleFull = (path: string) => {
     const doc = document as FsDoc;
-    const inFs = doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null;
+    // (on the court's touch screen the whole page is in the browser's full screen, screen-bar.tsx: no camera is by that)
+    const inFs = screen ? null : (doc.fullscreenElement ?? doc.webkitFullscreenElement ?? null);
     if (fullCam !== null || inFs) {
       leaveFull();
       return;
     }
-    const el = consoleRef.current as FsEl | null;
+    // (the court's touch screen keeps its bar with the way back to the game: the camera fills the page under it)
+    const el = screen ? null : (consoleRef.current as FsEl | null);
     focusBeforeFull.current = focusRef.current;
     setFullCam(path);
     if (focusRef.current !== path) setFocus(path);
@@ -2054,8 +2352,39 @@ export function ReplayConsole({
     };
   }, []);
 
+  const closeSheet = () => {
+    setSheet(null);
+    if (save.status === "error") setSave({ status: "idle" });
+  };
+  const closeModel = () => {
+    setModelOpen(false);
+    if (!overlays.drawings) tracker.clear();
+  };
+  /** Out of the 3D by another button: what is still being made is wanted no more, unless Drawings is on. */
+  const leaveModel = () => {
+    setModelOpen(false);
+    if (modelOpen && tracker.busy && !overlays.drawings) tracker.clear();
+  };
+  // the score of the game that is on, with its sheet, and the "Go to time" window: here and not where their buttons stand, which change their place or
+  // go away when the phone is turned
+  const score = useScoreSheet({ court: court.slug, variant: "replay", moment: ui.wall, old: ui.old });
+  const [goingTo, setGoingTo] = useState(false);
+  // the phone's Back: out of what lies over the pictures (the calls, the list of cameras, the score, the save sheet, the code of the
+  // saved clip), out of full screen and out of 3D, and only then out of the page
+  useBackCloses([
+    { open: modelOpen, close: closeModel },
+    { open: fullCam !== null, close: leaveFull },
+    { open: callList, close: () => setCallList(false) },
+    { open: pick.open && fullCam === null, close: pick.close },
+    { open: score.open, close: score.close },
+    { open: goingTo, close: () => setGoingTo(false) },
+    { open: sheet !== null, close: closeSheet },
+    { open: save.status === "done" && !!save.share, close: () => setSave({ status: "idle" }) },
+  ], cams.map((c) => c.path).join());
+  // (from what was published last, not from this render's `ui`: the address asks once a second)
+  useMomentInAddress(() => (uiRef.current.wall === null ? null : { wall: uiRef.current.wall, playing: uiRef.current.playing, live: uiRef.current.live && darkSince === null }));
+
   const wall = ui.wall;
-  const atLive = ui.playing && wall !== null && ui.until !== null && ui.until - wall < (LIVE_LAG_SEC + 4) * 1000;
   const ready = wall !== null;
   const anyRecording = Object.values(info).some((c) => c.segments > 0);
   // incidents that fell out of the four-hour buffer are dropped from view
@@ -2097,7 +2426,6 @@ export function ReplayConsole({
   const reviewWindow: [number, number] | null = reviewUi
     ? [reviewUi.mark - REVIEW_BEFORE_MS, reviewUi.mark + REVIEW_AFTER_MS]
     : null;
-  const badge = reviewMode ? T("rc.badgeReview") : atLive ? T("c.live") : T("c.replay");
 
   const here = cams.filter((c) => isHere(c, info));
   const groups = [...new Set(here.map((c) => c.group ?? "var"))];
@@ -2107,10 +2435,13 @@ export function ReplayConsole({
     const a = overlayAvail[path];
     return a && (a.static || a.first !== null) ? a : undefined;
   };
-  const overlayHere = here.some((c) => overlayOf(c.path));
+  const overlayHere = (choice ?? here).some((c) => overlayOf(c.path));
   // a focused camera that is no longer in the buffer: show everything instead
   const focusNow = here.some((c) => shownIn(focus, c)) ? focus : "all";
   const shownCams = here.filter((c) => shownIn(focusNow, c));
+  const darkSince = noPictureSince(shownCams.map((c) => info[c.path]));
+  const atLive = darkSince === null && ui.playing && wall !== null && ui.live;
+  const badge = reviewMode ? T("rc.badgeReview") : atLive ? T("c.live") : T("c.replay");
   const fullShown = fullCam !== null && shownCams.some((c) => c.path === fullCam);
   const gridClass = gridFor(fullShown ? 1 : shownCams.length);
 
@@ -2120,7 +2451,13 @@ export function ReplayConsole({
   const overlayNote = ((): Note | null => {
     if (!overlays.drawings && !overlays.analytics) return null;
     const withOv = here.filter((c) => overlayOf(c.path));
-    if (!withOv.length) return null;
+    if (!withOv.length) {
+      // outside the club: they can be on a camera that is not one of the two chosen
+      const other = choice?.filter((c) => overlayOf(c.path)) ?? [];
+      const det = other.find((c) => c.group === "detector");
+      if (det) return { key: "focus", text: T("rc.note.focusDet"), action: { label: T("rc.note.showDet"), run: () => pickCamera(det.path) } };
+      return other.length ? { key: "focus", text: T("rc.note.focusNone") } : null;
+    }
     const shownOv = shownCams.filter((c) => overlayOf(c.path));
     if (!shownOv.length) {
       const det = withOv.some((c) => (c.group ?? "var") === "detector");
@@ -2206,13 +2543,25 @@ export function ReplayConsole({
   const visibleFlight = view && flightTime!=null && flightTime>=view.scene.t0 && flightTime<=view.scene.t1;
   const choose = (f:string,zoom=false) => {
     if(fullShown)leaveFull();
-    setModelOpen(false); setStats(false); setDetail(zoom);setCallList(false);setDrawnOpen(false);
+    leaveModel(); setStats(false); setDetail(zoom);setCallList(false);setDrawnOpen(false);
     setFocus(f);
   };
   // the moment on screen as a 3D target (no call needed): on the court's club camera's recording clock
-  const clubCam = here.find(c=>c.group!=="detector");
-  const momentNow = () => wall!==null && clubCam ? momentOf(court.slug,wall,currentOffset(clubCam.path)) : undefined;
-  const open3d = (c:Target|undefined=currentCall??momentNow()) => {
+  const clubCam = (choice??here).find(c=>c.group!=="detector");
+  const momentNow = (aheadMs=0) => wall!==null && clubCam ? momentOf(court.slug,wall+aheadMs,currentOffset(clubCam.path)) : undefined;
+  // the drawings of a playing picture: the first seconds take about five to make, and are the ones from here on
+  const drawFrom = () => momentNow(ui.playing ? drawAheadMs(rate, !club, wall !== null && ui.until !== null && ui.until - wall < NEAR_MS) : 0);
+  // the 3D is on the page (full screen shows the picture alone, and the 3D again after it)
+  const paneOn = modelOpen && !fullShown;
+  useGrowing(view, overlays.drawings && !paneOn);
+  /** A whole analysed game's drawings are on this camera at the moment on screen. */
+  const gameDrawnOn = (path: string) => wall !== null && (overlayOf(path)?.spans ?? []).some(([a, b]) => {
+    const t = wall - (info[path]?.offsetMs ?? 0);
+    return t >= a - 2000 && t <= b + 2000;
+  });
+  const gameDrawn = shownCams.some((c) => gameDrawnOn(c.path));
+  // (the seconds the drawings were made for are the 3D's too)
+  const open3d = (c:Target|undefined=currentCall??(visibleFlight && isMoment(view.call) ? view.call : momentNow())) => {
     if(!c){setCallList(true);setStats(false);return;}
     if(fullShown)leaveFull();
     endReview();pause();setCallList(false);setDrawnOpen(false);setStats(false);
@@ -2228,13 +2577,67 @@ export function ReplayConsole({
       return;
     }
     setOverlays({drawings:true,analytics:true});
-    if(colorSeen && currentCall && !visibleFlight && !tracker.busy && !modelOpen)void tracker.request(currentCall,false);
+    setNoteClosed(null);
+    if(!colorSeen || visibleFlight || tracker.busy || paneOn)return;
+    if(currentCall){void tracker.request(currentCall,false);return;}
+    const from = drawFrom();
+    if(from)void tracker.request(from,false,()=>drawnAlready(from.at));
+  };
+  /** A moment without a call, on cameras that have no whole game's drawings there (a court without line cameras never has):
+   *  the court computer draws the seconds round it from the club cameras, the same as for the 3D (2026-12-25, the founder:
+   *  "I don't see the drawings"). This asks whether there are any, once the switch is on: the list may not be here yet. */
+  const drawnAlready = async (at: number) => {
+    try {
+      const res = await fetch(`/api/overlay/available?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
+      const has = res.ok ? ((await res.json()) as { cameras?: Record<string, OverlayAvailability> }).cameras ?? {} : {};
+      return shownCams.some(c => (has[c.path]?.spans ?? []).some(([a,b]) => {
+        const t = at - (info[c.path]?.offsetMs ?? 0);
+        return t >= a-2000 && t <= b+2000;
+      }));
+    } catch {
+      return false;      // (asking the court computer says what is wrong)
+    }
+  };
+  /** What the drawings of a moment have to say: that they end here (with the one tap that goes on), that the ball was not
+   *  found, that one camera only estimates it. */
+  const momentNote = ((): Note | null => {
+    if(!overlays.drawings || paneOn || gameDrawn || tracker.busy || !view || flightTime===null || !isMoment(view.call))return null;
+    const sc = view.scene;
+    // (a court's third security camera and up: the court computer draws on the two at the ends)
+    if(visibleFlight && !shownCams.some(c=>drawnOn(c.path)))return {
+      key: "focus", text: T("rc.note.focusNone"),
+      action: here.some(c=>drawnOn(c.path)) ? { label: T("rc.note.showAll"), run: () => setFocus("all") } : undefined,
+    };
+    if(!visibleFlight){
+      // (a playing picture runs into the seconds that were made ahead of it; the ones after the moment are made first: once
+      //  there are some before the first window, no more come after)
+      if(flightTime>sc.t1 ? sc.more && sc.t0>view.call.source-3.5 : ui.playing && sc.t0-flightTime<drawAheadMs(rate,!club)/1000)return { key: "drawing", text: T("rd.drawingMore") };
+      return {
+        key: "drawn-end",
+        text: flightTime>sc.t1 ? T("rd.drawnEnd") : T("rd.drawnBefore"),
+        action: { label: flightTime>sc.t1 ? T("rd.drawNext") : T("rd.drawHere"), run: () => void tracker.request(drawFrom(),false) },
+      };
+    }
+    if(!sc.more && !sc.projections?.A?.length && !sc.projections?.B?.length)return { key: "no-ball", text: T("rd.noBall") };
+    return sc.club_cams?.length===1 ? { key: "one-cam", text: T("rd.oneCam") } : null;
+  })();
+  const note = momentNote ?? (overlayHere && !tracker.busy && !visibleFlight ? overlayNote : null);
+  /** Outside the club, a tap in the list of cameras: the pictures come back to the plain view, with the ones chosen. */
+  const pickCamera = (path: string) => {
+    if(fullShown)leaveFull();
+    leaveModel();setDetail(false);setDrawnOpen(false);setCallList(false);
+    setAlign(a=>({...a,open:false}));
+    pick.tap(path);
   };
   const changeEnd = () => {
     if(here.length)setFocus(here[(here.findIndex(c=>c.path===focusNow)+1)%here.length].path);
   };
   const watchContact = (call:{at:number}) => { endReview();slowAtContact();seekWall(call.at,false);setCallList(false); };
-  const pairs = [here.filter(c=>c.group!=="detector"),...detectorHere.filter((_,n)=>n%2===0).map((_,n)=>detectorHere.slice(2*n,2*n+2))].filter(a=>a.length>=2);
+  // Compare's first pair: the two ends; with more than two security cameras, the two last chosen on the pictures
+  const varHere = here.filter(c=>c.group!=="detector");
+  const chosen = comparePick.map(p=>varHere.find(c=>c.path===p)).filter(c=>c!==undefined);
+  const varPair = varHere.length>2 ? (chosen.length===2 ? chosen : varHere.slice(0,2)) : varHere;
+  const pairs = [varPair,...detectorHere.filter((_,n)=>n%2===0).map((_,n)=>detectorHere.slice(2*n,2*n+2))].filter(a=>a.length>=2);
   const pairKey=(n:number)=>"pair:"+pairs[n].slice(0,2).map(c=>c.path).join(",");
   const cyclePair=()=>{if(pairs.length)choose(pairKey((pairs.findIndex((_,n)=>pairKey(n)===focusNow)+1)%pairs.length));};
   // while a call is current, Focus and Detail take the camera that made it (its tile says so) and Compare that side's
@@ -2245,33 +2648,69 @@ export function ReplayConsole({
   const callPair = sideCam ? pairs.findIndex(a=>a.slice(0,2).some(c=>c.path===sideCam)) : -1;
   const focusCam = () => calledBy ?? shownCams[0]?.path ?? "all";
   const compare = () => { if(callPair>=0 && focusNow!==pairKey(callPair)) choose(pairKey(callPair)); else cyclePair(); };
+  // each half of that pair chooses among all the security cameras, and keeps its side (`half`: 0 / 1, else -1); the
+  // other half's camera chosen here = the two change places
+  const comparing = varHere.length>2 && !modelOpen && !fullShown && focusNow==="pair:"+varPair.map(c=>c.path).join(",");
+  const half = (path:string) => comparing ? varPair.findIndex(c=>c.path===path) : -1;
+  const chooseHalf = (at:number,path:string) => {
+    const two = varPair.map(c=>c.path);
+    if(two[1-at]===path) two[1-at]=two[at];
+    two[at]=path;
+    setComparePick(two);
+    choose("pair:"+two.join(","));
+  };
   const modelClock=()=>{const p=masterPlayer();return p?.frameTime!=null?p.wallAt(p.frameTime):p?.wallNow()??null;};
+  /** Full screen over the whole page; on the court's touch screen, under its bar. */
+  const covers = fullShown && !screen;
+  /** One camera, one picture: "all of them", "one of them" and a list to choose from say nothing then. */
+  const many = here.length > 1;
+  /** Then the close-up is the only view there is to choose, and a phone has it in its top line. */
+  const lone = !many && !hasCalls && !choosing;
+  /** A phone on its side is turned for the picture: no timeline there (the viewer's own switch stays as he left it),
+   *  what stands beside it goes into the top line, and full screen is the picture and the row of buttons. */
+  const timeline = scrubVisible && !sideways;
+  const bare = sideways && fullShown;
+  const actions = (
+    <div className="rd-actions">
+      {/* the game's score while the court computer records one on this court, first in the row so a phone shows
+          it without scrolling the row (stays on screen beside the 3D pane) */}
+      {score.chip}
+      {hasCalls && <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);setDrawnOpen(false);pick.close();}}><Crosshair/>{T("rc.calls")}</button>}
+      {hasCalls && <button aria-pressed={overlays.drawings} onClick={drawings} title={T("rc.drawingsTip")}><Eye/>{T("rc.drawings")}<i/></button>}
+      <button aria-pressed={writing} disabled={!ready} onClick={()=>{pause();setWriting(!writing);if(!writing)setOverlays(o=>({...o,drawings:true}));}}><Pencil/>{writing?T("rc.done"):T("rc.annotate")}</button>
+      {colorSeen && overlays.drawings && !visibleFlight && !tracker.busy && barCalls.length>0 &&
+        <button onClick={()=>{const c=currentCall??nearestCall;if(c){watchContact(c);void tracker.request(c,modelOpen);}}}>{currentCall?T("rc.trackShot"):T("rc.trackNearest")}</button>}
+      {single && here.length>1 && <button className="rd-next" onClick={changeEnd}><ArrowLeftRight/>{T("rc.changeEnd")}</button>}
+    </div>
+  );
 
   return (
     <div
       ref={consoleRef}
-      className={`console rd-console ${modelOpen?"rd-has-model":""} flex flex-col overflow-y-auto select-none ${fullShown ? "fixed inset-0 z-[60]" : ""}`}
+      // a recording plays: the court's touch screen waits longer before it goes back to the game (components/screen-bar.tsx)
+      data-plays={ui.playing && !atLive ? "" : undefined}
+      className={`console rd-console ${modelOpen?"rd-has-model":""} ${bare?"rd-bare":""} flex flex-col overflow-y-auto select-none ${covers ? "fixed inset-0 z-[60]" : ""}`}
       style={{
-        height: fullShown ? "100dvh" : "calc(100dvh - var(--chrome-top))",
-        background: fullShown ? "var(--bg)" : undefined,
-        paddingTop: fullShown ? "env(safe-area-inset-top)" : undefined,
+        height: covers ? "100dvh" : "calc(100dvh - var(--chrome-top))",
+        background: covers ? "var(--bg)" : undefined,
+        paddingTop: covers ? "env(safe-area-inset-top)" : undefined,
       }}
     >
       {/* top strip: name, clock and status on one row; on narrow screens the
           camera switch wraps to its own full-width row with equal buttons */}
       <div
-        className={`rd-top shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
+        className={`rd-top ${lone ? "rd-lone" : ""} shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
         style={{ borderBottom: "1px solid var(--line)" }}
       >
-        <Link
-          href={fromLive ? `/courts/${court.slug}/live` : "/courts"}
+        {(!screen || fromLive) && <WayBack
+          href={toGame ? `${home ?? "/court"}/#/live` : fromLive ? `/courts/${court.slug}/live` : "/courts"}
           className="inline-flex max-sm:flex-col items-center justify-center gap-0.5 max-sm:gap-0 h-11 short:h-9 min-w-11 -ml-1 pr-1.5 max-sm:pr-0 rounded-full text-sm font-semibold whitespace-nowrap muted hover:!text-[var(--accent)]"
-          aria-label={fromLive ? T("rc.backToCameras") : T("c.backToCourts")}
+          aria-label={toGame ? T("scr.back") : fromLive ? T("rc.backToCameras") : T("c.backToCourts")}
         >
           <ChevronLeft className="icon shrink-0" aria-hidden />
           {/* a phone's header is full (name, clock, camera list): the word goes under the arrow there */}
-          <span className="max-sm:text-[10px] max-sm:leading-3">{fromLive ? T("nav.cameras") : T("nav.courts")}</span>
-        </Link>
+          <span className="max-sm:text-[10px] max-sm:leading-3">{toGame ? T("nav.game") : fromLive ? T("nav.cameras") : T("nav.courts")}</span>
+        </WayBack>}
         <span className="display text-xl sm:text-2xl pt-0.5 truncate min-w-0">{court.name}</span>
         <span
           data-clock
@@ -2291,7 +2730,7 @@ export function ReplayConsole({
                 {T("c.live")}
               </>
             ) : wall !== null ? (
-              fmtBehind(ui.until - wall)
+              fmtBehind(ui.behind ?? ui.until - wall)
             ) : (
               T("rc.until", { clock: fmtClock(ui.until) })
             )
@@ -2302,22 +2741,23 @@ export function ReplayConsole({
           )}
         </span>
         <div className="rd-tabs" aria-label={T("rc.layout")}>
-          <button aria-pressed={focusNow==="all"&&!modelOpen&&!stats} onClick={()=>choose("all")}><Grid3x2/>{T("rc.allN",{n:here.length})}</button>
+          {many&&<button aria-pressed={focusNow==="all"&&!modelOpen&&!stats} onClick={()=>choose("all")}><Grid3x2/>{T("rc.allN",{n:here.length})}</button>}
           {pairs.length>0&&<button aria-pressed={focusNow.startsWith("pair:")&&!modelOpen} onClick={compare}><PanelsTopLeft/>{T("rc.compare")}</button>}
-          <button aria-pressed={single&&focusNow!=="all"&&!detail&&!modelOpen&&!stats} onClick={()=>choose(focusCam())}><Focus/>{T("rc.focus")}</button>
-          <button aria-pressed={detail} onClick={()=>choose(focusCam(),true)}><Scan/>{T("rc.detail")}</button>
-          <button aria-pressed={modelOpen} onClick={()=>{if(modelOpen){setModelOpen(false);if(!overlays.drawings)tracker.clear();}else open3d();}}><Box/>3D</button>
-          <button aria-pressed={stats} onClick={()=>{setModelOpen(false);setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>
+          {many&&<button aria-pressed={single&&focusNow!=="all"&&!detail&&!modelOpen&&!stats} onClick={()=>choose(focusCam())}><Focus/>{T("rc.focus")}</button>}
+          {/* (one camera: the same button leads back to the whole picture, there is no other one that would) */}
+          <button aria-pressed={detail} onClick={()=>detail&&!many ? choose("all") : choose(focusCam(),true)}><Scan/>{T("rc.detail")}</button>
+          {hasCalls && <button aria-pressed={modelOpen} onClick={()=>{if(modelOpen)closeModel();else open3d();}}><Box/>3D</button>}
+          {hasCalls && <button aria-pressed={stats} onClick={()=>{leaveModel();setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>}
         </div>
-        <div className="rd-extras">
+        {(many || choosing) && <div className="rd-extras">
             {single && here.length>1 && <button onClick={changeEnd} aria-label={T("rc.changeCamera")} title={T("rc.changeCamera")}><ArrowLeftRight size={16}/></button>}
-            <select aria-label={T("rc.chooseCamera")} value={focusNow} onChange={e=>choose(e.target.value)}>
+            {choice ? choosing && !fullShown && <CameraButton choice={pick} all={choice} onOpen={()=>{setDrawnOpen(false);setCallList(false);}} /> : <select aria-label={T("rc.chooseCamera")} value={focusNow} onChange={e=>{choose(e.target.value);e.target.blur();}}>
               <option value="all">{T("c.allCameras")}</option>
               {groups.length>1 && groups.map(g=><option key={g} value={"group:"+g}>{g==="var"?T("rc.fullCourt"):T("rc.inOut")}</option>)}
               {pairs.map((pair,n)=><option key={pairKey(n)} value={pairKey(n)}>{pair.map(c=>camLabel(lang, c.label)).join(" + ")}</option>)}
               {here.map(c=><option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
-            </select>
-            <button
+            </select>}
+            {mayAlign && many && <button
               // (under 480 px the header holds the court's name and the labelled back control instead)
               className="seg !text-xs !min-h-8 px-2 whitespace-nowrap max-[479px]:!hidden short:!hidden"
               aria-pressed={align.open}
@@ -2325,57 +2765,61 @@ export function ReplayConsole({
               title={T("rc.alignTip")}
             >
               {T("rc.align")}
-            </button>
-          </div>
+            </button>}
+          </div>}
+        {sideways && actions}
       </div>
-      {tooOld !== null && (
-        <div
-          className="shrink-0 flex items-center gap-2 px-2 sm:px-3 py-1 text-sm"
-          style={{ borderBottom: "1px solid var(--line)", background: "var(--panel)" }}
-          role="status"
-        >
-          <Info className="h-4 w-4 shrink-0" aria-hidden style={{ color: "var(--accent)" }} />
-          <span className="min-w-0 flex-1">{T("rc.tooOld", { clock: fmtClock(tooOld), h: court.retentionHours })}</span>
-          <button className="shrink-0 grid place-items-center h-11 w-11" aria-label={T("rc.closeNote")} onClick={() => setTooOld(null)}>
-            <X className="icon" aria-hidden />
-          </button>
-        </div>
-      )}
-      {stats && <div className="rd-stats">
+      {/* one line at a time: a moment that is not the one asked for, then cameras that give no picture */}
+      {missed !== null ? (
+        <MomentNote
+          text={T(missed.why === "old" ? "rc.tooOld" : missed.why === "gone" ? "rc.gone" : "rc.nothingAt", { clock: fmtClock(missed.at), h: court.retentionHours })}
+          then={missed.live && (wall === null || ui.live) ? T("rc.showsLive") : T("rc.thisIs", { clock: fmtClock(wall ?? missed.at) })}
+          known={missed.live || (wall !== null && Math.abs(wall - missed.at) >= 1000)} // (until the first picture the clock says the moment asked for)
+          onClose={() => setMissed(null)}
+        />
+      ) : darkSince !== null && wall !== null && darkSince - wall < AT_THE_END_MS ? (
+        // (the club's cameras are always on; the line cameras rest between two games)
+        <MomentNote bad={shownCams.some((c) => c.group !== "detector")} text={T("rc.noPicture", { clock: fmtClock(darkSince) })} />
+      ) : null}
+      {stats && !bare && <div className="rd-stats">
         <b>{T("rc.matchStats")}</b><span>{T("rc.nPoints",{n:gamePoints.length})}</span>
         <span>{T("rc.nCalls",{n:barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length})}</span>
         {gamePoints.filter(p=>wall!==null && p.at<=wall).slice(-1).map(p=><span key={p.n}>{T("rc.afterPoint",{n:p.n,score:p.score})}</span>)}
-        {activeGame ? <a href={"/court/#/game/"+encodeURIComponent(activeGame.g.run)}>{T("rc.report")}</a>:<a href="/court/#/games">{T("rc.recorded")}</a>}
+        {screen ? null : activeGame ? <a href={`${courtSite}/#/game/${encodeURIComponent(activeGame.g.run)}`}>{T("rc.report")}</a>:<a href={`${courtSite}/#/games`}>{T("rc.recorded")}</a>}
         <button aria-pressed={overlays.analytics} onClick={()=>toggleOverlay("analytics")}>{T("rc.analytics")}</button>
-        {!!detectorHere.length && <button aria-pressed={drawnOpen} onClick={()=>setDrawnOpen(v=>!v)}>{T("rc.drawnVideo")}</button>}
+        {!!detectorHere.length && <button aria-pressed={drawnOpen} onClick={()=>{
+          // (it is a video of its own: outside the club the ones under it stand still meanwhile)
+          if(outside&&!drawnOpen)pause();
+          setDrawnOpen(v=>!v);
+        }}>{T("rc.drawnVideo")}</button>}
       </div>}
       {!modelOpen && tracker.message && <div className="rd-status">
         {tracker.busy ? <FlightWait compact message={tracker.message}/> : <span role="status">{tracker.message}</span>}
         <button onClick={tracker.clear}>{T("rc.dismiss")}</button>
       </div>}
-      {overlayHere && !tracker.busy && !visibleFlight && overlayNote && noteClosed !== overlayNote.key && !drawnOpen && (
+      {note && noteClosed !== note.key && !drawnOpen && (
         <div
           className="shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1 text-xs"
           style={{ borderBottom: "1px solid var(--line)", background: "var(--panel)" }}
           role="status"
         >
           <Info className="h-3.5 w-3.5 shrink-0" aria-hidden style={{ color: "var(--accent)" }} />
-          <span className="min-w-0 flex-1">{overlayNote.text}</span>
-          {overlayNote.action && (
-            <button className="btn-accent !text-xs !min-h-8 px-2 whitespace-nowrap" onClick={overlayNote.action.run}>
-              {overlayNote.action.label}
+          {/* (on a phone a long button goes under the words: beside them they were six lines) */}
+          <span className="min-w-44 flex-1">{note.text}</span>
+          {note.action && (
+            <button className="btn-accent !text-xs !min-h-8 px-2 whitespace-nowrap" onClick={note.action.run}>
+              {note.action.label}
             </button>
           )}
-          <button className="!min-h-8 !min-w-8 !px-1.5" aria-label={T("rc.closeNote")} onClick={() => setNoteClosed(overlayNote.key)}>
+          <button className="ml-auto !min-h-8 !min-w-8 !px-1.5" aria-label={T("rc.closeNote")} onClick={() => setNoteClosed(note.key)}>
             <X className="icon" aria-hidden />
           </button>
         </div>
       )}
 
-      {(infoError || engine === null) && (
-        <div className="alert shrink-0 text-sm px-3 py-1.5">
-          {engine === null ? T("rc.noHls") : infoError === "HTTP 401" ? T("session.ended") : T("rc.recorderDown", { msg: infoError ?? "" })}
-        </div>
+      {/* (signed out: components/session-watch.tsx leads to the sign-in page at once, or says it) */}
+      {((infoError && infoError !== "HTTP 401") || engine === null) && (
+        <div className="alert shrink-0 text-sm px-3 py-1.5">{T(engine === null ? "rc.noHls" : "rc.recorderDown")}</div>
       )}
 
       {align.open && (
@@ -2390,7 +2834,11 @@ export function ReplayConsole({
             aria-label={T("rc.alignCamera")}
             className="!text-xs !min-h-8 px-1 rounded"
             value={align.camera}
-            onChange={(e) => setAlign((a) => ({ ...a, camera: e.target.value, msg: undefined }))}
+            onChange={(e) => {
+              const camera = e.target.value;
+              setAlign((a) => ({ ...a, camera, msg: undefined }));
+              e.target.blur();
+            }}
           >
             {here.map((cam) => (
               <option key={cam.path} value={cam.path}>
@@ -2460,15 +2908,29 @@ export function ReplayConsole({
             </div>
           </div>
         )}
-        {verdictPaused && !overlays.drawings && shownMarks.length > 0 && (
+        {verdictPaused && !overlays.drawings && (shownMarks.length > 0 || bare) && (
           // the in/out system's call of the contact on screen, while paused there (components/points-strip.tsx): the
           // point strip carries it, docked; this card only where the strip makes way for the incident strip (short
-          // screens), and the side card (in the tile) only where there is a black bar for it
+          // screens) or for the picture (full screen on a phone on its side), and the side card (in the tile) only
+          // where there is a black bar for it
           <div className="verdict-card verdict-short" role="status" aria-live="polite">
             {verdictBody}
           </div>
         )}
         {flashKey > 0 && <div key={flashKey} className="shutter-flash" aria-hidden />}
+        {choice && pick.open && !fullShown && <CameraSheet choice={pick} all={choice} at={wall} onTap={pickCamera} />}
+        {!pick.open && shownCams.some((c) => cannotShow(c.path)) && <CannotShow all={!modelOpen && shownCams.every((c) => cannotShow(c.path))} />}
+        {/* (one sentence at a time: a website that does not answer says so itself, above. At the foot: the note about a saved clip has the
+            upper edge until it is closed) */}
+        {slow && !infoError && !hole && !pick.open && (
+          <SlowLine onKeep={shownCams.length > 1 ? () => pick.only(masterPlayer()?.camera ?? shownCams[0].path) : null} />
+        )}
+        {hole && (
+          <div className="rd-hole" role="status">
+            <VideoOff aria-hidden />
+            <span>{T("rc.hole", { len: lengthOf(hole.ms, T) }).split(/(\d+)/).map((w, i) => (i % 2 ? <b key={i}>{w}</b> : w))}</span>
+          </div>
+        )}
         {blocked && (
           // the browser will not start the video without a tap (an iPad in Low Power Mode): one tap plays every
           // camera. A button alone, not a cover: the pictures stay visible and zoomable while paused
@@ -2481,22 +2943,43 @@ export function ReplayConsole({
             {T("rc.tapPlay")}
           </button>
         )}
-        {save.status === "done" && save.clip && (
-          <div className="toast glass" role="status">
-            <span className="toast-check">
+        {save.status === "done" && save.clip && !save.share && (
+          <div className={`toast glass${(copied && wifiOnly) || save.clip.missing ? " flex-wrap" : ""}`} role="status">
+            <span className={club ? "toast-check max-[380px]:hidden!" : "toast-check"}>
               <Check className="h-4 w-4" aria-hidden strokeWidth={3} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block display text-xl leading-none">{T("rc.saved")}</span>
+              {/* (two lines on a phone in Russian: the dots of its Ё stood in the line above) */}
+              <span className={club ? "block display text-xl leading-[1.15]" : "block display text-xl leading-none"}>{T("rc.saved")}</span>
               <span className="block text-xs muted truncate">{translateKnown(lang, save.clip.label || "Saved moment")}</span>
             </span>
-            <button className="btn-brand !min-h-9 !px-3 text-sm inline-flex items-center gap-1.5" onClick={() => void copyShare()}>
-              {copied ? <Check className="icon" aria-hidden /> : <Link2 className="icon" aria-hidden />}
-              {copied ? T("rc.copied") : T("rc.link")}
+            {!screen && (
+              <>
+                <button className="btn-brand !min-h-9 !px-3 text-sm inline-flex items-center gap-1.5" onClick={() => void copyShare()}>
+                  {/* (a phone has no room for a picture and a word, or the title runs under this button: the word
+                      first, then the tick) */}
+                  {copied ? <Check className="icon" aria-hidden /> : <Link2 className={club ? "icon max-[420px]:hidden" : "icon"} aria-hidden />}
+                  {copied && club ? <span className="max-[420px]:sr-only">{T("rc.copied")}</span> : copied ? T("rc.copied") : T("rc.link")}
+                </button>
+                <a href={`/clips/${save.clip.id}`} className="btn btn-ghost !min-h-9 !px-3 text-sm">
+                  {T("c.open")}
+                </a>
+              </>
+            )}
+            <button className="!min-h-9 !px-2" aria-label={T("c.close")} onClick={() => setSave({ status: "idle" })}>
+              <X className="icon" aria-hidden />
             </button>
-            <a href={`/clips/${save.clip.id}`} className="btn btn-ghost !min-h-9 !px-3 text-sm">
-              {T("c.open")}
-            </a>
+            <ClipMissing clip={save.clip} brief className="basis-full pl-10 text-sm max-[380px]:pl-0" />
+            {copied && wifiOnly && <span className="basis-full pl-10 text-xs max-[380px]:pl-0">{T("clip.wifi")}</span>}
+          </div>
+        )}
+        {save.status === "error" && screen && !sheet && (
+          // (the line under the controls is small, and a player at the court's screen does not look there)
+          <div className="toast glass" role="alert">
+            <span className="toast-check toast-bad">
+              <TriangleAlert className="h-4 w-4" aria-hidden strokeWidth={2.5} />
+            </span>
+            <span className="min-w-0 flex-1 text-lg leading-snug">{T("rc.couldNotSave", { msg: afterColon(lang, save.msg ?? "") })}</span>
             <button className="!min-h-9 !px-2" aria-label={T("c.close")} onClick={() => setSave({ status: "idle" })}>
               <X className="icon" aria-hidden />
             </button>
@@ -2518,7 +3001,7 @@ export function ReplayConsole({
                 tileRefs.current[cam.path] = el;
               }}
               className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
-              style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)" }}
+              style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)", order: half(cam.path) === 1 ? 1 : undefined }}
             >
               <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail} label={camLabel(lang, cam.label)}>
                 {/* the player attaches the stream itself (hls.js or the
@@ -2531,6 +3014,8 @@ export function ReplayConsole({
                   playsInline
                   preload="auto"
                   disableRemotePlayback
+                  // (Firefox lays its button for it over the picture and over the page's own buttons)
+                  disablePictureInPicture
                   className="w-full h-full object-contain"
                 />
                 {/* the 120 fps view over a maximized detector camera (the court PC's own recording, every frame) */}
@@ -2544,8 +3029,9 @@ export function ReplayConsole({
                 )}
                 {/* Drawings: inside the zoomed element, so they move with the picture */}
                 {ov && overlays.drawings && <OverlayCanvas camera={cam.path} layer="scene" getPlayer={getPlayer} avail={ov} />}
-                {shown && !previewOn && cam.group!=="detector" && overlays.drawings && visibleFlight && view &&
-                  <Flight review={view} path={cam.path} player={getPlayer}/>}
+                {shown && !previewOn && drawnOn(cam.path) && overlays.drawings && visibleFlight && view &&
+                  !(isMoment(view.call) && gameDrawnOn(cam.path)) &&
+                  <Flight review={view} path={cam.path} player={getPlayer} frames={!gameDrawnOn(cam.path)} lines={!ov}/>}
                 {wall!==null && <Ink wall={wall} fps={shownFps(cam.path)} enabled={writing} visible={shown && overlays.drawings && !previewOn}/>}
                 {/* the keyframe of the moment this camera is loading (a jump, the opening, a camera shown again, the
                     bar under a finger), over its old picture -- of another moment -- and the drawings: zoomed with
@@ -2584,6 +3070,16 @@ export function ReplayConsole({
                   </button>
                   {calledBy === cam.path && <span className="called-tag">{T("rc.calledIt")}</span>}
                 </div>
+              ) : choosing ? (
+                <CameraName choice={pick} cam={cam} className="tile-label tile-pick" extra={align.open && align.camera === cam.path ? ` · ${T("rc.aligning")}` : ""} />
+              ) : half(cam.path) >= 0 ? (
+                // Compare with more than two security cameras: the camera's name is the list to choose this half from
+                <label className="tile-label tile-pick">
+                  <select aria-label={T("rc.chooseCamera")} value={cam.path} onChange={(e) => { chooseHalf(half(cam.path), e.target.value); e.target.blur(); }}>
+                    {varHere.map((c) => <option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
+                  </select>
+                  <ChevronDown className="icon" aria-hidden />
+                </label>
               ) : (
                 <div className="absolute left-2 top-2 tile-label pointer-events-none">
                   {camLabel(lang, cam.label)}
@@ -2650,8 +3146,8 @@ export function ReplayConsole({
             </div>
           );
         })}
-        {modelOpen&&!fullShown&&<AnalysisPane message={tracker.message} busy={tracker.busy} review={view} clock={modelClock}
-          close={()=>{setModelOpen(false);if(!overlays.drawings)tracker.clear();}} retry={()=>open3d()} back={()=>view&&watchContact(view.call)}
+        {modelOpen&&!fullShown&&<AnalysisPane camera={shownCams[0]?.path ?? ""} message={tracker.message} busy={tracker.busy} review={view} clock={modelClock}
+          close={closeModel} retry={()=>open3d()} back={()=>view&&watchContact(view.call)}
           here={clubCam?()=>open3d(momentNow()):undefined}/>}
         {callList && (
           // the court's calls as a sheet over the pictures, by the thumb and the strip, the pictures keep their
@@ -2692,30 +3188,20 @@ export function ReplayConsole({
           paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))",
         }}
       >
-        <div className="rd-actions">
-          {/* the game's score while the court computer records one on this court, first in the row so a phone shows
-              it without scrolling the row (stays on screen beside the 3D pane) */}
-          <CourtScore court={court.slug} variant="replay" />
-          <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);setDrawnOpen(false);}}><Crosshair/>{T("rc.calls")}</button>
-          <button aria-pressed={overlays.drawings} onClick={drawings} title={T("rc.drawingsTip")}><Eye/>{T("rc.drawings")}<i/></button>
-          <button aria-pressed={writing} disabled={!ready} onClick={()=>{pause();setWriting(!writing);if(!writing)setOverlays(o=>({...o,drawings:true}));}}><Pencil/>{writing?T("rc.done"):T("rc.annotate")}</button>
-          {colorSeen && overlays.drawings && !visibleFlight && !tracker.busy && barCalls.length>0 &&
-            <button onClick={()=>{const c=currentCall??nearestCall;if(c){watchContact(c);void tracker.request(c,modelOpen);}}}>{currentCall?T("rc.trackShot"):T("rc.trackNearest")}</button>}
-          {single && here.length>1 && <button className="rd-next" onClick={changeEnd}><ArrowLeftRight/>{T("rc.changeEnd")}</button>}
-        </div>
+        {!sideways && actions}
         {/* (the rows keep their place while the moment, the game and its marks load: "--:--", never the 4 h
             buffer's length as the match clock, and no jump under a finger -- UX C138) */}
-        {scrubVisible && anyRecording && (wall===null || (marksExpected && !courtMarksIn)) ?
+        {timeline && anyRecording && (wall===null || (marksExpected && !courtMarksIn)) ?
           <div className="rd-rail" aria-hidden>
             <div className="rd-time"><b>--:--</b> / --:--</div>
             <span className="flex-1" />
             <button type="button" className="rd-goto" disabled tabIndex={-1}><Clock3 size={16}/>{T("rd.goTime")}</button>
           </div>
-        : gameStart!=null && ui.until!=null && ui.until>gameStart && wall!=null && scrubVisible &&
-          <MatchRail from={gameStart} wall={wall} to={ui.until} match={!!activeGame?.g.start} points={gamePoints}
+        : gameStart!=null && ui.until!=null && ui.until>gameStart && wall!=null && timeline &&
+          <MatchRail from={gameStart} wall={wall} to={ui.until} match={!!activeGame?.g.start} points={gamePoints} goTo={() => setGoingTo(true)}
             seek={ms=>{endReview();seekWall(ms,false);}} startScrub={onScrubStart} scrub={onScrub}
             finishScrub={(ms,cancelled)=>onCommit(ms,!cancelled)}/>}
-        {marksExpected && !courtMarksIn && barPoints.length === 0 && barCalls.length === 0 && (
+        {marksExpected && !courtMarksIn && !bare && barPoints.length === 0 && barCalls.length === 0 && (
           <div className={`controls-row flex items-center gap-1 text-sm ${shownMarks.length > 0 ? "short:!hidden [@media(max-height:640px)]:!hidden" : ""}`} aria-hidden>
             <span className="pill pill-quiet !py-1 max-[399px]:!hidden">–/–</span>
             <button type="button" className="!min-h-9 !px-2 muted" disabled tabIndex={-1}>…</button>
@@ -2732,11 +3218,11 @@ export function ReplayConsole({
             onGo={goToPoint}
             onContact={goToContact}
             docked={verdictPaused}
-            hideShort={shownMarks.length > 0}
+            hideShort={shownMarks.length > 0 || bare}
           />
         )}
 
-        {shownMarks.length > 0 && (
+        {shownMarks.length > 0 && !bare && (
           // the incident strip: step through marked moments and review one
           <div className="controls-row no-scrollbar flex items-center gap-1 text-sm overflow-x-auto">
             <span className={`pill ${reviewMode ? "pill-live" : "pill-quiet"} !py-1 max-[399px]:!hidden`}>
@@ -2794,7 +3280,7 @@ export function ReplayConsole({
           </div>
         )}
 
-        {scrubVisible && ui.from !== null && ui.until !== null && ui.until > ui.from && (
+        {timeline && ui.from !== null && ui.until !== null && ui.until > ui.from && (
           <Scrubber
             from={ui.from}
             to={ui.until}
@@ -2814,9 +3300,9 @@ export function ReplayConsole({
             onThumbError={barThumbFailed}
           />
         )}
-        {scrubVisible && ui.from === null && anyRecording && (
+        {timeline && ui.from === null && anyRecording && (
           // the bar's place (range chips + bar) while the first state comes
-          <div className="space-y-1" aria-hidden>
+          <div className="rd-bar-place space-y-1" aria-hidden>
             <div className="flex justify-center">
               <button type="button" className="seg !min-h-8 short:!min-h-7 !text-xs px-2 !rounded-full" disabled tabIndex={-1}>…</button>
             </div>
@@ -2933,7 +3419,7 @@ export function ReplayConsole({
             <div className="cg-tools flex items-center gap-1">
             <button
               onClick={toggleTimeline}
-              className="text-sm ml-1 max-[359px]:!hidden short:!hidden deck-stack"
+              className="timeline-btn text-sm ml-1 max-[359px]:!hidden short:!hidden deck-stack"
               title={T("rc.timelineTip")}
               aria-label={T("rc.timeline")}
               aria-pressed={scrubVisible}
@@ -2951,14 +3437,16 @@ export function ReplayConsole({
             >
               <BookmarkPlus className="icon" aria-hidden />
               <span className="save-word">{save.status === "saving" ? T("rc.saving") : T("c.save")}</span>
+              {/* (on a narrow phone, where the long Russian word does not fit: app/globals.css) */}
+              <span className="save-word-short">{T("rc.saveShort")}</span>
             </button>
             </div>
           </div>
         </div>
 
-        {save.status === "error" && (
+        {save.status === "error" && !screen && !sheet && (
           <div className="text-sm" style={{ color: "var(--danger-text)" }}>
-            {T("rc.couldNotSave", { msg: translateKnown(lang, save.msg ?? "") })}
+            {T("rc.couldNotSave", { msg: afterColon(lang, save.msg ?? "") })}
           </div>
         )}
         <details className="rd-help hidden md:desk:block short:!hidden"><summary aria-label={T("rc.helpAria")}><Info size={16}/></summary>
@@ -2967,13 +3455,24 @@ export function ReplayConsole({
         </p></details>
       </div>
 
+      {score.over}
+      {goingTo && gameStart != null && ui.until != null && ui.until > gameStart && wall !== null && (
+        <GoToTime from={gameStart} to={ui.until} wall={wall} match={!!activeGame?.g.start} close={() => setGoingTo(false)} seek={(ms) => { endReview(); seekWall(ms, false); }} />
+      )}
       {sheet && (
         <SaveSheet
           center={sheet.center}
           incident={sheet.incident}
-          onCancel={() => setSheet(null)}
+          stretch={sheet.stretch}
+          one={!many}
+          busy={save.status === "saving"}
+          failed={save.status === "error" ? afterColon(lang, save.msg ?? "") : null}
+          onCancel={closeSheet}
           onSave={(label, len) => void saveMoment(label, len)}
         />
+      )}
+      {save.status === "done" && save.clip && save.share && (
+        <QrSheet share={save.share} until={save.clip.shareUntil} clip={save.clip} onDone={() => setSave({ status: "idle" })} />
       )}
     </div>
   );

@@ -5,38 +5,56 @@ import { BookmarkPlus, Flag, X } from "lucide-react";
 import { fmtClock } from "@/lib/time";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
+import type { Stretch } from "@/lib/replay-opening";
+import { useSiteMode } from "./site-mode";
 
-/** `label` is the length in English ("10 s"), kept for whoever reads it; the sheet shows `(before + after)` s in the
- *  visitor's unit. */
-export type ClipLength = { label: string; before: number; after: number };
+/** What a clip keeps before the moment and after it, in ms. (A stretch the picture has just run past ends before it.) */
+export type ClipLength = { before: number; after: number };
 
 /** How much of the recording a saved moment keeps around it. */
 const LENGTHS: ClipLength[] = [
-  { label: "10 s", before: 6000, after: 4000 },
-  { label: "16 s", before: 8000, after: 8000 },
-  { label: "30 s", before: 20000, after: 10000 },
+  { before: 6000, after: 4000 },
+  { before: 8000, after: 8000 },
+  { before: 20000, after: 10000 },
+  { before: 45000, after: 15000 },
 ];
+/** For the staff only, as the server has it (lib/clips.ts CLIP_MAX_S). */
+const TWO_MINUTES: ClipLength = { before: 90000, after: 30000 };
 /** One tap fills the label: what courtside disputes are usually about (dictionary keys `tag.*`: the label is then
  *  typed text, the club's data, in the language the quick label was tapped in). */
 const TAGS: Key[] = ["tag.double", "tag.glass", "tag.net", "tag.mesh", "tag.let", "tag.potm"];
 
 /** "Save this moment": a label (typed or one tap), how long a clip, then the
  *  console cuts every camera and shows the share link. A bottom sheet on a
- *  phone, a dialog on a bigger screen. */
+ *  phone, a dialog on a bigger screen. `stretch`: what this replay was opened
+ *  for, a rally or the last seconds: offered first, and chosen. It stays while
+ *  the clip is cut (`busy`), and when that failed (`failed`: why, in words):
+ *  what was typed is still there, and Save asks for the same clip again. `one`: the court has a single camera. */
 export function SaveSheet({
   center,
   incident,
+  stretch,
+  one,
+  busy,
+  failed,
   onCancel,
   onSave,
 }: {
   center: number;
   incident: boolean;
+  stretch: Stretch | null;
+  one: boolean;
+  busy: boolean;
+  failed: string | null;
   onCancel: () => void;
   onSave: (label: string, len: ClipLength) => void;
 }) {
   const t = useT();
+  const { staff } = useSiteMode();
   const [label, setLabel] = useState("");
-  const [len, setLen] = useState(LENGTHS[1]);
+  const [whole] = useState<ClipLength | null>(() => stretch && { before: center - stretch.from, after: stretch.to - center });
+  const [len, setLen] = useState(whole ?? LENGTHS[1]);
+  const lengths = staff ? [...LENGTHS, TWO_MINUTES] : LENGTHS;
   const input = useRef<HTMLInputElement>(null);
   // the console re-renders ten times a second with a new onCancel each time
   const cancel = useRef(onCancel);
@@ -79,7 +97,9 @@ export function SaveSheet({
             </h2>
             <p className="text-sm muted flex items-center gap-1.5 pt-1 tabular-nums">
               {incident && <Flag className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden />}
-              {t(incident ? "save.aroundIncident" : "save.around", { clock: fmtClock(center) })}
+              {len === whole
+                ? `${fmtClock(center - len.before)} – ${fmtClock(center + len.after)}`
+                : t(incident ? "save.aroundIncident" : "save.around", { clock: fmtClock(center) })}
             </p>
           </div>
           <button type="button" onClick={onCancel} className="!min-h-9 !px-2 btn-ghost" aria-label={t("save.close")}>
@@ -123,25 +143,40 @@ export function SaveSheet({
           <div className="space-y-4 short:space-y-2.5 short:flex short:flex-col short:justify-between">
             <div className="space-y-1.5">
               <span className="text-sm muted">{t("save.length")}</span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {LENGTHS.map((l) => (
-                  <button key={l.label} type="button" className="seg" aria-pressed={len === l} onClick={() => setLen(l)}>
-                    {(l.before + l.after) / 1000} {t("u.s")}
-                  </button>
-                ))}
+              {whole && stretch && (
+                <button type="button" className="seg w-full flex items-center justify-center gap-2" aria-pressed={len === whole} onClick={() => setLen(whole)}>
+                  <span>{stretch.back ? t("save.last", { n: stretch.back }) : t("save.rally")}</span>
+                  {!stretch.back && <span className="text-sm font-normal tabular-nums">{Math.round((whole.before + whole.after) / 1000)} {t("u.s")}</span>}
+                </button>
+              )}
+              <div className={`grid ${staff ? "grid-cols-5 gap-1" : "grid-cols-4 gap-1.5"}`}>
+                {lengths.map((l) => {
+                  const s = (l.before + l.after) / 1000;
+                  return (
+                    <button key={s} type="button" className="seg px-0! whitespace-nowrap" aria-pressed={len === l} onClick={() => setLen(l)}>
+                      {s < 60 ? `${s} ${t("u.s")}` : `${s / 60} ${t("rc.minUnit")}`}
+                    </button>
+                  );
+                })}
               </div>
-              <p className="text-xs muted">
-                {t("save.span", { before: len.before / 1000, after: len.after / 1000 })}
+              {/* (the rally's seconds stand in the head: the line keeps its place, or the sheet jumps under the finger) */}
+              <p className="text-xs muted min-h-4">
+                {len !== whole && t(one ? "save.span1" : "save.span", { before: len.before / 1000, after: len.after / 1000 })}
               </p>
             </div>
 
+            {failed && !busy && (
+              <p className="text-sm text-[var(--danger-text)]" role="alert">
+                {t("rc.couldNotSave", { msg: failed })}
+              </p>
+            )}
             <div className="grid grid-cols-[1fr_2fr] gap-2 pt-1">
               <button type="button" className="btn btn-ghost" onClick={onCancel}>
-                {t("c.cancel")}
+                {t(busy ? "c.close" : "c.cancel")}
               </button>
-              <button type="submit" className="btn btn-brand">
+              <button type="submit" className="btn btn-brand" disabled={busy}>
                 <BookmarkPlus className="icon" aria-hidden />
-                {t("save.submit")}
+                {t(busy ? "rc.saving" : "save.submit")}
               </button>
             </div>
           </div>

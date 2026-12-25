@@ -24,6 +24,12 @@
 .rd-console :is(.rd-actions,.rd-stats) button[aria-pressed=true]{color:var(--accent);background:var(--accent-dim);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
 .rd-console :is(.rd-tabs,.rd-actions,.rd-sheet,.rd-stats,.rd-status,.rd-analysis) button:hover{color:var(--text);background:var(--panel2)}
 .rd-extras select{border-radius:7px;background:var(--panel2);border:1px solid var(--line-strong);font-size:13px;max-width:155px;padding:0 9px;height:38px}
+/* outside the club: how many of the court's cameras are chosen, in the list's place (camera-choice.tsx) */
+.rd-console .rd-extras button.cam-open{min-height:38px;border-color:var(--line-strong);background:var(--panel2);color:var(--text)}
+.rd-console .rd-extras .cam-open .icon:last-child{width:13px;height:13px;color:var(--muted)}
+@media(pointer:coarse){.rd-console .rd-extras button.cam-open{min-height:44px}}
+/* (where the tabs share its row: with the word, Azerbaijani pushed it into a second one) */
+@media(min-width:951px) and (max-width:1279px){.rd-extras .cam-open-word{display:none}}
 .rd-actions{justify-content:safe center;overflow:auto;scrollbar-width:thin}
 .rd-actions i{position:relative;display:block;width:26px;height:14px;border-radius:20px;background:var(--line-strong)}
 .rd-actions i:after{content:"";position:absolute;left:3px;top:3px;height:8px;width:8px;background:var(--text);border-radius:50%}
@@ -32,9 +38,13 @@
 .rd-rail{gap:16px;min-height:35px;font-size:12px;color:var(--muted)}
 .rd-time{font-size:14px;white-space:nowrap}
 .rd-time b{font-size:26px;color:var(--text)}
-.rd-rail input[type=range]{flex:1;min-width:30px;width:100%;margin:0;padding:0;border:0;border-radius:10px;height:5px;min-height:0;cursor:pointer;appearance:none;touch-action:none;box-shadow:0 0 0 11px transparent}
-.rd-rail input::-webkit-slider-thumb{appearance:none;width:15px;height:15px;box-shadow:0 0 0 6px var(--accent-soft);background:var(--accent);border-radius:50%;border:2px solid #14171b}
-.rd-rail input::-moz-range-thumb{background:var(--accent);border-radius:50%;border:2px solid var(--bg)}
+/* (as high as its row, to be caught with a finger. The line and its button are each browser's own parts, so both are said
+   twice; globals.css has them for the thick sliders) */
+.rd-rail input[type=range]{flex:1;align-self:stretch;min-width:30px;width:100%;height:auto;min-height:0;margin:0;padding:0;border:0;cursor:pointer;touch-action:none}
+.rd-rail input::-webkit-slider-runnable-track{height:5px;border-radius:10px;background:linear-gradient(to right,var(--accent) var(--played),#40474f 0)}
+.rd-rail input::-moz-range-track{height:5px;border-radius:10px;background:linear-gradient(to right,var(--accent) var(--played),#40474f 0)}
+.rd-rail input::-webkit-slider-thumb{width:15px;height:15px;margin-top:-5px;border-width:2px;box-shadow:0 0 0 6px var(--accent-soft)}
+.rd-rail input::-moz-range-thumb{box-sizing:border-box;width:15px;height:15px;border-width:2px;box-shadow:0 0 0 6px var(--accent-soft)}
 .rd-score,.rd-label{white-space:nowrap}
 .rd-console .rd-goto{border-color:var(--line-strong);background:var(--panel2);color:var(--text)}
 .rd-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line-strong);border-radius:13px;margin:auto;width:min(370px,94vw);padding:22px}
@@ -42,7 +52,14 @@
 .rd-dialog form{display:grid;gap:15px}.rd-dialog p,.rd-dialog label{font-size:14px;color:var(--muted)}
 .rd-dialog h2{font-size:22px;font-weight:620}.rd-dialog form>div>*{flex:1;min-width:0}
 .rd-dialog input{background:var(--bg);color:var(--text);min-width:0;width:100%;margin-top:5px;padding:8px 12px;font-size:24px;border-radius:6px;border:1px solid var(--line-strong)}
+/* the time of the day is typed into the page's own clock: its digits, its colons (important: over the 16 px of a touch screen) */
+.rd-dialog form>.rd-day{gap:20px}
+.rd-day label{position:relative;text-align:center}
+.rd-day label+label::before{content:":";position:absolute;left:-20px;width:20px;bottom:17px;color:var(--muted);font:400 30px/1 var(--font-bebas),Impact,sans-serif}
+.rd-day input{padding:9px 4px 7px;font:400 36px/1 var(--font-bebas),Impact,sans-serif;font-size:36px!important;letter-spacing:.03em;text-align:center;appearance:textfield}
+.rd-day input::-webkit-inner-spin-button{appearance:none}
 .rd-console .rd-stats,.rd-status{flex:none;padding:4px 12px;border-bottom:1px solid var(--line);font-size:13px;overflow-x:auto;white-space:nowrap;gap:17px}
+.rd-console .rd-stats>*{flex:none}
 .rd-stats a,.rd-status{color:var(--accent)}.rd-stats a{font-weight:600}
 /* the calls: a sheet at the foot of the pictures, over them, by the thumb and the point strip (UX C085) */
 .rd-sheet{position:absolute;left:4px;bottom:4px;width:min(560px,calc(100% - 8px));max-height:max(75%,190px);z-index:30;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line-strong);border-radius:12px;box-shadow:0 -8px 30px rgba(0,0,0,.5);font-size:14px}
@@ -72,12 +89,28 @@
  .rd-console .rd-top .rd-extras{flex-basis:92px}
  .rd-console .rd-top .rd-extras select{font-size:12px;padding:0 4px}}
 .rd-status{white-space:normal;justify-content:center}
+/* the line under the top strip: the moment on screen is not the one asked for, or the cameras give no picture */
+.rd-note{flex:none;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 6px 0 18px;border-bottom:1px solid var(--line);background:linear-gradient(90deg,var(--accent-dim),transparent 60%),var(--panel);font-size:14px;line-height:1.3}
+.rd-note.is-bad{background:linear-gradient(90deg,var(--danger-bg),transparent 60%),var(--panel)}
+.rd-note>svg{flex:none;width:18px;height:18px;color:var(--accent)}
+.rd-note.is-bad>svg{color:var(--danger-text)}
+.rd-note p{flex:1;min-width:0;padding-block:6px}
+.rd-note span{display:inline-block}
+.rd-note b,.rd-hole b{font-family:var(--font-bebas),Impact,sans-serif;font-weight:400;font-size:1.28em;line-height:1;letter-spacing:.02em}
+/* the picture has just run over a stretch nobody recorded: a word over the pictures for some seconds, small and at the edge
+   (a line of its own would make every picture smaller, twice, while people watch a rally) */
+.rd-hole{position:absolute;z-index:14;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;max-width:calc(100% - 24px);padding:7px 14px 7px 11px;border-radius:999px;border:1px solid var(--line-strong);background:rgba(16,20,17,.94);color:var(--text);font-size:14px;line-height:1.2;white-space:nowrap;pointer-events:none;animation:rd-hole .25s ease-out}
+.rd-hole svg{flex:none;width:16px;height:16px;color:var(--accent)}
+@keyframes rd-hole{from{opacity:0;transform:translate(-50%,6px)}}
+@media(prefers-reduced-motion:reduce){.rd-hole{animation:none}}
 .rd-console .tiles{gap:10px;padding:10px}
 .rd-console .tile{border-radius:5px}
 .rd-console .rd-side{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr)!important}
 .rd-analysis{border:1px solid var(--line);border-radius:7px;background:#111821;position:relative;min-width:0;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 .rd-analysis>div:first-child{padding-left:13px;background:var(--panel);font-size:13px}
-.rd-analysis>div:first-child button{margin-left:auto}
+.rd-analysis>div:first-child button{margin-left:auto;flex:none}
+.rd-analysis>div:first-child .rd-return+button{margin-left:0}
+.rd-pane-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rd-stage{position:relative;display:flex;flex:1;min-height:0;container-type:size}
 .rd-retry{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:safe center;text-align:center;padding:8px;color:var(--muted);overflow-y:auto;font-size:14px}
 .rd-wait{display:flex;align-items:center;justify-content:center;color:var(--text);pointer-events:none}
@@ -117,12 +150,16 @@
 @media(prefers-reduced-motion:reduce){
  .rd-court-art{background-image:url("/court-flight-still.svg")}
 }
-.rd-console .rd-analysis .rd-return{position:absolute;right:6px;top:2px;transform:translateX(-38px);font-size:12px;color:var(--accent)}
+.rd-console .rd-analysis .rd-return{font-size:12px;color:var(--accent)}
 .rd-model,.rd-model .c3d{min-height:0;min-width:0;display:flex;flex-direction:column;flex:1}
-.rd-model .c3d-stage{flex:1;display:grid;place-items:center;position:relative;overflow:hidden;min-height:0}
+/* (no wider than its picture, 1 : 0.62, court3d.js: drawn wider and shrunk to fit, the ball and the names came out half as big. But
+   never under 420 px for that: court3d.js draws no lower than 260 px, and a narrower stage became a standing strip on a phone) */
+.rd-model .c3d-stage{flex:1;display:grid;place-items:center;position:relative;overflow:hidden;min-height:0;align-self:center;width:100%;max-width:max(420px,calc((100cqh - 44px)*1.613))}
 .rd-model .c3d-canvas{display:block;touch-action:none;max-width:100%;max-height:100%;object-fit:contain;position:absolute;inset:0;margin:auto}
 .rd-model .c3d-call{position:absolute;top:12px;left:12px;background:var(--panel);border-radius:5px;padding:5px 8px;font-size:12px}
 .rd-model .c3d>:not(.c3d-stage,.wrap),.rd-model .wrap button:nth-child(-n+5),.rd-model .c3d-gap{display:none}
+/* (the 7th in that bar is "Contact": a moment without a call has none) */
+.rd-model[data-moment] .wrap>button:nth-child(7){display:none}
 .rd-model .c3d-bar.wrap{display:flex;gap:3px;overflow-x:auto;justify-content:safe center;background:var(--panel)}
 .rd-console .rd-model .wrap button{font-size:12px;min-height:38px;padding:0 7px}
 .rd-ink{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3;touch-action:none}
@@ -131,7 +168,9 @@
 .rd-outside-acts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
 .rd-console .rd-analysis .rd-outside-acts button{min-height:44px;padding:0 14px;border:1px solid var(--line-strong);border-radius:8px;color:var(--text);background:var(--panel2);font-size:14px}
 .rd-console .rd-analysis .rd-outside-acts button.rd-more{border-color:var(--accent);color:var(--on-accent);background:var(--accent)}
-.rd-onecam{position:absolute;left:8px;right:8px;top:8px;padding:6px 10px;border-radius:6px;background:#111821e6;color:var(--muted);font-size:12px;text-align:center;pointer-events:none}
+.rd-onecam{position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:calc(100% - 16px);bottom:46px;padding:4px 10px;border-radius:6px;background:#111821e6;color:var(--muted);font-size:12px;text-align:center;pointer-events:none}
+/* (a phone's low 3D: the line would lie across the middle of it) */
+@container (max-height:220px){.rd-onecam{display:none}}
 .rd-film{display:flex;position:absolute;inset:0;pointer-events:none;opacity:.84}
 .rd-film>div{flex:1;min-width:0;border-right:1px solid #111}
 .rd-film img{width:100%;height:100%;object-fit:cover}
@@ -162,6 +201,19 @@
  /* wide enough for "All cameras" at the touch font (it read "All camera") */
  .rd-extras select{max-width:148px}
 }
+/* a tablet on its side: the words pushed the camera list and Align into a second row (Russian and Azerbaijani needed 1326 px
+   for one, English 1200 since "Close-up"). Without the tabs' little pictures it is one row from 1080 */
+@media(min-width:1060px) and (max-width:1339px){
+ :root .rd-console .rd-top{padding-inline:10px;gap:4px 7px}
+ :root .rd-console .rd-tabs{gap:4px}
+ :root .rd-console .rd-tabs button{font-size:12px;padding:0 7px}
+ :root .rd-console .rd-tabs svg{display:none}
+}
+/* an upright tablet or screen: the 3D under the picture. Beside it both were 400 px wide and most of the screen was black
+   (the founder's photo of 25 December 2026) */
+@media(min-width:651px) and (orientation:portrait){
+ .rd-console .rd-side{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:42% minmax(0,1fr)!important}
+}
 @media(max-width:950px){
  .rd-console .rd-tabs{order:5;width:100%;justify-content:space-evenly}
  .rd-console .rd-extras{margin-left:auto}
@@ -180,6 +232,7 @@
  .rd-console .rd-top{gap:3px;font-size:12px}
  .rd-console .rd-extras{gap:2px}.rd-extras select{max-width:128px}
  .rd-console .rd-extras button[aria-label]{display:none}
+ .rd-console .rd-top .rd-extras button.cam-open[aria-label]{display:inline-flex}.rd-extras .cam-open-word{display:none}
  .rd-time,.rd-console .rd-goto{font-size:11px}.rd-time b{font-size:19px}.rd-console .rd-goto{padding:0 6px;gap:4px}
  .rd-console .rd-side{grid-template-columns:minmax(0,1fr)!important;grid-template-rows:40% 1fr!important;min-height:310px!important}
  .rd-console .verdict-card,.rd-console .rd-top .rd-extras button[aria-label]{display:none}
@@ -197,9 +250,16 @@
  .rd-console .rd-actions button{padding:0 5px}
  .rd-console .rd-actions i{display:none}
 }
+/* one camera and no calls: the close-up is the only button of its row. It is a switch then, not one tab of several, and
+   looks like one; and on a phone or an upright tablet it has no row of its own: the picture gets it */
+.rd-console .rd-lone{flex-wrap:nowrap}
+.rd-console .rd-lone .rd-tabs{order:0;width:auto;margin:0 0 0 auto;align-self:center}
+.rd-console .rd-lone .rd-tabs button{flex:none;height:auto;min-height:34px;padding:0 9px;border:1px solid var(--line-strong);border-radius:7px;background:var(--panel2);color:var(--text)}
+.rd-console .rd-lone .rd-tabs button[aria-pressed=true]{border-color:var(--accent);background:var(--accent-dim);color:var(--accent)}
+/* low phones (Safari's own bars leave 553 to 664 px of an iPhone): the buttons wrap as on every phone, all of them on the
+   screen. In one row that slides, Save stood two screens to the right and nobody found it (2026-12-24) */
 @media(max-width:650px) and (max-height:720px){
- .rd-console .control-deck{flex-wrap:nowrap;overflow-x:auto;justify-content:start;padding-block:4px}
- .rd-console .control-deck>div{flex-shrink:0}
+ .rd-console .control-deck{padding-block:4px}
  .rd-console .rd-controls .rd-time b{font-size:17px}
  .rd-console .rd-controls .rd-goto svg{display:none}
  .rd-console .rd-controls .rd-actions button svg{display:none}
@@ -215,8 +275,18 @@
  .rd-console .rd-top{min-height:0;padding-block:0}
  .rd-console .rd-tabs button{min-height:31px}
  .rd-console .rd-extras select{height:32px}
+ /* the lowest ones: two rows of buttons, as on a tablet -- moving in time and the speed (one button that steps through
+    them), then the replays, live, mark, timeline and Save */
+ .rd-console .control-deck{gap:6px 4px}
+ .rd-console .control-deck>.cg-tail{display:contents}
+ .rd-console .cg-replay{order:2}.rd-console .cg-tools{order:3}
+ .rd-console .cg-speeds button{display:none}.rd-console .cg-speeds button:last-child{display:inline-flex}
+ .rd-console .cg-replay .deck-top{display:none}
+ /* (Azerbaijani "10san": Save would stand alone in a third row) */
+ :root:lang(az) .rd-console .cg-replay button{padding-inline:2px!important}
+ :root:lang(az) .rd-console .cg-replay .dot{display:none}
 }
-@media(max-height:540px) and (orientation:landscape){
+@media(max-height:540px) and (min-width:480px) and (orientation:landscape){
  .rd-console .rd-top{min-height:36px;padding:0 5px}
  .rd-console .rd-tabs{order:0;width:auto}.rd-console .rd-tabs button{min-height:35px}
  .rd-console .rd-tabs svg,.rd-console .rd-extras,.rd-console .rd-top .display{display:none}
@@ -224,6 +294,53 @@
  .rd-console .rd-actions button,.rd-console .rd-goto{min-height:32px}
  .rd-actions svg,.rd-actions i,.rd-console .rd-next,.rd-label,.rd-score{display:none}
  .rd-time,.rd-console .rd-goto{font-size:11px}.rd-time b{font-size:19px}
+}
+/* a phone on its side is turned for the picture: a top line, the picture, one row of buttons. The timeline is not drawn
+   there (replay-console.tsx `timeline`; here for the moment before the page's scripts run), and what stands beside it is
+   in the top line, as little pictures (!important: a touch screen's buttons have one size of text, app/globals.css) */
+@media(max-height:520px) and (min-width:480px) and (orientation:landscape){
+ .rd-console .rd-controls>:is(.rd-actions,.rd-rail,.rd-bar-place){display:none}
+ .rd-console .rd-top{flex-wrap:nowrap}
+ .rd-console .rd-top>a span{display:none}
+ .rd-console .rd-top .rd-tabs{flex:0 1 auto;min-width:0;overflow-x:auto;scrollbar-width:none}
+ .rd-console .rd-tabs button{flex:none;padding:0 7px;font-size:13px!important}
+ .rd-console .rd-top .rd-actions{flex:none;width:auto;margin-left:auto;gap:2px}
+ .rd-console .rd-lone.rd-top .rd-actions{margin-left:0}
+ .rd-console .rd-top .rd-actions svg{display:block}
+ .rd-console .rd-top .rd-actions button:not(.cs-chip):has(>svg){flex:none;width:36px;padding:0;gap:0;font-size:0!important}
+ .rd-console .rd-controls{padding-top:4px}
+ .rd-console.rd-bare .tiles{padding:0}
+}
+/* the narrower ones: what an icon says needs no word too, so that Save stands on the screen; and the score of the game that
+   is on would push the last views out of the top line: it is there again when the phone is upright */
+@media(max-height:520px) and (min-width:480px) and (max-width:819px) and (orientation:landscape){
+ .rd-console .rd-top{column-gap:4px}.rd-console .rd-tabs button{padding:0 5px}
+ .rd-console .rd-top .rd-actions .cs-chip{display:none}
+ .rd-console .play-btn span,.rd-console .cg-replay .deck-top,.rd-console .cg-replay button[aria-label]>span{display:none}
+ .rd-console .cg-replay button[aria-label]{justify-content:center}
+ .rd-console .control-deck{column-gap:5px}.rd-console .control-deck .play-btn{min-width:44px}
+}
+@media(max-height:520px) and (min-width:480px) and (max-width:659px) and (orientation:landscape){
+ .rd-console .control-deck button{font-size:14px!important;min-width:32px}
+}
+/* an upright phone: a button of the deck is never narrower than a thumb can find (Frame was 25-30 px wide, the flag 21 in
+   Azerbaijani), and the first two rows take the whole width. (Under 480 px, also with the keyboard open, when the page is
+   wider than high) */
+@media(max-width:479px){
+ .rd-console .control-deck>:is(.cg-transport,.cg-replay,.cg-tail){flex:1 1 auto}
+ .rd-console .control-deck>div button{justify-content:center;min-width:36px}
+ .rd-console .control-deck>:is(.cg-transport,.cg-replay)>button{flex-grow:1}
+ .rd-console .control-deck>.cg-transport>.play-btn{min-width:55px}
+ .rd-console .cg-tools{margin-left:auto}
+}
+/* the narrowest ones: "-1" stands beside "-10" without its unit as that one does, and Save is a word without its picture */
+@media(max-width:379px){
+ .rd-console .control-deck .deck-unit{display:none}
+ .rd-console .control-deck>div button{min-width:33px}
+ .rd-console .control-deck .btn-brand{min-width:54px}
+}
+@media(max-width:379px),(max-width:700px) and (max-height:520px) and (min-width:480px) and (orientation:landscape){
+ .rd-console .control-deck .btn-brand .icon{display:none}
 }
 /* a short word under the icon on the deck's buttons, on tablets and desks (a phone keeps the icons): "Frame",
    "Timeline", and "last" over "10s" on the instant replays, so they read apart from the -10s above (UX C082,

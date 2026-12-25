@@ -2,7 +2,7 @@
  *  can no longer open "the" court: they open the court of the page you are on, else the last one you opened, else
  *  (a first visit) the list. The court website's menu (padel_analytics inout/court_web app.js
  *  rememberVarCourt) writes the same cookie from its tablet's court, so Replay there opens that court too. */
-export const COURT_COOKIE = "padel_court";
+export const COURT_COOKIE = "padel_last_court"; // until 2026-12-23 "padel_court": the name of the court website's session cookie
 
 /** `/courts/court1/live` -> `court1`, any other path -> null. */
 export function courtFromPath(path: string): string | null {
