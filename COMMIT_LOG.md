@@ -3,6 +3,53 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
+## 2026-12-25 — Every other page for the court's standing screen (branch `club-video`, NOT live)
+
+The same screen, the same question to the browser as in the entry below, for the rest of this website: the menu, sign-in, courts, cameras, live with one to six cameras, clips, one clip and its shared page, the QR window, the page that is missing,
+and the bar of the court's own locked screen.
+
+- **`app/globals.css`** (the last blocks) and **`components/live-station.css`**. The menu's words stand under their signs, the seven of a referee in one row; it is as high as the court website's (77), so nothing jumps between the two.
+- The menu is 21 points higher than before, and the replay page gives them: the keys under two pictures and under the 3D are 52 high there (19 mm) instead of 58.
+- **The statistics line** of the replay went on behind the right edge in Russian: it takes a second row there, and the stretches of the film make room. The check looks for that too now.
+- **The zoom keys** on the replay show only + until a picture is enlarged, as on Live.
+- `club-mode-check.mjs` whole: 947 checks, 0 failed (part 24 is 45 of them); `own-club-check.mjs` good. The replay page compared with the live version at six other sizes: every part where it was.
+
+## 2026-12-25 — The replay page for the court's standing screen (branch `club-video`, NOT live)
+
+The founder measured the screen the players will use: 21.5" upright, Full HD, 720 x 1280 to the page (about 720 x 1152 with a browser's bars). There the picture stood in the middle of 360 empty
+points, over keys with words of 11 to 14 points. "Make everything specifically responsive for that screen."
+
+- **`components/upright-replay.css`** (new): one question to the browser, `(min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8)`, which no iPad, phone or computer answers with yes. **One picture**
+  is as wide as the screen, right under the title, and all the height that is left belongs to the keys: Play, the steps, the speeds, the last 10 / 30 / 60 seconds, Save, each in a row as wide as the screen.
+  **Two pictures, or the picture and the 3D:** both as wide as they fit, the keys as low as a tablet's. Four and six cameras two in a row. The way back is an arrow, the title one row. No word under 16.
+- `data-panes` on the console says how many pictures share the page; the layout asks for that instead of counting tiles, of which some are hidden.
+- The windows over it (a time, a clip, the score) are sized for somebody who stands: `court-score.css` has the score from the bottom edge with keys 104 high.
+- **Less is painted while a video plays:** the mark on the film is moved by `transform` as one finished piece, and the bar of the whole match goes on once a second (at once under a finger).
+- "10san" is "10 san" there; elsewhere the room is as tight as before.
+- **The check:** `club-mode-check.mjs`, part 24 (`ONLY=24`, 26 s): one, two, four and six cameras, a game with calls and points, full screen, the list of calls, statistics, the 3D, the locked court screen, the three windows; Azerbaijani, Russian,
+  English; 720 x 1280, 720 x 1152, 1080 x 1920. Nothing cut, off the screen, under 47 points high or in letters too small, and no empty stripe. `SHOTS=<folder>` keeps its pictures. 45 checks, 0 failed.
+- On other devices nothing moved: every part's place, size, letters and colours compared with the live version at six sizes (iPad, iPad mini, iPad Pro, phone both ways, computer).
+- Looked at with branch 2's real recording as well. Not yet seen on the screen itself. Staff who line cameras up do it at a computer: that key is not on this screen.
+
+## 2026-12-25 — The loading court no longer leaves squares on the screen (branch `club-video`, NOT live)
+
+The founder's photo of the 21.5" upright screen (Full HD; the website sees 720 x 1280 at 1.5): small black and coloured squares, about 4 x 4 screen points each, all over the panel while a 3D is being made.
+
+- **Why:** the ball flew inside `public/court-flight.svg`. A browser never hands the movement inside a picture to the graphics chip; it paints the layer again for every frame. Measured on the real page at that size:
+  369 pieces of the page painted again in 4.5 s, 585 with the video playing. That the damage comes from this constant painting fits everything seen, but it is proven only when that screen has been looked at again.
+- **Now:** the court is a still picture. The ball, its line, its shadow and the ring are pieces of their own (`CourtFlight` in `review-desk.tsx`, `rd-fl-*` in `review-desk.css`) that only move, grow and fade. 4 paints in
+  4.5 s: the seconds counted under the words, in a small layer of their own. Same look, same 2.48 s round.
+- Compared at seven moments and four sizes in Chrome, Firefox and Safari's engine: the ball is on its curve to within half a unit of 320. The pieces are as large as the picture because Safari rounds a piece's size to whole
+  pixels: small ones landed up to 13 units beside the ring.
+- `court-flight-still.svg` is gone: without the movement (less motion on the device) the same pieces stand still.
+- The court website has the same panel and got the same repair (inout log, entry 41).
+
+## 2026-12-25, 12:37 — DEPLOYED: everything below down to 23 December
+
+On the founder's yes ("commit push and deploy the new version to make it alive"). Public `aa1c095` = padel-full `58303d2`, build `QUpgPLJoJtQRQuw66-i0y`. The first real Docker build with the repaired
+line of React (`patches/`): two and a half minutes. Only `web` was replaced; the media server went on recording and the three cameras of branch 2 have no gap. Looked at from outside afterwards: health, version,
+the sign-in page in three languages, the manifest. Club mode stays off there (our server has the database). `HANDOVER.md` has the way back.
+
 ## 2026-12-25 — Drawings and the 3D: what their review found (branch `club-video`, NOT live)
 
 A reader tried the entry below in a real Chrome. Repaired:

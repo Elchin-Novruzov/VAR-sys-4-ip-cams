@@ -115,15 +115,35 @@
 .rd-retry{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:6px;justify-content:safe center;text-align:center;padding:8px;color:var(--muted);overflow-y:auto;font-size:14px}
 .rd-wait{display:flex;align-items:center;justify-content:center;color:var(--text);pointer-events:none}
 .rd-stage .rd-wait{
- position:absolute;inset:0;flex-direction:column;gap:clamp(8px,4cqh,22px);
+ position:absolute;inset:0;flex-direction:column;gap:clamp(8px,4cqh,22px);will-change:transform;
  background:radial-gradient(ellipse at 50% 43%,#1b2a36 0%,#111922 54%,#0e131a 98%);
 }
 .rd-court-art{
- display:block;flex:none;width:min(74%,390px);width:min(76cqw,390px,115cqh);aspect-ratio:320/176;
- background:center/contain no-repeat url("/court-flight.svg");
+ display:block;position:relative;flex:none;width:min(74%,390px);width:min(76cqw,390px,115cqh);aspect-ratio:320/176;
+ background:center/contain no-repeat url("/court-flight.svg");container:rd-flight/inline-size;
 }
+/* What moves over the court (review-desk.tsx, CourtFlight): every piece is painted once and then only moved, grown or faded. Never
+   animate anything here but transform and opacity (nor the picture itself): all else paints the panel again on every frame. Each
+   piece is as large as the picture, 320 x 176, and goes D far with translate(D / 320): Safari rounds a piece's own size to whole
+   pixels, and small pieces landed beside the ring. The ball's place is x = 70 + 176 t, y = 98 - 258 t + 235 t^2: highest at
+   t = .549 (40.62 % of the round), on the floor at t = 1 (74 %). Its line is the whole curve seen through a window 105 wide that
+   ends at the ball; the window goes right, the curve in it as far left. On a device set to less motion all stands at t = .705. */
+.rd-court-art span,.rd-court-art svg{position:absolute;display:block;left:0;top:0;width:100%;height:100%}
+.rd-court-art svg{fill:none;overflow:visible}
+.rd-court-art>*,.rd-court-art>span svg{will-change:transform,opacity}
+.rd-court-art .rd-fl-shade{fill:#050b11;transform:translate(38.75%,-15.6121%)}
+.rd-court-art .rd-fl-ring{stroke:#e5f755;stroke-width:2;transform-origin:76.875% 42.6136%;opacity:0}
+.rd-court-art .rd-fl-line{transform:translateX(38.75%)}
+.rd-court-art .rd-fl-line>span{left:-10.9375%;width:32.8125%;overflow:hidden}
+.rd-court-art .rd-fl-line svg{left:33.3333%;width:304.7619%;stroke:#e5f755;stroke-width:2.05;stroke-linecap:round;transform:translateX(-38.75%)}
+.rd-court-art .rd-fl-ball{transform:translateX(38.75%)}
+.rd-court-art .rd-fl-ball svg{
+ fill:#e4fa3c;stroke:#fcffd7;stroke-width:.95;transform:translateY(-37.0014%);
+ background:radial-gradient(closest-side,rgb(217 251 70/.56),rgb(217 251 70/0)) 19.3878% 56.6667%/8.125% 14.7727% no-repeat;
+}
+@container rd-flight (max-width:115px){.rd-fl-line path{stroke-width:5}.rd-fl-ball circle{r:9px}}
 .rd-progress{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;font-size:16px;font-weight:580;line-height:1.3;letter-spacing:-.015em}
-.rd-elapsed{min-height:16px;font-size:12px;line-height:16px;font-weight:480;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.rd-elapsed{will-change:transform;min-height:16px;font-size:12px;line-height:16px;font-weight:480;color:var(--muted);letter-spacing:.02em;font-variant-numeric:tabular-nums}
 .rd-compact{gap:13px}
 .rd-compact .rd-court-art{width:70px}
 .rd-compact .rd-progress{flex-direction:row;gap:10px;font-size:13px;text-align:left}
@@ -146,9 +166,25 @@
 @media(prefers-reduced-motion:no-preference){
  .rd-model[data-ready=true]{animation:rd-reveal .2s ease-out}
  @keyframes rd-reveal{from{opacity:0}to{opacity:1}}
-}
-@media(prefers-reduced-motion:reduce){
- .rd-court-art{background-image:url("/court-flight-still.svg")}
+ .rd-court-art .rd-fl-shade{animation:rd-fl-shade 2.48s linear infinite}
+ .rd-court-art .rd-fl-ring{animation:rd-fl-ring 2.48s ease-out infinite}
+ .rd-court-art .rd-fl-line{animation:rd-fl-window 2.48s linear infinite}
+ .rd-court-art .rd-fl-line svg{animation:rd-fl-curve 2.48s linear infinite}
+ .rd-court-art .rd-fl-ball{animation:rd-fl-along 2.48s linear infinite}
+ .rd-court-art .rd-fl-ball svg{animation:rd-fl-height 2.48s linear infinite}
+ @keyframes rd-fl-along{0%{transform:translateX(0%)}74%,100%{transform:translateX(55%)}}
+ @keyframes rd-fl-height{
+  0%{transform:translateY(0%);opacity:0;animation-timing-function:cubic-bezier(.3333,.6667,.6667,1)}
+  6%{opacity:1}
+  40.6213%{transform:translateY(-40.2345%);animation-timing-function:cubic-bezier(.3333,0,.6667,.3333)}
+  74%{transform:translateY(-13.0682%)}
+  85%{opacity:1}
+  98%,100%{transform:translateY(-13.0682%);opacity:0}
+ }
+ @keyframes rd-fl-window{0%{transform:translateX(0%)}74%{transform:translateX(55%)}92%,100%{transform:translateX(87.8125%)}}
+ @keyframes rd-fl-curve{0%{transform:translateX(0%);opacity:0}6%{opacity:1}74%{transform:translateX(-55%);opacity:1}92%,100%{transform:translateX(-87.8125%);opacity:0}}
+ @keyframes rd-fl-shade{0%{transform:translate(0%,0%);opacity:0}6%{opacity:.8}37%{opacity:.36}74%,85%{transform:translate(55%,-22.1591%);opacity:1}98%,100%{transform:translate(55%,-22.1591%);opacity:0}}
+ @keyframes rd-fl-ring{0%,73.9%{transform:scale(.12);opacity:0}74%{transform:scale(.12);opacity:1}100%{transform:scale(1);opacity:0}}
 }
 .rd-console .rd-analysis .rd-return{font-size:12px;color:var(--accent)}
 .rd-model,.rd-model .c3d{min-height:0;min-width:0;display:flex;flex-direction:column;flex:1}

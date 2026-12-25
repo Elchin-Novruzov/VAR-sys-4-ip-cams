@@ -1,0 +1,192 @@
+/* The replay on the court's standing touch screen (21.5", Full HD, upright: the page is 720 x 1280, or 1080 x 1920 at ratio 1; with
+   the browser's bars about 720 x 1152). No iPad, phone or computer has this shape. People stand half a metre in front of it, so one
+   point here is twice as large as on an iPad, and what they read and touch has to be larger still (25 December 2026, the founder's
+   photos: the picture stood in the middle of 360 empty points, over 11 px words).
+
+   One picture: it is as wide as the screen, right under the title, and all the height that is left belongs to the keys.
+   Two (the 3D, or a second camera): both as wide as the screen, the keys as low as a tablet's.
+   --u is 1/720 of the width: everything grows with the screen. (@layer base, and !important on every line: the touch
+   screens' sizes in app/globals.css are written that way; only the same stands above them, and in a layer nothing else counts) */
+@layer base {
+@media (min-width:700px) and (min-height:1100px) and (max-aspect-ratio:5/8){
+ .rd-console{--u:calc(100vw / 720)!important;--tiles-min:0px!important}
+
+ /* ---- the title: the court, its clock and the views in one row (with several cameras the views keep a row of their own) ---- */
+ :root .rd-console .rd-top{padding:calc(4*var(--u)) calc(12*var(--u))!important;gap:0 calc(10*var(--u))!important;min-height:calc(64*var(--u))!important}
+ :root .rd-console .rd-top>a{min-height:calc(56*var(--u))!important;font-size:calc(17*var(--u))!important}
+ :root .rd-console .rd-top>a{min-width:calc(56*var(--u))!important;margin:0!important;padding:0!important}
+ :root .rd-console .rd-top>a span{font-size:0!important}
+ :root .rd-console .rd-top>a svg{width:calc(34*var(--u))!important;height:calc(34*var(--u))!important}
+ :root .rd-console .rd-top .display{font-size:calc(30*var(--u))!important}
+ :root .rd-console .rd-top [data-clock]{font-size:calc(28*var(--u))!important;flex:none!important;min-width:0!important}
+ :root .rd-console .rd-top .pill{font-size:calc(16*var(--u))!important}
+ /* one camera: the views stand in the same row. Several: the list of cameras stands there, and the views have a row of their own.
+    (Lining the cameras up is done at a computer: its key would push the list out of the row) */
+ :root .rd-console .rd-tabs{gap:calc(4*var(--u))!important}
+ :root .rd-console .rd-tabs svg{display:none!important}
+ :root .rd-console .rd-tabs button{min-height:calc(56*var(--u))!important;font-size:calc(19*var(--u))!important;padding:0 calc(12*var(--u))!important;white-space:nowrap!important}
+ :root .rd-console .rd-top:not(:has(.rd-extras)) .rd-tabs{order:0!important;width:auto!important;margin:0 0 0 auto!important}
+ :root .rd-console .rd-top:not(:has(.rd-extras)) .rd-tabs button{flex:none!important}
+ :root .rd-console .rd-top:has(.rd-extras) .rd-tabs{order:9!important;width:100%!important;margin:0!important}
+ :root .rd-console .rd-top:has(.rd-extras) .rd-tabs button{flex:1 1 auto!important}
+ :root .rd-console .rd-extras{order:1!important;width:auto!important;margin:0 0 0 auto!important;padding:0!important;gap:calc(6*var(--u))!important;flex-wrap:nowrap!important}
+ :root .rd-console .rd-extras :is(select,button){min-height:calc(56*var(--u))!important;height:calc(56*var(--u))!important;min-width:calc(56*var(--u))!important;width:auto!important;font-size:calc(18*var(--u))!important;max-width:calc(230*var(--u))!important}
+ :root .rd-console .rd-extras .seg{display:none!important}
+ :root .rd-console .rd-stats,:root .rd-console .rd-status{min-height:calc(56*var(--u))!important;font-size:calc(17*var(--u))!important}
+ :root .rd-console :is(.rd-stats,.rd-status) :is(button,a){min-height:calc(52*var(--u))!important;font-size:calc(17*var(--u))!important;display:inline-flex!important;align-items:center!important}
+ :root .rd-console .rd-note{min-height:calc(56*var(--u))!important;font-size:calc(17*var(--u))!important}
+ :root .rd-console .rd-note button{min-height:calc(56*var(--u))!important;min-width:calc(56*var(--u))!important}
+
+ /* ---- the pictures ---- */
+ :root .rd-console .tiles{padding:0!important;gap:calc(3*var(--u))!important}
+ :root .rd-console .tile{border-radius:0!important;border-inline:0!important}
+ /* (the call in the black beside a narrow picture: the row over the film says the same, larger) */
+ :root .rd-console .verdict-card.verdict-side{display:none!important}
+ :root .rd-console .tile-label{font-size:calc(16*var(--u))!important;padding:calc(5*var(--u)) calc(12*var(--u))!important}
+ :root .rd-console :is(.zoom-btn,.tile-full){height:calc(56*var(--u))!important;min-height:calc(56*var(--u))!important;min-width:calc(56*var(--u))!important;font-size:calc(20*var(--u))!important}
+ :root .rd-console[data-panes="1"]>.tiles{flex:0 1 56.25vw!important;min-height:44vw!important}
+ /* (until a picture is enlarged there is nothing to take back: only +, as on Live) */
+ :root .rd-console .zoom-ctl[data-zoomed="0"]>:not(:last-child){display:none!important}
+ /* the calls lie over the keys as well: a list is longer than a picture */
+ :root .rd-console .rd-sheet{left:0!important;bottom:auto!important;top:0!important;width:100%!important;max-height:calc(660*var(--u))!important;font-size:calc(19*var(--u))!important;border-radius:0 0 calc(16*var(--u)) calc(16*var(--u))!important}
+ :root .rd-console:has(.rd-sheet)>.tiles{z-index:20!important}
+ :root .rd-console .rd-sheet :is(button,li button){min-height:calc(60*var(--u))!important;font-size:calc(18*var(--u))!important}
+ :root .rd-console .rd-hole{font-size:calc(18*var(--u))!important}
+
+ /* ---- the 3D under the picture ---- */
+ :root .rd-console .rd-side{grid-template-rows:56.25vw minmax(0,1fr)!important}
+ :root .rd-console .rd-analysis{border-radius:0!important;border-inline:0!important}
+ :root .rd-console .rd-analysis>div:first-child{font-size:calc(17*var(--u))!important;min-height:calc(48*var(--u))!important}
+ :root .rd-console .rd-analysis button{min-height:calc(48*var(--u))!important;min-width:calc(48*var(--u))!important;font-size:calc(17*var(--u))!important}
+ :root .rd-console .rd-analysis .rd-return{font-size:calc(17*var(--u))!important}
+ :root .rd-console .rd-model .wrap button{min-height:calc(48*var(--u))!important;font-size:calc(17*var(--u))!important;padding-inline:calc(12*var(--u))!important}
+ :root .rd-console .rd-model :is(.c3d-call,.rd-outside){font-size:calc(16*var(--u))!important}
+ :root .rd-console :is(.rd-onecam,.rd-outside){font-size:calc(16*var(--u))!important}
+ :root .rd-console .rd-progress{font-size:calc(22*var(--u))!important}
+ :root .rd-console .rd-elapsed{font-size:calc(17*var(--u))!important;line-height:1.3!important;min-height:calc(23*var(--u))!important}
+ :root .rd-console .rd-retry{font-size:calc(19*var(--u))!important}
+
+ /* ---- the keys. A column: every row as wide as the screen; what is left over goes to the rows one touches most ---- */
+ :root .rd-console .rd-controls{flex:1 0 auto!important;display:flex!important;flex-direction:column!important;gap:calc(10*var(--u))!important;padding:calc(10*var(--u)) calc(12*var(--u)) calc(14*var(--u))!important}
+ :root .rd-console .rd-controls>*{margin-block:0!important;flex:none!important}
+ :root .rd-console .rd-actions{gap:calc(8*var(--u))!important}
+ :root .rd-console .rd-actions button{flex:1 1 auto!important;min-height:calc(60*var(--u))!important;font-size:calc(19*var(--u))!important;gap:calc(9*var(--u))!important;color:var(--text)!important;background:var(--panel2)!important;border-color:var(--line)!important}
+ :root .rd-console .rd-actions button svg{width:calc(23*var(--u))!important;height:calc(23*var(--u))!important}
+ :root .rd-console .rd-actions i{width:calc(38*var(--u))!important;height:calc(22*var(--u))!important}
+ :root .rd-console .rd-actions i:after{left:calc(4*var(--u))!important;top:calc(4*var(--u))!important;width:calc(14*var(--u))!important;height:calc(14*var(--u))!important}
+ :root .rd-console .rd-actions [aria-pressed=true] i:after{left:calc(20*var(--u))!important}
+ :root .rd-console .rd-rail{gap:calc(12*var(--u))!important;min-height:calc(56*var(--u))!important}
+ :root .rd-console .rd-time{font-size:calc(18*var(--u))!important}
+ :root .rd-console .rd-time b{font-size:calc(34*var(--u))!important}
+ :root .rd-console .rd-goto{min-height:calc(56*var(--u))!important;font-size:calc(18*var(--u))!important;padding:0 calc(14*var(--u))!important}
+ :root .rd-console .rd-rail input::-webkit-slider-runnable-track{height:calc(8*var(--u))!important}
+ :root .rd-console .rd-rail input::-webkit-slider-thumb{width:calc(26*var(--u))!important;height:calc(26*var(--u))!important;margin-top:calc(-9*var(--u))!important}
+ /* the film: which stretch, then its pictures */
+ :root .rd-console .rd-controls .seg{font-size:calc(18*var(--u))!important;min-height:calc(52*var(--u))!important;padding-inline:calc(13*var(--u))!important}
+ :root .rd-console .rd-film-row{gap:calc(6*var(--u))!important;font-size:calc(16*var(--u))!important}
+ :root .rd-console .rd-controls [role=slider]{height:calc(72*var(--u))!important}
+ :root .rd-console .rd-stats :is(button,a){min-height:calc(48*var(--u))!important}
+ /* the statistics line: nothing of it behind the edge, a second row instead; the stretches of the film make room for it */
+ :root .rd-console .rd-stats{flex-wrap:wrap!important;overflow:visible!important;gap:0 calc(18*var(--u))!important;padding:calc(3*var(--u)) calc(14*var(--u))!important}
+ :root .rd-console:has(.rd-stats) .rd-film-row{display:none!important}
+ :root .rd-console:has(.rd-stats) .rd-controls [role=slider]{height:calc(50*var(--u))!important}
+ :root .rd-console .rd-head{--head:calc(24*var(--u))!important}
+ :root .rd-console .rd-rail :is(.rd-label,.rd-score){font-size:calc(16*var(--u))!important}
+ :root .rd-console .rd-rail :is(.rd-label,.rd-score),:root .rd-console .rd-actions .rd-next{display:none!important}
+ /* a game's points and marks: the row fits, so the point's own sentence is what gives way */
+ :root .rd-console .rd-controls .controls-row:not(.control-deck){gap:calc(6*var(--u))!important;font-size:calc(17*var(--u))!important}
+ :root .rd-console .rd-controls .controls-row:not(.control-deck) :is(button,a){min-height:calc(54*var(--u))!important;min-width:calc(50*var(--u))!important;padding-inline:calc(9*var(--u))!important;font-size:calc(17*var(--u))!important;flex:none!important;justify-content:center!important}
+ :root .rd-console .rd-controls .controls-row:not(.control-deck) button:has(>.truncate,>.call-chip){flex:1 1 0!important;min-width:0!important;justify-content:flex-start!important}
+ :root .rd-console .rd-controls .controls-row:not(.control-deck) :is(.pill,.pill *){font-size:calc(16*var(--u))!important}
+ :root .rd-console .rd-controls .controls-row:not(.control-deck) .icon{width:calc(22*var(--u))!important;height:calc(22*var(--u))!important}
+ :root .rd-console .rd-controls .controls-row:not(.control-deck) a .icon~svg{display:none!important}
+ :root .rd-console .rd-controls .controls-row:not(.control-deck) .icon~.hidden{display:none!important}
+ :root .rd-console .rd-controls .controls-row .verdict-label{display:none!important}
+ :root .rd-console .rd-controls .controls-row .flex-1:empty{display:none!important}
+ :root .rd-console .call-chip{font-size:calc(16*var(--u))!important;padding:calc(2*var(--u)) calc(8*var(--u))!important}
+ :root .rd-console .rd-actions button.cs-chip{flex:none!important;padding-inline:calc(12*var(--u))!important;gap:calc(7*var(--u))!important}
+ :root .rd-console .cs-chip .cs-now{font-size:calc(16*var(--u))!important;padding-right:calc(9*var(--u))!important}
+ :root .rd-console .cs-chip .cs-cg{font-size:calc(22*var(--u))!important}
+ :root .rd-console .cs-chip .cs-cp{font-size:calc(26*var(--u))!important;min-width:1.3em!important}
+ :root .rd-console .cs-chip .cs-bar{height:calc(24*var(--u))!important;width:calc(5*var(--u))!important}
+ :root .rd-console .rd-actions:has(.cs-chip) button:not(.cs-chip){padding-inline:calc(6*var(--u))!important;gap:calc(6*var(--u))!important;font-size:calc(17*var(--u))!important}
+
+ :root .rd-console .control-deck{flex:1 1 auto!important;display:grid!important;gap:calc(10*var(--u))!important;padding:0!important;border:0!important;align-items:stretch!important;grid-template:minmax(calc(60*var(--u)),1.35fr) minmax(calc(48*var(--u)),.85fr) minmax(calc(60*var(--u)),1.35fr) minmax(calc(56*var(--u)),1fr)/minmax(0,1fr)!important}
+ :root .rd-console[data-panes="1"]:has(.rd-stats) .control-deck{grid-template-rows:minmax(calc(52*var(--u)),1.35fr) minmax(calc(48*var(--u)),.85fr) minmax(calc(52*var(--u)),1.35fr) minmax(calc(50*var(--u)),1fr)!important}
+ :root .rd-console .control-deck>.cg-tail{display:contents!important}
+ :root .rd-console .control-deck :is(.cg-transport,.cg-speeds,.cg-replay,.cg-tools){grid-column:1!important;display:flex!important;align-items:stretch!important;gap:calc(8*var(--u))!important;margin:0!important}
+ :root .rd-console .control-deck .cg-transport{grid-row:1!important}
+ :root .rd-console .control-deck .cg-speeds{grid-row:2!important}
+ :root .rd-console .control-deck .cg-replay{grid-row:3!important}
+ :root .rd-console .control-deck .cg-tools{grid-row:4!important}
+ :root .rd-console .control-deck :is(.cg-transport,.cg-speeds,.cg-replay,.cg-tools)>button:not(.hidden){flex:1 1 0!important;min-width:0!important;min-height:0!important;height:auto!important;font-size:calc(27*var(--u))!important;border-radius:calc(14*var(--u))!important}
+ :root .rd-console .control-deck .cg-speeds>button:not(.hidden){font-size:calc(22*var(--u))!important}
+ :root .rd-console .control-deck .cg-transport>.play-btn:not(.hidden){flex-grow:2!important;font-size:calc(24*var(--u))!important;border-radius:calc(60*var(--u))!important}
+ :root .rd-console .control-deck .play-btn svg{width:calc(30*var(--u))!important;height:calc(30*var(--u))!important}
+ :root .rd-console .control-deck :is(.deck-word,.deck-unit){font-size:calc(16*var(--u))!important;line-height:1.2!important}
+ :root .rd-console .control-deck .icon{width:calc(26*var(--u))!important;height:calc(26*var(--u))!important}
+ :root .rd-console .control-deck .deck-gap{margin-left:.22em!important}
+ :root .rd-console .control-deck .deck-top .icon{width:calc(17*var(--u))!important;height:calc(17*var(--u))!important}
+ :root .rd-console .control-deck .cg-replay>button:not(.btn-accent){font-size:calc(20*var(--u))!important}
+ :root .rd-console .control-deck .cg-tools>.timeline-btn:not(.hidden){flex:0 0 calc(150*var(--u))!important}
+ :root .rd-console .control-deck .btn-brand{font-size:calc(24*var(--u))!important}
+
+ /* three cameras and more stand two in a row: rows as high as their pictures, and the keys take what is left */
+ /* two pictures, or the picture and the 3D: they need the height. The keys stand in two rows as on a tablet, the words still 16 */
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"])>.tiles{flex:1 1 0!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"])>.rd-controls{flex:none!important;gap:calc(7*var(--u))!important;padding-block:calc(7*var(--u)) calc(9*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .rd-actions button{min-height:calc(52*var(--u))!important;font-size:calc(17*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) :is(.rd-rail,.rd-goto){min-height:calc(48*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .rd-film-row{display:none!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .rd-controls [role=slider]{height:calc(46*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck{flex:none!important;gap:calc(7*var(--u)) calc(10*var(--u))!important;grid-template:calc(52*var(--u)) calc(52*var(--u))/minmax(0,8fr) minmax(0,5fr)!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck :is(.cg-transport,.cg-speeds,.cg-replay,.cg-tools){gap:calc(5*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-speeds{grid-area:1/2!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-replay{grid-area:2/1!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-tools{grid-area:2/2!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck :is(.cg-transport,.cg-speeds,.cg-replay,.cg-tools)>button:not(.hidden){font-size:calc(18*var(--u))!important;padding-inline:0!important;border-radius:calc(9*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-speeds>button:not(.hidden){font-size:calc(16*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-transport>.play-btn:not(.hidden){flex-grow:1.5!important;border-radius:calc(40*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .play-btn span{display:none!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-transport :is(.deck-word,.deck-unit){font-size:calc(15*var(--u))!important}
+ /* (Russian "повтор" beside its arrow) */
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .deck-top{gap:calc(2*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .deck-top .icon{width:calc(13*var(--u))!important;height:calc(13*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .icon{width:calc(20*var(--u))!important;height:calc(20*var(--u))!important}
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-tools>.timeline-btn:not(.hidden){flex:0 0 calc(76*var(--u))!important}
+ /* (Azerbaijani "İşarələ", Russian "Отметить": under their sign, a key is 80 wide here) */
+ :root .rd-console:not([data-panes="1"],[data-panes="3"],[data-panes="4"]) .control-deck .cg-replay>button:not(.btn-accent){flex-direction:column!important;gap:calc(4*var(--u))!important;font-size:calc(16*var(--u))!important}
+ /* three cameras and more stand two in a row (gridFor), as high as their pictures: the keys grow into what is left */
+ :root .rd-console:is([data-panes="3"],[data-panes="4"])>.tiles{flex:0 1 calc(56.25vw + 3*var(--u))!important;min-height:44vw!important}
+ :root .rd-console:is([data-panes="5"],[data-panes="6"])>.tiles{flex:0 1 calc(84.375vw + 6*var(--u))!important;min-height:66vw!important}
+ :root .rd-console:is([data-panes="5"],[data-panes="6"])>.rd-controls{flex:1 0 auto!important}
+ :root .rd-console:is([data-panes="5"],[data-panes="6"]) .control-deck{flex:1 1 auto!important;grid-template:minmax(calc(58*var(--u)),1fr) minmax(calc(58*var(--u)),1fr)/minmax(0,8fr) minmax(0,5fr)!important}
+ /* the windows over the page: a time, a clip */
+ :root .rd-dialog{width:calc(600*100vw/720)!important;padding:calc(30*100vw/720)!important;border-radius:calc(20*100vw/720)!important}
+ :root .rd-dialog form{gap:calc(22*100vw/720)!important}
+ :root .rd-dialog h2{font-size:calc(34*100vw/720)!important}
+ :root .rd-dialog :is(p,label){font-size:calc(19*100vw/720)!important}
+ :root .rd-dialog input{font-size:calc(40*100vw/720)!important;min-height:calc(88*100vw/720)!important;text-align:center!important}
+ :root .rd-dialog button{min-height:calc(76*100vw/720)!important;font-size:calc(24*100vw/720)!important}
+ :root .sheet-backdrop form.sheet{max-width:calc(660*100vw/720)!important;width:calc(660*100vw/720)!important;padding:calc(30*100vw/720)!important}
+ :root .sheet-backdrop form.sheet h2{font-size:calc(40*100vw/720)!important}
+ :root .sheet-backdrop form.sheet :is(p,span,label){font-size:calc(18*100vw/720)!important}
+ :root .sheet-backdrop form.sheet h2~p{font-size:calc(19*100vw/720)!important}
+ :root .sheet-backdrop form.sheet :is(button,input){min-height:calc(60*100vw/720)!important;font-size:calc(20*100vw/720)!important}
+ :root .sheet-backdrop form.sheet button span{font-size:inherit!important}
+ :root .sheet-backdrop form.sheet button[aria-label]{min-width:calc(60*100vw/720)!important}
+ :root .sheet-backdrop form.sheet :is(.btn-brand,.btn-ghost:not([aria-label])){min-height:calc(76*100vw/720)!important;font-size:calc(23*100vw/720)!important}
+}
+/* the same screen in an ordinary browser, whose bars take a tenth of it (720 x 1152): the stretches of the film are the first to go,
+   and the 3D gets half of the room */
+@media (min-width:700px) and (min-height:1100px) and (max-aspect-ratio:5/8) and (min-aspect-ratio:3/5){
+ :root .rd-console:is(:not([data-panes="1"]),:has(.rd-controls .controls-row~.controls-row)) .rd-film-row{display:none!important}
+ :root .rd-console .rd-controls{gap:calc(8*var(--u))!important;padding-block:calc(8*var(--u)) calc(10*var(--u))!important}
+ :root .rd-console:has(.rd-controls .controls-row~.controls-row) .rd-controls [role=slider]{height:calc(56*var(--u))!important}
+ :root .rd-console .rd-side{grid-template-rows:minmax(0,1.1fr) minmax(0,1fr)!important}
+ :root .rd-console:is([data-panes="1"],[data-panes="3"],[data-panes="4"])>.tiles{min-height:36vw!important}
+ :root .rd-console:is([data-panes="5"],[data-panes="6"])>.tiles{min-height:54vw!important}
+ :root .rd-console[data-panes="1"]:has(.rd-stats)>.tiles{min-height:31vw!important}
+ :root .rd-console[data-panes="1"]:has(.rd-stats) .rd-controls [role=slider]{height:calc(46*var(--u))!important}
+}
+}

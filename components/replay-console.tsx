@@ -77,6 +77,7 @@ import { HiFpsLayer, type HiFpsStatus } from "./hifps-layer";
 
 import { AnalysisPane, drawnOn, Flight, FlightWait, GoToTime, Ink, isMoment, MatchRail, momentOf, useCallReview, useGrowing, type Target } from "./review-desk";
 import "./review-desk.css";
+import "./upright-replay.css";
 import { useScoreSheet } from "./court-score";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
@@ -2689,6 +2690,8 @@ export function ReplayConsole({
       ref={consoleRef}
       // a recording plays: the court's touch screen waits longer before it goes back to the game (components/screen-bar.tsx)
       data-plays={ui.playing && !atLive ? "" : undefined}
+      // how many pictures share the page (upright-replay.css: the court's standing screen gives the keys what they leave)
+      data-panes={fullShown ? 1 : modelOpen ? "3d" : shownCams.length}
       className={`console rd-console ${modelOpen?"rd-has-model":""} ${bare?"rd-bare":""} flex flex-col overflow-y-auto select-none ${covers ? "fixed inset-0 z-[60]" : ""}`}
       style={{
         height: covers ? "100dvh" : "calc(100dvh - var(--chrome-top))",
@@ -3373,7 +3376,7 @@ export function ReplayConsole({
                   <RotateCcw className="icon" aria-hidden />
                   <span className="deck-word">{T("rc.lastWord")}</span>
                 </span>
-                <span>{s}{T("u.s")}</span>
+                <span>{s}<span className="deck-gap">{T("u.s")}</span></span>
               </button>
             ))}
             <button

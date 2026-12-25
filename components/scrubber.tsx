@@ -237,7 +237,7 @@ export function Scrubber({
 
   return (
     <div className="space-y-1 select-none">
-      <div className="flex items-center gap-1 text-xs" style={{ color: "var(--muted)" }}>
+      <div className="rd-film-row flex items-center gap-1 text-xs" style={{ color: "var(--muted)" }}>
         {/* on a phone the two window times and the chips do not fit one line (2026-12-22): the chips keep it, the clock in
             the header and the label above the finger still say the time */}
         <span className="tabular-nums max-[440px]:hidden">{fmtClock(vFrom)}</span>
@@ -355,13 +355,15 @@ export function Scrubber({
           ))}
           {eventMarks}
           {head !== null && head >= vFrom && head <= vTo && (
-            <>
-              <div className="absolute top-0 bottom-0 w-0.5 -ml-px" style={{ left: `${pct(head)}%`, background: "var(--accent)" }} />
+            // (as wide as the bar and moved whole: the line and its dot are painted once. With `left` the bar was painted again with every
+            // step of the playhead, 2026-12-25)
+            <div className="rd-head absolute inset-0 pointer-events-none" style={{ transform: `translateX(${pct(head)}%)`, willChange: "transform" }}>
+              <div className="absolute top-0 bottom-0 left-0 w-0.5 -ml-px" style={{ background: "var(--accent)" }} />
               <div
-                className="absolute top-1/2 w-3.5 h-3.5 -ml-[7px] -mt-[7px] rounded-full"
-                style={{ left: `${pct(head)}%`, background: "var(--accent)", boxShadow: "0 0 0 2px var(--bg), 0 0 12px rgba(206, 255, 101, 0.7)" }}
+                className="absolute top-1/2 left-0 rounded-full"
+                style={{ width: "var(--head,14px)", height: "var(--head,14px)", margin: "calc(var(--head,14px) / -2)", background: "var(--accent)", boxShadow: "0 0 0 2px var(--bg), 0 0 12px rgba(206, 255, 101, 0.7)" }}
               />
-            </>
+            </div>
           )}
           {marks
             .filter((m) => m >= vFrom && m <= vTo)

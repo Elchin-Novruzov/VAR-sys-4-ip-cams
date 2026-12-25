@@ -186,6 +186,20 @@ export function useCallReview() {
   return {review,busy,message,request,clear};
 }
 
+/** The court while a 3D is being made, with a ball flying over it. The court is a still picture. The ball, the line it
+ *  draws, its shadow and the ring where it lands are finished pieces that review-desk.css only moves, grows and fades,
+ *  so nothing is painted again while they run. Keep it so: with the movement inside the picture the browser painted
+ *  the page again about 45 times a second, and the court's screen showed black and coloured squares all over the
+ *  panel (2026-12-25). All of them are drawn in the picture's own units, 320 x 176. */
+function CourtFlight(){
+  return <span className="rd-court-art" aria-hidden="true">
+    <svg className="rd-fl-shade" viewBox="0 0 320 176"><ellipse cx="70" cy="114" rx="4.6" ry="2.2"/></svg>
+    <svg className="rd-fl-ring" viewBox="0 0 320 176"><ellipse cx="246" cy="75" rx="25" ry="11.07"/></svg>
+    <span className="rd-fl-line"><span><svg viewBox="0 0 320 176"><path d="M70 98Q158 -31 246 75"/></svg></span></span>
+    <span className="rd-fl-ball"><svg viewBox="0 0 320 176"><circle cx="70" cy="98" r="4.35"/></svg></span>
+  </span>;
+}
+
 /** The court graphic animates independently of video playback. The local
  *  timer measures the user's actual wait and never estimates completion. */
 export function FlightWait({message,compact=false}:{message:string;compact?:boolean}){
@@ -197,7 +211,7 @@ export function FlightWait({message,compact=false}:{message:string;compact?:bool
     return ()=>clearInterval(timer);
   },[]);
   return <div className={compact?"rd-wait rd-compact":"rd-wait"}>
-    <span className="rd-court-art" aria-hidden="true"/>
+    <CourtFlight/>
     <div className="rd-progress">
       <span role="status" aria-live="polite" aria-atomic="true">{compact&&message===T(stage.finishing) ? T("rd.stage.default") : message}</span>
       <span className="rd-elapsed" aria-hidden="true">{seconds ? T("rd.elapsed",{time:elapsed(seconds*1000)}) : ""}</span>
@@ -396,6 +410,9 @@ export function MatchRail({from,to,wall,seek,points,match,goTo,startScrub,scrub,
   const raw=Math.max(0,Math.min(length,(drag??wall)-from));
   // Video seeks can land one decoded frame before a requested whole second.
   const position=Math.min(length,raw%1000>=960 ? Math.ceil(raw/1000)*1000 : raw);
+  // The bar itself goes on once a second while the video plays (a second is far less than one of its points): a slider that
+  // moves on every frame is painted again on every frame. Under the finger it follows at once.
+  const at=drag===null ? Math.min(length,Math.floor(position/1000)*1000) : position;
   const score=points.filter(p=>p.at<=wall).at(-1);
   return <div className="rd-rail">
     {match&&<div className="rd-time"><b>{elapsed(position)}</b> / {elapsed(length)}</div>}
@@ -404,7 +421,7 @@ export function MatchRail({from,to,wall,seek,points,match,goTo,startScrub,scrub,
         went: from when to when it goes, by the clock) */}
     {!match&&<span className="rd-time">{fmtClock(from).slice(0,-3)}</span>}
     <input type="range" aria-label={match?T("rd.fullMatch"):T("rd.recording")} min={from} max={to} step={40}
-      value={from+position} aria-valuetext={match?elapsed(position):fmtClock(from+position)} style={{"--played":position/length*100+"%"} as React.CSSProperties}
+      value={from+at} aria-valuetext={match?elapsed(position):fmtClock(from+position)} style={{"--played":at/length*100+"%"} as React.CSSProperties}
       onPointerDown={e=>{
         if(!e.isPrimary||e.button!==0)return;
         origin.current=wall;

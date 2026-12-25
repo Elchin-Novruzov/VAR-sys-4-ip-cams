@@ -3297,6 +3297,129 @@ async function phonesAndWays() {
   }
 }
 
+/** The standing touch screen at the court (21.5", Full HD, upright: 720 x 1280 to the page; components/upright-replay.css): with one,
+ *  two, four and six cameras, with a game's calls and points and without, in the three languages. SHOTS=<folder> keeps the pictures. */
+async function standingScreen() {
+  const chrome = await aChrome();
+  if (!chrome) return;
+  const HERE = `http://127.0.0.1:${PORT.site}`, OWN = "http://192.168.66.20:8080", SIZES = [[720, 1280], [720, 1152], [1080, 1920]];
+  const cams = (n, court) => ["north", "south", "cam3", "cam4", "cam5", "cam6"].slice(0, n).map((c) => ({ path: `${court}-${c}`, label: { north: "North end", south: "South end" }[c] ?? `Camera ${c.slice(3)}`, fps: 25, group: "var" }));
+  const courts = [1, 2, 4, 6].map((n, i) => ({ slug: `court1${i + 1}`, name: `Kort ${i + 1}`, club: "Test", retentionHours: 4, cameras: cams(n, `court1${i + 1}`) }));
+  const pc = computer("standing", {}, {});
+  fs.writeFileSync(pc.at("courts.json"), JSON.stringify({ courts }));
+  const then = Math.floor(Date.now() / 1000) * 1000 - 600_000;
+  for (const cam of courts.flatMap((c) => c.cameras)) {
+    fs.mkdirSync(pc.at("recordings", cam.path), { recursive: true });
+    for (let i = 0, first = null; i < 6; i++) { const next = film(pc.at("recordings", cam.path), then + i * 20_000, 20, first); first ??= next; }
+  }
+  await pc.start();
+  // a game of eight points on the court with two cameras
+  const cam = "court12-north", marks = [];
+  for (let i = 0; i < 8; i++) {
+    const t = then + 8_000 + i * 13_000, side = (i % 2) + 1, kind = i % 3 === 2 ? "double" : "wall";
+    marks.push({ type: "call", t: t - 4_000, cam, key: `${side}:in${i}`, side, call: "IN", kind: "in", how: "single", by: null, corrected: false },
+      { type: "call", t, cam, key: `${side}:${i}`, side, call: "OUT", kind, how: "agree", by: cam, corrected: false },
+      { type: "point", t, cam, n: i + 1, team: i % 2 ? "B" : "A", team_name: i % 2 ? "Blues" : "Reds", why: kind === "double" ? "double bounce" : "out", kind, side, key: `${side}:${i}`, score: ["15-0", "15-15", "30-15", "30-30", "40-30", "GAME 1-0", "0-15", "15-15"][i], ended: i === 5 ? "game" : null });
+  }
+  const put = await fetch(`${HERE}/api/overlay/agent/marks/court12/multi_20261225-101500`, { method: "PUT", headers: { Authorization: `Bearer ${AGENT}`, "Content-Type": "application/json" }, body: JSON.stringify({ run: "multi_20261225-101500", sides: { 1: "n", 2: "south" }, marks }) });
+  if (!put.ok) throw new Error(`the game was not taken: ${put.status} ${await put.text()}`);
+  /** What is wrong with the page as it stands: something beside or under the screen, words over their button's edge or cut, a key too small
+   *  for a finger, letters too small to read. And how large the picture is. */
+  const look = (page) => page.evaluate(() => {
+    const u = innerWidth / 720, box = (e) => { const r = e.getBoundingClientRect(); return r.width > 1 && r.height > 1 && getComputedStyle(e).visibility !== "hidden" ? r : null; };
+    const all = (q) => [...document.querySelectorAll(q)].filter(box), name = (e) => (e.getAttribute("aria-label") || e.innerText || e.className).toString().replace(/\s+/g, " ").trim().slice(0, 24), odd = new Set();
+    const de = document.documentElement, con = document.querySelector(".rd-console");
+    if (de.scrollWidth > innerWidth + 1 || con.scrollWidth > con.clientWidth + 1) odd.add("the page slides sideways");
+    const stats = con.querySelector(".rd-stats");
+    if (stats && Math.max(...[...stats.children].map((e) => e.getBoundingClientRect().right)) > innerWidth) odd.add("the statistics line goes on behind the edge");
+    if (con.scrollHeight > con.clientHeight + 1) odd.add(`the page is ${con.scrollHeight - con.clientHeight} too high`);
+    const inStrip = (e) => { for (let p = e; p && p !== con; p = p.parentElement) { const c = getComputedStyle(p); if ((["auto", "scroll"].includes(c.overflowX) && p.scrollWidth > p.clientWidth + 1) || (["auto", "scroll"].includes(c.overflowY) && p.scrollHeight > p.clientHeight + 1)) return true; } return false; };
+    for (const e of all(".rd-console button, .rd-console select, .rd-console a")) {
+      const r = box(e), t = document.createRange(); t.selectNodeContents(e);
+      const w = [...t.getClientRects()].filter((x) => x.width > 1 && x.height > 1);
+      if (e.closest(".c3d")) continue;
+      if (!inStrip(e) && (r.x < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)) odd.add(`off the screen: ${name(e)}`);
+      if (w.length && e.tagName !== "SELECT" && (Math.min(...w.map((x) => x.left)) < r.left - 0.5 || Math.max(...w.map((x) => x.right)) > r.right + 0.5) && !e.querySelector(".truncate")) odd.add(`over its edge: ${name(e)}`);
+      if (r.height < 47 * u) odd.add(`low (${Math.round(r.height / u)}): ${name(e)}`);
+    }
+    const w = document.createTreeWalker(con, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const e = n.parentElement, size = parseFloat(getComputedStyle(e).fontSize) / u;
+      if (n.data.trim() && box(e) && size > 0 && size < 14.9 && !e.closest(".c3d, [aria-hidden=true]")) odd.add(`letters of ${Math.round(size * 10) / 10}: ${n.data.trim().slice(0, 20)}`);
+    }
+    const tiles = all(".rd-console .tile").map(box), pane = all(".rd-analysis").map(box)[0];
+    return { odd: [...odd], n: tiles.length, wide: tiles[0]?.width / innerWidth, ratio: tiles[0]?.width / tiles[0]?.height, empty: Math.round((innerHeight - Math.max(...all(".control-deck button").map((e) => box(e).bottom))) / u), pane: pane ? Math.round(pane.height / u) : 0 };
+  });
+  const keep = process.env.SHOTS, shot = async (page, name) => { if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `${name}.png`) }); } };
+  try {
+    await Promise.all(["az", "ru", "en"].map(async (lang) => {
+      const context = await chrome.newContext({ locale: "en-GB", viewport: { width: 720, height: 1280 }, deviceScaleFactor: 1.5, hasTouch: true, reducedMotion: "reduce" });
+      await context.addCookies([{ name: "padel_lang", value: lang, url: HERE }]);
+      const page = await context.newPage();
+      await page.route((u) => u.href.startsWith(`${HERE}/court/`) || u.href.startsWith(OWN), (r) => (r.request().url().endsWith("/api/score") ? r.fulfill({ json: { phase: "recording", var_court: "court12", id: "multi_20261225-101500", score: { games: [2, 1], points: ["15", "0"], sets: [], points_played: 9 } } }) : r.fulfill({ json: {} })));
+      const go = async (court, who = {}) => { await page.goto(HERE + door(ticket(who), `/courts/${court}?at=${then + 62_000}&paused=1`)); await page.waitForFunction(() => [...document.querySelectorAll("video")].some((v) => v.offsetParent && v.readyState >= 2 && !v.seeking), null, { timeout: 20_000 }); await page.waitForTimeout(500); };
+      const tried = async (what, want) => {
+        const wrong = [];
+        for (const [w, h] of SIZES) {
+          await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(350);
+          const s = await look(page), why = [...s.odd, ...want(s, h / w)]; await shot(page, `${what.replace(/\W+/g, "_")}_${lang}_${w}x${h}`);
+          if (why.length) wrong.push(`${w}x${h}: ${why.slice(0, 8).join("; ")}`);
+        }
+        check(!wrong.length, `the standing screen (${lang}), ${what}`, wrong.join(" | "));
+      };
+      const whole = (s, tall) => [...(s.wide > 0.985 && s.ratio > 1.7 && s.ratio < (tall < 1.7 ? 2.05 : 1.9) ? [] : [`the picture is ${Math.round(s.wide * 100)} % wide, ${s.ratio.toFixed(2)} : 1`]), ...(s.empty <= 24 ? [] : [`${s.empty} empty below the keys`])];
+      await go("court11");
+      await tried("one camera", whole);
+      await page.locator(".tile-full:visible").first().click(); await page.waitForTimeout(300);
+      await tried("one camera in full screen", whole);
+      await page.locator(".tile-full:visible").first().click();
+      await go("court12");
+      await tried("two cameras, a game", (s, tall) => [...(s.n === 2 && s.ratio < (tall < 1.7 ? 2.8 : 2.2) ? [] : [`${s.n} pictures, ${s.ratio?.toFixed(2)} : 1`]), ...(s.empty <= 24 ? [] : [`${s.empty} empty`])]);
+      await page.locator(".rd-tabs button", { hasText: words("rc.focus", lang) }).first().click(); await page.waitForTimeout(300);
+      await tried("one of two cameras, a game", whole);
+      await page.locator(".rd-actions button").filter({ hasText: words("rc.calls", lang) }).first().click(); await page.waitForTimeout(300);
+      const listed = await page.locator(".rd-sheet li").count();
+      await tried("the list of calls", () => (listed >= 16 ? [] : [`${listed} calls`]));
+      await page.locator(".rd-sheet-close").click();
+      await page.locator(".rd-tabs button", { hasText: words("rc.stats", lang) }).first().click(); await page.waitForTimeout(300);
+      await tried("the statistics line", () => []);
+      await page.locator(".rd-tabs button", { hasText: words("rc.stats", lang) }).first().click();
+      await page.locator(".rd-tabs button", { hasText: "3D" }).first().click(); await page.waitForTimeout(500);
+      await tried("the 3D beside the picture", (s, tall) => (s.pane >= (tall < 1.7 ? 220 : 250) ? [] : [`the 3D is ${s.pane} high`]));
+      const finger = async (what, press, lies) => {
+        await page.locator(press).first().click(); await page.locator(lies).waitFor({ timeout: 4000 }).catch(() => {}); await page.waitForTimeout(350); await shot(page, `${what.replace(/\W+/g, "_")}_${lang}`);
+        const small = await page.locator(`${lies} :is(button,a,input,select,textarea):visible`).evaluateAll((a) => a.filter((e) => { const r = e.getBoundingClientRect(); return !["checkbox", "radio"].includes(e.type) && (r.height < 47 || r.right > innerWidth || r.bottom > innerHeight); }).map((e) => `${(e.getAttribute("aria-label") || e.innerText || e.name || e.type).slice(0, 20)} ${Math.round(e.getBoundingClientRect().height)}`));
+        const words = await page.locator(lies).first().evaluate((d) => { const w = document.createTreeWalker(d, NodeFilter.SHOW_TEXT), out = []; for (let n = w.nextNode(); n; n = w.nextNode()) { const e = n.parentElement, z = parseFloat(getComputedStyle(e).fontSize); if (n.data.trim() && e.getClientRects().length && z > 0 && z < 15.9) out.push(`letters of ${z}: ${n.data.trim().slice(0, 20)}`); } return out; }).catch(() => []);
+        check((await page.locator(lies).count()) > 0 && !small.length && !words.length, `the standing screen (${lang}), ${what}: large enough for a finger and an eye`, [...small, ...words].join(", "));
+        await page.keyboard.press("Escape"); await page.waitForTimeout(300);
+      };
+      await page.setViewportSize({ width: 720, height: 1280 }); await page.waitForTimeout(300);
+      await finger("the window with the score", ".rd-actions .cs-chip", ".cs-sheet");
+      await go("court13");
+      await tried("four cameras", (s, tall) => (s.n === 4 && s.ratio > 1.7 && s.ratio < (tall < 1.7 ? 2.05 : 1.9) && s.empty <= 24 ? [] : [`${s.n} pictures, ${s.ratio.toFixed(2)} : 1, ${s.empty} empty`]));
+      await go("court14");
+      await tried("six cameras", (s, tall) => (s.n === 6 && s.ratio > 1.7 && s.ratio < (tall < 1.7 ? 2.2 : 1.9) && s.empty <= 24 ? [] : [`${s.n} pictures, ${s.ratio.toFixed(2)} : 1, ${s.empty} empty`]));
+      // the same pages under the bar of the court's own locked screen
+      await context.clearCookies({ name: PLAIN });
+      const locked = (court) => ({ sub: "device:x", name: "Court screen", role: "screen", court, home: OWN });
+      await go("court11", locked("court11"));
+      await tried("one camera on the locked screen", whole);
+      check((await page.locator(".screen-back:visible").count()) === 1, `the standing screen (${lang}), locked: the way back to the game is in sight`);
+      await context.clearCookies({ name: PLAIN });
+      await go("court12", locked("court12"));
+      await tried("two cameras and a game on the locked screen", (s, tall) => (s.n === 2 && s.ratio < (tall < 1.7 ? 2.9 : 2.3) && s.empty <= 24 ? [] : [`${s.n} pictures, ${s.ratio.toFixed(2)} : 1, ${s.empty} empty`]));
+      // what a finger opens there
+      await page.setViewportSize({ width: 720, height: 1280 });
+      await finger("the window for a time", ".rd-goto", ".rd-dialog[open]");
+      await finger("the window for a clip", ".control-deck .btn-brand", ".sheet-backdrop");
+      await context.close();
+    }));
+  } finally {
+    await chrome.close();
+    await pc.stop();
+  }
+}
+
 // ================================================================================================= go
 const PARTS = [
   [1, "saved clips are files", clipsAsFiles], [2, "deleting", deleting], [3, "the cameras' corrections", align], [4, "the way in", tickets],
@@ -3310,6 +3433,7 @@ const PARTS = [
   [21, "saving a moment, and the saved clips", savedMoments],
   [22, "phones, one camera and the ways through the pages", phonesAndWays],
   [23, "nobody leaves the court's screen", nobodyLeaves],
+  [24, "the court's standing touch screen", standingScreen],
 ];
 
 /** One part, in its own process: what it found goes to the check that started it. */

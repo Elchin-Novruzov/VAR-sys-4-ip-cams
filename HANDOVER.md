@@ -7,6 +7,11 @@ Section 2 covers the current player controls. Section 4 covers the media and
 analysis paths. The dated field observations and benchmark tables describe
 their original tests. See [COMMIT_LOG.md](COMMIT_LOG.md) for release history.
 
+**Deployment on 25 December 2026, 12:37 Baku time.** Public revision `aa1c095` = padel-full `58303d2`, build
+`QUpgPLJoJtQRQuw66-i0y`, on the founder's yes: only `web` was built again (two and a half minutes, the old one served
+meanwhile), `mediamtx` went on recording. Its new line for a court's third to ninth security camera (`infra/mediamtx.yml`)
+takes effect with its next restart. Back: `docker tag infra-web:before-20261225 infra-web:latest`, then `up -d web`.
+
 **Deployment on 13 December 2026.** The site served public revision `8eed690`.
 `GET /api/version` returned build `eIubb7NaxNz-_NMH30UpO` and `GET /api/health`
 responded successfully. The court service was still on its earlier controller
@@ -850,7 +855,7 @@ And without a line of its own:
 | `lib/replay-preload.ts` | the leading camera's first segment and init, preloaded by the replay page's HTML (`openingPreloads`) |
 | `components/replay-console.tsx` | Shared clock, multi-camera layouts, transport, save and keyboard controls |
 | `components/review-desk.tsx`, `review-desk.css` | Elapsed match rail, on-demand call analysis, 3D pane, manual ink and projected flight. The rail is the browser's own range input: its line and button have one rule for Chrome and Safari (`-webkit-slider-…`) and one for Firefox (`-moz-range-…`), a change goes into both; after a press it gives the keyboard back to the page (Space, arrows, J) |
-| `public/court-flight.svg`, `public/court-flight-still.svg` | Decorative loading illustration and reduced-motion alternative |
+| `public/court-flight.svg`, `CourtFlight` in `components/review-desk.tsx` | The loading illustration: the court is a still picture, the ball and its line are pieces that are only moved and faded (never an animation inside the picture: it paints the whole page again on every frame) |
 | `components/live-rewind.ts`, `live-station.css`, `lib/live-transport.ts` | Buffered rewind, live layout, replay handoff and shared HLS delay |
 | `components/scrubber.tsx` | Recording filmstrip and zoom controls |
 | `components/zoom-pan.tsx` | Edge double taps, pinch and wheel zoom, pan |
@@ -988,7 +993,7 @@ by itself, like the detector cameras but as one of the club's own
 
 ## On a court's own computer
 
-Since 2026-12-23, branch `club-video`, **not live**. The founder's decision of that day: the replay videos stay on each
+Since 2026-12-23; the code is live since 2026-12-25, and no court's own computer uses it yet. The founder's decision of that day: the replay videos stay on each
 court's own computer in the club, our server keeps only data (`padel_analytics/inout/CLUB_VIDEO_PLAN_2026-12-23.md`).
 So this site can run there too, without our database: **club mode** (`lib/club-mode.ts`).
 
@@ -1370,6 +1375,12 @@ up; not a phone on its side, not a desk with a mouse); the rules are the
   so both rows stay on screen with the drawings note and an incident strip
   open.
 
+**The court's standing touch screen** (21.5", Full HD, upright; 25 December 2026) has a layout of its own:
+`components/upright-replay.css` for the replay, the last blocks of `globals.css`, `live-station.css` and
+`court-score.css` for the rest, all behind one media query that no iPad answers. `club-mode-check.mjs` part 24
+(`ONLY=24`, half a minute) measures the replay there. In `@layer base` the touch sizes are `!important`, so only
+rules written the same way count.
+
 `scripts/checks/tablet-check.mjs` measures all of it on eight tablet
 profiles; `fullscreen-check.mjs` and `drawings-live-check.mjs` take
 `DEVICE="iPad Mini"` etc. to run as a tablet.
@@ -1535,4 +1546,4 @@ Open, roughly in order:
 | 2026-12-11 | live and replay made fast with six cameras at full quality (the owner: "unbearable"): one-GOP segments, one opening moment, small fetch-ahead budgets, followers released on the leader's segment, live at one common delay on whole segments, media routes outside the proxy, the index kept warm, hls.js light + its worker; replay opens in 2.3 s instead of 3.9–18 s on 20 Mbit/s, live stays ~4 s behind instead of drifting to 13 s (§9) |
 | 2026-12-13 | Courtside controls and lower live delay (`521e0ba`), precise handoff and faster angle changes (`6571c80`), on-demand 3D status and reduced-motion loading (`8eed690`). |
 | 2026-12-13 | the replay page's HTML preloads the leading camera's first segment (`lib/replay-preload.ts`, the opening shared in `lib/replay-opening.ts`): first picture on a phone profile 1.27–1.35 s instead of 1.84–1.97 s, LAN unchanged; not deployed |
-| 2026-12-23 | club mode: the same site on a court's own computer, without our database (sign-in by ticket from the court website, the court's touch screen, clips and corrections as files); deleting a clip; up to nine security cameras a court; not live ("On a court's own computer") |
+| 2026-12-23 | club mode: the same site on a court's own computer, without our database (sign-in by ticket from the court website, the court's touch screen, clips and corrections as files); deleting a clip; up to nine security cameras a court; deployed 2026-12-25, off on our own server ("On a court's own computer") |
