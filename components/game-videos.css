@@ -1,0 +1,109 @@
+/* The page of a game's videos (components/game-videos.tsx): a phone first, then the club's upright screen (its rem is
+   larger there, app/globals.css) and a computer. The two teams keep the colours they have on the scoreboard. */
+.gv {
+  width: 100%;
+  max-width: 62rem;
+  margin: 0 auto;
+  padding: 1.25rem 1rem 2.5rem;
+  display: grid;
+  gap: 1rem;
+  align-content: start;
+}
+.gv .is-a { --team: var(--team-a); }
+.gv .is-b { --team: var(--team-b); }
+.gv-title { font-size: clamp(2rem, 8.5vw, 3.4rem); text-wrap: balance; }
+.gv-when { margin-top: 0.4rem; color: var(--muted); }
+.gv-score { margin-top: 1rem; border-block: 1px solid var(--line); }
+.gv-side { display: flex; align-items: center; gap: 0.75rem; padding: 0.55rem 0; }
+.gv-side + .gv-side { border-top: 1px solid var(--line); }
+.gv-side dt { flex: 1; min-width: 0; padding-left: 0.7rem; border-left: 4px solid var(--team); font-weight: 600; overflow-wrap: anywhere; }
+.gv-side dd { display: flex; gap: 1rem; font-size: 2.1rem; font-variant-numeric: tabular-nums; }
+.gv-side dd span { min-width: 1ch; text-align: right; }
+.gv-side dd .is-less { color: var(--muted); }
+.gv-until { margin-top: 0.8rem; font-size: 0.875rem; color: var(--muted); text-wrap: pretty; }
+
+.gv-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.gv .seg { min-height: 48px; padding: 0 0.9rem; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; }
+.gv-count { font-size: 0.85em; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.gv-cams { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.gv-hint { font-size: 0.9375rem; color: var(--muted); text-wrap: pretty; }
+
+.gv-all { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.75rem 0.9rem; padding: 1rem; }
+.gv-all-i { width: 1.9rem; height: 1.9rem; color: var(--muted); }
+.gv-all h2 { font-weight: 600; font-size: 1.0625rem; }
+.gv-all .btn { grid-column: 1 / -1; min-height: 52px; }
+
+.gv-group-h { position: sticky; top: 0; z-index: 2; padding: 0.6rem 0; background: var(--bg); font-weight: 600; }
+.gv-group-h span { color: var(--muted); font-weight: 500; margin-left: 0.4rem; }
+.gv-group ul { display: grid; gap: 0.5rem; }
+.gv-point { display: grid; grid-template-columns: 1fr auto; align-items: stretch; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.gv-point.is-open { grid-template-columns: 1fr; border-color: var(--line-strong); }
+.gv .gv-row { display: flex; align-items: stretch; min-width: 0; min-height: 0; text-align: left; background: none; border: 0; border-radius: 0; padding: 0; color: inherit; }
+.gv-still { position: relative; display: block; aspect-ratio: 16 / 9; background: var(--panel-2); overflow: hidden; }
+.gv-still img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.gv-still svg { position: absolute; left: 50%; top: 50%; width: 2.25rem; height: 2.25rem; translate: -50% -50%; padding: 0.55rem 0.5rem 0.55rem 0.62rem; border-radius: 999px; background: rgba(8, 9, 8, 0.66); color: #fff; fill: currentColor; }
+.gv-row .gv-still { width: 8.75rem; flex: none; }
+.gv-what { flex: 1; min-width: 0; padding: 0.55rem 0.4rem 0.55rem 0.8rem; display: grid; align-content: center; gap: 0.15rem; }
+.gv-what b { font-size: 1.6rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.gv-who { font-size: 0.9375rem; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.gv-who::before { content: ""; display: inline-block; width: 0.55rem; height: 0.55rem; margin-right: 0.4rem; border-radius: 999px; background: var(--team); }
+.gv-what time { font-size: 0.8125rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.gv-get { display: grid; place-content: center; width: 3.5rem; border-left: 1px solid var(--line); color: var(--text); }
+.gv-get svg { width: 1.4rem; height: 1.4rem; }
+.gv-get:active { background: var(--panel-2); }
+
+.gv-film { position: relative; background: #000; }
+.gv-film video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; }
+.gv-cannot { padding: 0.8rem 1rem; background: var(--panel-2); font-size: 0.9375rem; }
+.gv-acts { display: flex; gap: 0.5rem; padding: 0.75rem; }
+.gv-acts.is-turned { flex-direction: row-reverse; }
+.gv-acts .btn { flex: 1; min-height: 48px; min-width: 0; font-variant-numeric: tabular-nums; }
+.gv-acts.is-main { padding: 0; }
+.gv .gv-acts.is-main .btn { min-height: 56px; }
+
+/* from there to there */
+.gv-part { display: grid; gap: 1rem; }
+.gv-line-h { display: flex; justify-content: space-between; margin-bottom: -0.6rem; font-size: 0.875rem; font-weight: 600; }
+.gv-line { position: relative; height: 5.75rem; margin-inline: 0.9rem; touch-action: none; user-select: none; -webkit-user-select: none; cursor: pointer; }
+.gv-line.is-small { height: 3rem; margin-inline: 0; }
+.gv-rail { position: absolute; inset: 1.9rem -0.9rem 0.6rem; border-radius: var(--r-sm); background: var(--panel-2); border: 1px solid var(--line); }
+.is-small .gv-rail { inset: 0.5rem 0; }
+.gv-tick { position: absolute; top: 1.9rem; bottom: 0.6rem; width: 3px; margin-left: -1.5px; background: var(--team); opacity: 0.85; pointer-events: none; }
+.is-small .gv-tick { top: 1.1rem; bottom: 1.1rem; width: 2px; margin-left: -1px; }
+.is-small .gv-tick.is-end { top: 0.75rem; bottom: 0.75rem; }
+.gv-tick em { position: absolute; bottom: 100%; left: 50%; translate: -50% -0.35rem; font: 600 0.75rem / 1 var(--font-inter), sans-serif; font-style: normal; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.gv-chosen { position: absolute; top: 1.9rem; bottom: 0.6rem; min-width: 4px; background: var(--accent-soft); border-block: 2px solid var(--accent); pointer-events: none; }
+.is-small .gv-chosen { top: 0.5rem; bottom: 0.5rem; background: rgba(206, 255, 101, 0.28); border: 2px solid var(--accent); border-radius: 3px; }
+.gv .gv-pull { position: absolute; top: 1.5rem; bottom: 0.2rem; width: 3rem; min-height: 0; margin-left: -1.5rem; padding: 0; border: 0; background: none; cursor: ew-resize; touch-action: none; }
+.gv-pull::before { content: ""; position: absolute; inset-block: 0; width: 0.95rem; background: var(--accent); }
+.gv-pull::after { content: ""; position: absolute; top: 50%; height: 1.2rem; width: 2px; translate: 0 -50%; background: var(--on-accent); }
+.gv-pull.is-start::before { right: 50%; border-radius: 0.4rem 0 0 0.4rem; }
+.gv-pull.is-start::after { right: calc(50% + 0.4rem); }
+.gv-pull.is-end::before { left: 50%; border-radius: 0 0.4rem 0.4rem 0; }
+.gv-pull.is-end::after { left: calc(50% + 0.4rem); }
+.gv-ends { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.gv-end .gv-still { border-radius: var(--r-md); }
+.gv-end-h { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; padding: 0.5rem 0.1rem; }
+.gv-end-h time { font-variant-numeric: tabular-nums; }
+.gv-steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.3rem; }
+.gv .gv-steps button { min-height: 48px; padding: 0; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--panel); font-weight: 600; font-variant-numeric: tabular-nums; }
+.gv-steps button:active { background: var(--panel-2); }
+.gv-len { display: flex; align-items: baseline; gap: 0.75rem; }
+.gv-len b { font-size: 2.4rem; font-weight: 400; font-variant-numeric: tabular-nums; }
+.gv .gv-watch { min-height: 52px; }
+.gv .btn:focus-visible, .gv .seg:focus-visible, .gv button:focus-visible, .gv a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (min-width: 640px) {
+  .gv { padding: 2rem 1.5rem 3rem; gap: 1.25rem; }
+  .gv-all { grid-template-columns: auto 1fr auto; padding: 1.1rem 1.25rem; }
+  .gv-all .btn { grid-column: auto; padding-inline: 1.6rem; }
+  .gv-row .gv-still { width: 13rem; }
+  .gv-what { padding-left: 1.2rem; }
+  .gv-what b { font-size: 2.1rem; }
+  .gv-get { width: 5rem; }
+}
+@media (min-width: 1000px) {
+  .gv-group ul { grid-template-columns: 1fr 1fr; align-items: start; }
+  .gv-point.is-open { grid-column: 1 / -1; }
+  .gv-row .gv-still { width: 11rem; }
+}

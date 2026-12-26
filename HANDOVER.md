@@ -7,6 +7,12 @@ Section 2 covers the current player controls. Section 4 covers the media and
 analysis paths. The dated field observations and benchmark tables describe
 their original tests. See [COMMIT_LOG.md](COMMIT_LOG.md) for release history.
 
+**The main address is https://padelab.site since 26 December 2026, 00:19** (`padel_analytics/inout/ops/domain_2026-12-26/domain.py`); 72-62-236-90.sslip.io goes on working beside it. `AUTH_URL` in the server's `.env` is
+empty on purpose: people are signed in at the address they opened.
+
+**Deployment on 25 December 2026, 16:14 Baku time, the newest.** Public revision `dd183f7` = padel-full `3d8a831`, build `zCivz85nYb-MqGgUZUGX9`: every page fits the court's upright touch screen, the loading
+court without squares. Only `web` was built again. The version before it is the image `infra-web:before-20261225b` on the server.
+
 **Deployment on 25 December 2026, 12:37 Baku time.** Public revision `aa1c095` = padel-full `58303d2`, build
 `QUpgPLJoJtQRQuw66-i0y`, on the founder's yes: only `web` was built again (two and a half minutes, the old one served
 meanwhile), `mediamtx` went on recording. Its new line for a court's third to ninth security camera (`infra/mediamtx.yml`)
@@ -763,6 +769,15 @@ And without a line of its own:
   question: what describes it goes first, so its link is dead at once, then
   its videos. The clips page shows 200; "Older clips" leads to the ones before
   them (`/clips?before=<id>`).
+- **The videos of a game** (2026-12-26): `/game/<token>`, for the players' phones,
+  opened by the QR code on the court's screen after a game: every point as a 20 s
+  video, all points in one, any part from 3 s to 10 min. The court PC says the game
+  (`POST /api/overlay/agent/games/<court>/<run>`: from when to when, points, score);
+  `lib/games.ts` copies its pictures out of the recordings into
+  `CLIPS_DIR/_games/<token>/` (one `.film` + index per security camera, no sound)
+  and keeps them 7 days, 40 GB in all, 15 GB of the disk left free
+  (`GAME_KEEP_DAYS`, `GAME_KEEP_GB`, `GAME_LEAVE_GB`). A video is not made: its head
+  is written in memory, its pictures are read out of the film (`lib/game-film.ts`).
 - **What Save offers** (since 2026-12-24). A replay opened for a stretch offers
   that stretch first, whole: `?at=<ms>&to=<ms>` (the court website's points),
   or `?back=<s>` ("the last 15 s"). Only while the picture is in it, or up to
@@ -868,6 +883,7 @@ And without a line of its own:
 | `app/api/health`, `app/api/version` | deployment doctor (public), build id |
 | `lib/mediamtx.ts` | MediaMTX client: live HLS, "who is streaming" (API) |
 | `lib/clip-film.ts`, `lib/clip-clock.ts`, `components/clip-missing.tsx` | a saved clip's films: cut out of the recordings, without sound and without the holes; which moments each has, and what is said when some are missing (§4) |
+| `lib/games.ts`, `lib/game-film.ts`, `lib/game-moments.ts`, `app/game/[token]`, `app/api/games/…`, `app/api/overlay/agent/games/…`, `components/game-videos.tsx` | the videos of a game for its players: what is kept, how a part is cut, the page, its videos and stills, the court PC's route |
 | `lib/clips.ts`, `lib/courts.ts`, `lib/mongodb.ts`, `lib/http.ts`, `lib/time.ts` | clips, `config/courts.json`, Mongo, file/gzip responses, clock formatting |
 | `lib/club-mode.ts`, `lib/ticket.ts`, `app/court-login/` | a court's own computer without our database: when it is on, the ticket that signs in ("On a court's own computer") |
 | `lib/ended.ts` | logins of a court's own computer that are over before their 12 hours |
@@ -897,6 +913,8 @@ And without a line of its own:
 | route | access | purpose |
 |---|---|---|
 | `/login`, `/share/<token>`, `/api/clips/shared/<token>/file`, `/api/version`, `/manifest.webmanifest` | public | login, shared clips, build id |
+| `/game/<token>`, `/api/games/<token>/video?camera=&from=&to=` or `&points=all` (`&download=1`), `/api/games/<token>/still?camera=&at=` | public (the token is the key) | the videos of a game |
+| `POST`, `GET`, `DELETE /api/overlay/agent/games/<court>/<run>` | the court PC's token | keep a game's videos, how far they are, delete them |
 | `/court-login?t=<ticket>&to=<page>`, `/court-login/again` | public, club mode only (else 404) | the ticket that signs in; the page that says one was old or used |
 | `/api/health` | public | env presence, `recordings.cameras` (files per camera folder; `null` = folder unreadable) |
 | `/courts`, `/courts/<slug>`, `/courts/<slug>/live`, `/cameras`, `/clips`, `/clips/<id>` | session; a player's clips are his own; on a court's own computer the live pages are the staff's | pages |

@@ -79,7 +79,7 @@ function thumbWidth(): number {
 }
 
 /** THUMBS_FFMPEG: the ffmpeg to run, when it is not "ffmpeg" on PATH (e.g. a service whose PATH lacks it). */
-function ffmpegBin(): string {
+export function ffmpegBin(): string {
   return process.env.THUMBS_FFMPEG?.trim() || "ffmpeg";
 }
 

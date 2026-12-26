@@ -18,7 +18,10 @@ import { replayIndex, type Chunk } from "./recordings";
  */
 
 /** A piece of a camera's recording (~16 s), as the index has it. */
-type Piece = Chunk["file"];
+export type Piece = Pick<Chunk["file"], "name" | "ntpMs" | "baseTicks" | "s"> & {
+  run: { initKey: string };
+  info: { timescale: number; init: Buffer; mtxi: { streamId: string } | null };
+};
 /** One picture: the k-th of its piece, and the moment it was taken (ms of this camera's own clock). */
 type Picture = { piece: Piece; k: number; at: number };
 
@@ -33,7 +36,7 @@ export type Film = {
 /** A picture stays until the next one comes. Longer than this it does not: nothing was recorded there. */
 const HOLD_MS = 600;
 /** How far around the window pieces are looked at: the one after it says how late the last one in it was written down. */
-const AROUND_MS = 20_000;
+export const AROUND_MS = 20_000;
 /** A camera whose newest picture is this near the end asked for is still recording: the rest is only not there yet. */
 const COMING_MS = 3000;
 
@@ -61,9 +64,9 @@ export async function cutFilm(camera: string, from: number, to: number, at: numb
 
 const ms = (f: Piece, ticks: number) => (ticks / f.info.timescale) * 1000;
 /** Where a piece ends by the wall clock written in it. */
-const endOf = (f: Piece) => f.ntpMs + ms(f, f.s.dts[f.s.n - 1] + f.s.dur[f.s.n - 1]);
+export const endOf = (f: Piece) => f.ntpMs + ms(f, f.s.dts[f.s.n - 1] + f.s.dur[f.s.n - 1]);
 
-type Plan = {
+export type Plan = {
   init: Buffer;
   timescale: number;
   /** In the order they are decoded, each with how long it stays (ticks). */
@@ -75,7 +78,7 @@ type Plan = {
 };
 
 /** Which pictures, and how long each stays. */
-function planFilm(pieces: Piece[], from: number, to: number, at: number): Plan | null {
+export function planFilm(pieces: Piece[], from: number, to: number, at: number): Plan | null {
   // A film holds one kind of video (its size, its codec). Were the camera's settings changed in between, the side with
   // the moment stays, else the longer one.
   const kinds = new Map<string, number>();
@@ -169,7 +172,7 @@ const UPRIGHT = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000];
 const LUMP_BYTES = 1 << 20;
 
 /** Everything before the pictures: what they are, how long each stays, where each lies. */
-function headOf({ init, timescale, pictures, hidden }: Plan): Buffer {
+export function headOf({ init, timescale, pictures, hidden }: Plan): Buffer {
   const size = pictures.map((p) => p.piece.s.size[p.k]);
   const later = pictures.map((p) => Math.max(0, p.piece.s.cto?.[p.k] ?? 0)); // (shown later than decoded: B pictures)
   const length = pictures.reduce((sum, p) => sum + p.ticks, 0);
@@ -226,22 +229,29 @@ function headOf({ init, timescale, pictures, hidden }: Plan): Buffer {
 /** A box that is a list: how many entries (of `each` numbers), then the numbers. */
 const table = (type: string, numbers: number[], each: number) => box(type, u32([0, numbers.length / each, ...numbers]));
 
+/** Where the pictures of a plan lie, in their order: those of one second lie back to back in their file, one read. */
+export function lumpsOf({ pictures }: Plan): { piece: Piece; off: number; bytes: number }[] {
+  const lumps: { piece: Piece; off: number; bytes: number }[] = [];
+  for (let i = 0, j = 0; i < pictures.length; i = j) {
+    const { piece, k } = pictures[i];
+    const { off, size } = piece.s;
+    let end = off[k];
+    for (j = i; j < pictures.length && end - off[k] < LUMP_BYTES && pictures[j].piece === piece && off[pictures[j].k] === end; j++) end += size[pictures[j].k];
+    lumps.push({ piece, off: off[k], bytes: end - off[k] });
+  }
+  return lumps;
+}
+
 async function write(plan: Plan, opened: Map<Piece, FileHandle>, file: string): Promise<number> {
   const head = headOf(plan);
   let bytes = head.length;
   const out = await open(file, "w");
   try {
     await out.writeFile(head);
-    const { pictures } = plan;
-    for (let i = 0, j = 0; i < pictures.length; i = j) {
-      // the pictures of one second lie back to back: one read
-      const { piece, k } = pictures[i];
-      const { off, size } = piece.s;
-      let end = off[k];
-      for (j = i; j < pictures.length && pictures[j].piece === piece && off[pictures[j].k] === end; j++) end += size[pictures[j].k];
-      const lump = Buffer.allocUnsafe(end - off[k]);
-      const { bytesRead } = await opened.get(piece)!.read(lump, 0, lump.length, off[k]);
-      if (bytesRead < lump.length) throw new Error(`${piece.name}.mp4 is shorter than it was`);
+    for (const l of lumpsOf(plan)) {
+      const lump = Buffer.allocUnsafe(l.bytes);
+      const { bytesRead } = await opened.get(l.piece)!.read(lump, 0, lump.length, l.off);
+      if (bytesRead < lump.length) throw new Error(`${l.piece.name}.mp4 is shorter than it was`);
       await out.writeFile(lump);
       bytes += lump.length;
     }

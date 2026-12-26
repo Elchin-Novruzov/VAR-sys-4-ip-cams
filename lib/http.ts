@@ -29,20 +29,35 @@ export async function serveFile(
   } catch {
     return new Response("not found", { status: 404 });
   }
+  return serveBytes(req, size, (start, end) => createReadStream(absPath, { start, end }), contentType, downloadName);
+}
 
+/** The same for bytes that lie in no file of their own: `read` gives those from `start` to `end`, both included
+ *  (lib/game-film.ts). `tag`: names exactly these bytes; a download that broke off only goes on in the same ones.
+ *  `save`: to be kept, not looked at (a browser inside another app downloads nothing else). */
+export function serveBytes(
+  req: Request,
+  size: number,
+  read: (start: number, end: number) => Readable,
+  contentType = "video/mp4",
+  downloadName?: string,
+  { tag, save = false }: { tag?: string; save?: boolean } = {},
+): Response {
   const base: Record<string, string> = {
     "Content-Type": contentType,
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=3600",
   };
+  if (tag) base.ETag = `"${tag}"`;
   // A header has plain letters only: the name as it is goes in the second form, which every browser prefers. (Its
   // apostrophes, brackets and stars mean something there.)
   if (downloadName) {
     const own = encodeURIComponent(downloadName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-    base["Content-Disposition"] = `inline; filename="${downloadName.replace(/[^\w.-]+/g, "_")}"; filename*=UTF-8''${own}`;
+    base["Content-Disposition"] = `${save ? "attachment" : "inline"}; filename="${downloadName.replace(/[^\w.-]+/g, "_")}"; filename*=UTF-8''${own}`;
   }
 
-  const range = req.headers.get("range");
+  const only = req.headers.get("if-range");
+  const range = tag && only && only !== base.ETag ? null : req.headers.get("range");
   const m = range ? /^bytes=(\d*)-(\d*)$/.exec(range) : null;
   if (m) {
     let start: number;
@@ -61,8 +76,7 @@ export async function serveFile(
     if (Number.isNaN(start) || Number.isNaN(end) || start > end || start >= size) {
       return new Response(null, { status: 416, headers: { "Content-Range": `bytes */${size}` } });
     }
-    const stream = createReadStream(absPath, { start, end });
-    return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
+    return new Response(Readable.toWeb(read(start, end)) as unknown as ReadableStream, {
       status: 206,
       headers: {
         ...base,
@@ -72,8 +86,7 @@ export async function serveFile(
     });
   }
 
-  const stream = createReadStream(absPath);
-  return new Response(Readable.toWeb(stream) as unknown as ReadableStream, {
+  return new Response(Readable.toWeb(read(0, size - 1)) as unknown as ReadableStream, {
     status: 200,
     headers: { ...base, "Content-Length": String(size) },
   });

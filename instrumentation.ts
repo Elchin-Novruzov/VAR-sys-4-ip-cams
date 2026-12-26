@@ -25,6 +25,8 @@ export async function register() {
     keepIndexWarm(async () => (await getCourts()).flatMap((c) => c.cameras.map((cam) => cam.path)));
     // its first pass waits 10 s, for the index's first build; then a pass every 5 s at the lowest priority
     keepThumbsMade();
+    // the videos of finished games that their players asked for: what a restart broke off goes on, what is over goes
+    (await import("./lib/games")).keepGames();
     await getOffsets();
   })().catch((e) => console.error("[replay] start-up warm-up failed:", e));
 

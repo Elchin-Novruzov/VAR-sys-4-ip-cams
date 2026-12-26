@@ -3,8 +3,8 @@ import { auth } from "@/auth";
 import { clubMode, safeTo, signInUrl } from "@/lib/club-mode";
 import { screenMay } from "@/lib/screen-rules";
 
-// Public: the login page, the share page of a saved clip, and the shared-clip
-// file endpoint (which checks the share token itself). Everything else,
+// Public: the login page, the share page of a saved clip, the shared-clip file endpoint (which checks the share token
+// itself), and the page of a game's videos with its files (the same). Everything else,
 // including every video proxy route, needs a session (the video routes check
 // it themselves, see the matcher below).
 // The detector PC's drawn-replay calls (/api/drawn/agent/) and the court PC's overlay uploads
@@ -13,6 +13,9 @@ const PUBLIC_PREFIXES = [
   "/login",
   "/share/",
   "/api/clips/shared/",
+  // the videos of a game, for whoever has the code its players scanned (lib/games.ts: the token is the key)
+  "/game/",
+  "/api/games/",
   "/api/version",
   "/manifest.webmanifest",
   "/api/drawn/agent/",

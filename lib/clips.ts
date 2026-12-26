@@ -35,7 +35,12 @@ export async function clipFileName(clip: ClipDoc, camera: string, lang: Lang): P
   const court = (await getCourt(clip.courtSlug))?.name ?? clip.courtSlug;
   const when = fmtDateTime(byClubClock(clip.start.getTime(), clubMode())).slice(0, 16).replace(":", "-");
   const cam = clip.cameras.length > 1 ? camLabel(lang, clip.cameras.find((c) => c.path === camera)?.label ?? camera) : "";
-  const name = [translateKnown(lang, clip.label), court, when, cam].filter(Boolean).join(", ");
+  return videoName([translateKnown(lang, clip.label), court, when, cam]);
+}
+
+/** A video's file name out of its parts. */
+export function videoName(parts: (string | null | undefined)[]): string {
+  const name = parts.filter(Boolean).join(", ");
   return `${name.replace(/[\p{Cc}\p{Cf}\p{Cs}"*/:<>?\\|]+/gu, " ").replace(/\s+(?=,|$)/g, "").replace(/\s+/g, " ").trim()}.mp4`;
 }
 

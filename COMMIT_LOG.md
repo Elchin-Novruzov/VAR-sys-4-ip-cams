@@ -3,7 +3,31 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
-## 2026-12-25 — Every other page for the court's standing screen (branch `club-video`, NOT live)
+## 2026-12-26 — The videos of a game, for the players' phones (NOT deployed yet)
+
+The founder: "they should be able to download all score points, like 20 sec video, 10 sec before and 10 sec after the score, and they can choose the clip download, let's say from there to there in the game, and they should be able to scan and
+download it. Also when the game finishes it asks the player if they want to get the clips." This is the replay site's half: the page behind the QR code. The question on the court's screen is the court website's (`court_web/game_videos.py`).
+
+- **The page `/game/<token>`** (`components/game-videos.tsx`, `.css`): every point as a 20 s video with its picture, score, pair and time, under its set and game; Download and Share on each; all points in one video; and **Choose a part**: the whole
+  game as a line with the points on it, a finger puts the part anywhere, two handles pull its ends, a picture of the first and the last moment, steps of 1 and 10 seconds, 3 s to 10 min. English, Russian, Azerbaijani. No login: the token is the only
+  key, search engines are kept out, and the page knows nothing but this one game.
+- **The recordings go after about four hours, so the game is copied out of them** (`lib/games.ts`, `lib/game-film.ts`): the pictures of each security camera back to back, without the sound, with an index, in `CLIPS_DIR/_games/<token>/`. Half an hour
+  of one camera is 716 MB and is copied within a minute, slowly on purpose. Until it is there the videos come from the recordings, so the page works at once. Kept 7 days (`GAME_KEEP_DAYS`), all games together 40 GB (`GAME_KEEP_GB`, the oldest go
+  first), and never into the last 15 GB of the disk (`GAME_LEAVE_GB`).
+- **A video is never made, only answered:** the head of the mp4 is written in memory and the pictures are read from the film where they lie (`partOf`), in the camera's full quality. 20 s = 8.4 MB, ready in 0.1 s; Range, If-Range and a proper file name.
+  Nothing is encoded, nothing is stored twice, and a hundred phones cost no more than their reading.
+- The court PC's own route: `POST | GET | DELETE /api/overlay/agent/games/<court>/<run>` (Bearer, as for the marks). A point's time is put on this site's clock (`now` in the body).
+- `lib/clip-film.ts` gave away its parts for this (`planFilm`, `headOf`, `lumpsOf`, `endOf`); a saved clip is written as before.
+- A pair that gave no name is "Blue team" / "Red team", as on the court's screen.
+- **Checks:** `scripts/checks/game-film-check.ts` (13 s): 6 passed; `clip-film-check.ts`: 14 passed. Looked at with a real half hour of Kort 2 (18 December): 360, 390, 720 x 1280 and 1366 wide, three languages; a finger pulling both ends, a part saved.
+- **Known limit:** the cameras film in H.265. iPhones, new Androids and Chrome play it; an old Android or a PC without the codec may save a video it cannot open.
+
+## 2026-12-25, 16:14 — DEPLOYED: the three entries below
+
+On the founder's yes. Public `dd183f7` = padel-full `3d8a831`, build `zCivz85nYb-MqGgUZUGX9`. Only `web` was replaced; the media server went on recording, no gap at branch 2's three cameras. The way back on the server: the image
+`infra-web:before-20261225b`. Looked at from outside: health, sign-in and the missing page at 720 x 1280.
+
+## 2026-12-25 — Every other page for the court's standing screen
 
 The same screen, the same question to the browser as in the entry below, for the rest of this website: the menu, sign-in, courts, cameras, live with one to six cameras, clips, one clip and its shared page, the QR window, the page that is missing,
 and the bar of the court's own locked screen.
@@ -14,7 +38,7 @@ and the bar of the court's own locked screen.
 - **The zoom keys** on the replay show only + until a picture is enlarged, as on Live.
 - `club-mode-check.mjs` whole: 947 checks, 0 failed (part 24 is 45 of them); `own-club-check.mjs` good. The replay page compared with the live version at six other sizes: every part where it was.
 
-## 2026-12-25 — The replay page for the court's standing screen (branch `club-video`, NOT live)
+## 2026-12-25 — The replay page for the court's standing screen
 
 The founder measured the screen the players will use: 21.5" upright, Full HD, 720 x 1280 to the page (about 720 x 1152 with a browser's bars). There the picture stood in the middle of 360 empty
 points, over keys with words of 11 to 14 points. "Make everything specifically responsive for that screen."
@@ -31,7 +55,7 @@ points, over keys with words of 11 to 14 points. "Make everything specifically r
 - On other devices nothing moved: every part's place, size, letters and colours compared with the live version at six sizes (iPad, iPad mini, iPad Pro, phone both ways, computer).
 - Looked at with branch 2's real recording as well. Not yet seen on the screen itself. Staff who line cameras up do it at a computer: that key is not on this screen.
 
-## 2026-12-25 — The loading court no longer leaves squares on the screen (branch `club-video`, NOT live)
+## 2026-12-25 — The loading court no longer leaves squares on the screen
 
 The founder's photo of the 21.5" upright screen (Full HD; the website sees 720 x 1280 at 1.5): small black and coloured squares, about 4 x 4 screen points each, all over the panel while a 3D is being made.
 
