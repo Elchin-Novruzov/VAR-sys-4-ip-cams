@@ -29,7 +29,8 @@
       "club": "Padel Center Baku · Branch 2",
       "retentionHours": 4,
       "cameras": [
-        { "path": "court3-north", "label": "Court camera", "fps": 25, "group": "var" }
+        { "path": "court3-north", "label": "North end", "fps": 25, "group": "var" },
+        { "path": "court3-south", "label": "South end", "fps": 25, "group": "var" }
       ]
     },
     {

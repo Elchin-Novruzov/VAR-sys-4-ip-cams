@@ -3,7 +3,17 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
-## 2026-12-27 — The replay site for players: five keys, a way back, who plays where (branch `ux-easy`, NOT live)
+## 2026-12-27 — Kort 2 has two cameras
+
+`config/courts.json`: `court3-south`, a new camera at Kort 2's other end. With two ends the labels are "North end" and "South end", as on court 1. The media server took the path already and records it
+since 20:38; the page shows it after a deploy. The two pictures are 0.05 s apart, so no Align is needed.
+
+## 2026-12-27, 12:20 — DEPLOYED: the entry below
+
+On the founder's yes. Public `1542473` = padel-full `a4da574`, build `1XangJQyyxXjS8gsIcjzc`. Only `web` was replaced (70 s), the media server went on recording. The way back on the server: the image `infra-web:before-20261227`.
+Looked at from outside without a login: the front door in Russian and Azerbaijani, and the videos of yesterday's test game. No page errors.
+
+## 2026-12-27 — The replay site for players: five keys, a way back, who plays where
 
 The founder said yes to the UX review of 26 December. This is the replay site's half; the court website's is in `padel_analytics/inout/COMMIT_LOG.md`, entries 49 to 52.
 
