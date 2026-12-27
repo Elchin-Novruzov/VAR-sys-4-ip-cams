@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CourtArt } from "@/components/brand";
 import type { ServerT } from "@/lib/i18n/server";
+import { clubLabel } from "@/lib/i18n/translate";
 import { mediamtxStatus } from "@/lib/mediamtx";
 import type { CourtConfig } from "@/lib/types";
 
@@ -37,9 +38,9 @@ export async function CourtChooser({
                   </span>
                   <span className="min-w-0 space-y-1">
                     <span className="display block text-3xl truncate">{court.name}</span>
-                    <span className="block text-sm muted">{court.club}</span>
+                    <span className="block text-sm muted">{clubLabel(t.lang, court.club)}</span>
                     <span className="flex items-center gap-2 text-sm pt-1">
-                      <span className={`dot ${live ? "live" : ""}`} aria-hidden />
+                      <span className={`dot ${live ? "on" : ""}`} aria-hidden />
                       {live ? t("courts.liveOf", { k: live, n: court.cameras.length }) : <span className="muted">{t("courts.noStream")}</span>}
                     </span>
                   </span>

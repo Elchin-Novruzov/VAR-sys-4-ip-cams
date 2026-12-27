@@ -4,6 +4,7 @@ import { CourtArt } from "@/components/brand";
 import { RefreshWhileVisible } from "@/components/control-room";
 import { NotOnScreen } from "@/components/site-mode";
 import { getT } from "@/lib/i18n/server";
+import { clubLabel } from "@/lib/i18n/translate";
 import type { CourtConfig } from "@/lib/types";
 
 /** The Live and Replay pages of a court no camera has ever connected to: nothing is broken, so one calm
@@ -16,7 +17,7 @@ export async function CourtWaiting({ court }: { court: CourtConfig }) {
         <CourtArt rally={false} className="w-full max-w-[22rem] block opacity-40" />
         <div className="space-y-1">
           <h1 className="text-lg font-semibold text-balance">{t("cr.notConnected", { court: court.name })}</h1>
-          <p className="text-sm muted">{court.club}</p>
+          <p className="text-sm muted">{clubLabel(t.lang, court.club)}</p>
         </div>
         <NotOnScreen>
           <Link href="/courts" className="btn btn-ghost">

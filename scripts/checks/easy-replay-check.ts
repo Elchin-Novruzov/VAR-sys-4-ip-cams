@@ -1,0 +1,110 @@
+// The rules behind the players' own screens, by themselves, a second, no site and no browser (2026-12-27): where a touched rally begins and which one
+// "Last rally again" plays (lib/touched-points.ts), how long its video is (lib/game-moments.ts), which court is free (lib/court-state.ts), and how this
+// site knows a court's own screen (lib/court-screen.ts). From var-replay run  pnpm exec tsx scripts/checks/easy-replay-check.ts
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import vm from "node:vm";
+import { SCREEN_COOKIE, SCREEN_KEY, SCREEN_SCRIPT, screenSlug } from "../../lib/court-screen";
+import { courtNow, hhmm, type PcSaid } from "../../lib/court-state";
+import { allPoints, pointSpans } from "../../lib/game-moments";
+import { courtOf, rallyAgain, touchedRallies } from "../../lib/touched-points";
+
+const GO = 1_798_350_000; // s
+const tap = (s: number, more = {}) => ({ id: `p${s}`, t: GO + s, team: "A", after: { points: ["15", "0"], games: [0, 0], sets: [] }, ...more });
+const said = (...points: object[]) => ({ t_go: GO, points }) as Parameters<typeof touchedRallies>[0];
+const ms = (s: number) => (GO + s) * 1000;
+
+test("a touched rally begins 25 s before the touch, not before the one before it was over, not before the game", () => {
+  const r = touchedRallies(said(tap(12), tap(60), tap(72), tap(74)));
+  assert.deepEqual(r.map((x) => [x.from, x.at]), [[ms(0), ms(12)], [ms(35), ms(60)], [ms(50), ms(72)], [ms(62), ms(74)]]);
+  assert.equal(touchedRallies({ points: [tap(12)] })[0].from, ms(-13), "a game that does not say when it began");
+  assert.deepEqual(touchedRallies(null), []);
+  assert.deepEqual(touchedRallies(said({ team: "A" })), [], "a point without a time");
+});
+
+test("a rally is named by the score after it, a game and a set by theirs", () => {
+  const r = touchedRallies(said(tap(10), tap(40, { ended: "game", after: { points: ["0", "0"], games: [3, 2], sets: [] } }), tap(80, { ended: "set", after: { points: ["0", "0"], games: [0, 0], sets: [[6, 2]] } })));
+  assert.deepEqual(r.map((x) => x.score), ["15–0", "3–2", "6–2"]);
+});
+
+test("the court comes from the game's own link", () => {
+  assert.equal(courtOf({ replay: { page: "https://club.example/courts/court3?at=1" } }), "court3");
+  assert.equal(courtOf({ replay: { page: "/courts/court12" } }), "court12");
+  assert.equal(courtOf({ replay: {} }), null);
+  assert.equal(courtOf(null), null);
+});
+
+test("Last rally again: the chosen one, else what the page was opened on, else the newest", () => {
+  const rallies = touchedRallies(said(tap(30), tap(80)));
+  const opened = { from: ms(70), to: ms(85) };
+  const o = { chosen: null, opened, exact: false, rallies, oldest: null };
+  assert.equal(rallyAgain({ ...o, chosen: rallies[0] })?.from, ms(5));
+  assert.deepEqual(rallyAgain(o), { from: ms(55), to: ms(80), rally: rallies[1] });
+  assert.deepEqual(rallyAgain({ ...o, exact: true }), { ...opened, rally: rallies[1] });
+  assert.deepEqual(rallyAgain({ ...o, oldest: ms(60) }), { ...opened, rally: null }, "a rally whose beginning is not recorded any more");
+  assert.deepEqual(rallyAgain({ ...o, rallies: [] }), { ...opened, rally: null });
+  assert.equal(rallyAgain({ ...o, rallies: [], opened: null }), null);
+});
+
+test("the video of a touched point is as long as its rally, a camera's stays 10 + 10", () => {
+  const t = [30, 42, 100].map(ms);
+  assert.deepEqual(pointSpans([{ t: t[0], tap: true }, { t: t[1], tap: true }, { t: t[2] }], ms(0)), [[ms(5), ms(35)], [ms(20), ms(47)], [ms(90), ms(110)]]);
+  assert.deepEqual(pointSpans([{ t: ms(8), tap: true }], ms(0)), [[ms(0), ms(13)]]);
+  assert.deepEqual(allPoints([{ t: t[1], tap: true }, { t: t[0], tap: true }], ms(0)), [[ms(5), ms(47)]], "two that touch are one stretch, in whatever order they came");
+});
+
+const COURTS = [{ slug: "court1", name: "Court 1" }, { slug: "court2", name: "Kort 1" }, { slug: "court3", name: "Kort 2" }, { slug: "court4", name: "Kortlar" }];
+const PC = [{ slug: "club-court", name: "Club court" }, { slug: "col", name: "col" }, { slug: "kort-1", name: "KORT 1" }, { slug: "kort-2", name: "Kort 2" }];
+const now = (s: PcSaid) => Object.fromEntries(COURTS.map((c) => [c.slug, courtNow(s, c, COURTS, "court1")]));
+
+test("nobody plays: free, and START leads to the court's own page", () => {
+  const idle = now({ courts: PC, status: { phase: "saved" } });
+  assert.deepEqual(idle.court2, { kind: "free", start: "court/kort-1" });
+  assert.deepEqual(idle.court1, { kind: "free", start: "" }, "two courts nobody can tell apart: their list");
+  assert.equal(idle.court4, null, "a court this computer does not have");
+  assert.deepEqual(courtNow({ courts: [PC[0]], status: {} }, COURTS[0], COURTS, "court1"), { kind: "free", start: "court/club-court" });
+});
+
+test("one plays: until when, and the others of its computer wait for it", () => {
+  const status = { phase: "recording", slug: "kort-2", now: GO, deadline: GO + 600, var_url: "https://club.example/courts/court3/live" };
+  const s = now({ courts: PC, status });
+  assert.deepEqual(s.court3, { kind: "plays", page: "court/kort-2", until: GO + 600 });
+  assert.deepEqual(s.court2, { kind: "waits", until: GO + 600, game: "Kort 2" });
+  assert.deepEqual(s.court1, { kind: "waits", until: GO + 600, game: "Kort 2" });
+  assert.equal(s.court4, null);
+  // the time is over and the last rally still goes on: no end is promised
+  assert.deepEqual(now({ courts: PC, status: { ...status, now: GO + 620 } }).court3, { kind: "plays", page: "court/kort-2", until: null });
+  // without an address it is the name, and without either the fallback
+  assert.equal(now({ courts: PC, status: { ...status, var_url: null } }).court3?.kind, "plays");
+  assert.deepEqual(now({ courts: PC, status: { ...status, slug: "col", var_url: null } }).court1, { kind: "plays", page: "court/col", until: GO + 600 });
+});
+
+test("a court website that names our courts is believed before any name", () => {
+  const s = courtNow({ courts: [{ slug: "a", name: "Kort 2", var_court: "court4" }], status: {} }, COURTS[3], COURTS, "court1");
+  assert.deepEqual(s, { kind: "free", start: "court/a" });
+  assert.equal(hhmm(Date.UTC(2026, 11, 27, 13, 53) / 1000), "17:53");
+});
+
+/** The page's first script in a made-up browser: what the cookie is after it, and whether the page is asked for again. */
+function early(o: { kept: string | null; cookie?: string; path?: string; takes?: boolean }) {
+  let jar = o.cookie ? `${SCREEN_COOKIE}=${o.cookie}` : "", again = 0;
+  const document = {
+    documentElement: { style: {} },
+    get cookie() { return jar; },
+    set cookie(v: string) { if (o.takes !== false) jar = v.split(";")[0]; },
+  };
+  vm.runInNewContext(SCREEN_SCRIPT, { document, localStorage: { getItem: (k: string) => (k === SCREEN_KEY ? o.kept : null) }, location: { pathname: o.path ?? "/courts/court3", reload: () => again++ } });
+  return [jar.replace(`${SCREEN_COOKIE}=`, ""), again];
+}
+
+test("the browser's word becomes the cookie, and the page is asked for once more, once", () => {
+  assert.deepEqual(early({ kept: "kort-2" }), ["kort-2", 1]);
+  assert.deepEqual(early({ kept: "kort-2", cookie: "kort-2" }), ["kort-2", 0]);
+  assert.deepEqual(early({ kept: null }), ["", 0]);
+  assert.deepEqual(early({ kept: null, cookie: "kort-2" }), ["", 1], "no court's screen any more");
+  assert.deepEqual(early({ kept: "kort-2", path: "/share/abc" }), ["kort-2", 0], "a page that looks the same for everybody");
+  assert.deepEqual(early({ kept: "kort-2", takes: false }), ["", 0], "a browser that keeps no cookies: never round and round");
+  assert.deepEqual(early({ kept: "x; path=/evil" }), ["", 0]);
+  assert.equal(screenSlug("kort-2"), "kort-2");
+  assert.equal(screenSlug("../x"), null);
+});

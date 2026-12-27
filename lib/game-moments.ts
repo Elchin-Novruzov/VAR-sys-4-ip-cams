@@ -6,6 +6,12 @@
 /** A point's video: this long before the point was given, and after it. */
 export const BEFORE_MS = 10_000;
 export const AFTER_MS = 10_000;
+/** A point TOUCHED on a screen comes some seconds after the rally, people walk to it (the same day, his yes to the UX review): its video begins this
+ *  long before the touch, but no more than so long before the point before it, and ends soon after. The court website's replay of a point counts the
+ *  same way (padel_analytics court_web static/score_court.js BACK_S, LATE_S), and so does this site's (lib/touched-points.ts). */
+export const TAP_BEFORE_MS = 25_000;
+export const TAP_LATE_MS = 10_000;
+export const TAP_AFTER_MS = 5_000;
 /** The longest part somebody can choose in one video. */
 export const PART_MAX_MS = 10 * 60_000;
 export const PART_MIN_MS = 3000;
@@ -22,16 +28,24 @@ export type GamePoint = {
   /** The score after it: "40:15", and of what it ended. */
   score: string;
   ended: "game" | "set" | "match" | null;
+  /** It was touched on a screen; without it a camera gave it, or an older court computer does not say. */
+  tap?: true;
 };
 
 export type Span = [from: number, to: number];
 
-export const pointSpan = (p: { t: number }): Span => [p.t - BEFORE_MS, p.t + AFTER_MS];
+/** When the rally of a touched point began, as near as the touches tell. `before`: the point before it, or the game's start. */
+export const tapBegin = (t: number, before = -Infinity): number => Math.max(t - TAP_BEFORE_MS, before);
+
+/** The video of each point. `points` in the order they were given, `start`: the game's. */
+export function pointSpans(points: readonly { t: number; tap?: true }[], start = -Infinity): Span[] {
+  return points.map((p, i) => (p.tap ? [tapBegin(p.t, i ? points[i - 1].t - TAP_LATE_MS : start), p.t + TAP_AFTER_MS] : [p.t - BEFORE_MS, p.t + AFTER_MS]));
+}
 
 /** All points one after the other, as stretches of the game. */
-export function allPoints(points: readonly { t: number }[]): Span[] {
+export function allPoints(points: readonly { t: number; tap?: true }[], start?: number): Span[] {
   const out: Span[] = [];
-  for (const [a, b] of points.map(pointSpan).sort((x, y) => x[0] - y[0])) {
+  for (const [a, b] of pointSpans([...points].sort((x, y) => x.t - y.t), start).sort((x, y) => x[0] - y[0])) {
     const last = out[out.length - 1];
     if (last && a - last[1] < JOIN_MS) last[1] = Math.max(last[1], b);
     else out.push([a, b]);

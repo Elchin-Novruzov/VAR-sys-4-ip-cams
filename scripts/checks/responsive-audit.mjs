@@ -82,7 +82,8 @@ try {
       if (pname === "replay") {
         await page.waitForFunction(() => [...document.querySelectorAll("video")].some((v) => v.videoWidth > 0), null, { timeout: 30000 }).catch(() => {});
         steps.length = 0;
-        steps.push(["", null], ["+mark", async () => page.getByRole("button", { name: "Mark incident" }).click()], ["+sheet", async () => page.getByRole("button", { name: /^Save/ }).first().click()]);
+        // (a phone opens with the players' five keys: the whole deck is behind "More tools")
+        steps.push(["", null], ["+tools", async () => (await page.locator(".ez-more").count()) && page.locator(".ez-more").click()], ["+mark", async () => page.getByRole("button", { name: "Mark incident" }).click()], ["+sheet", async () => page.getByRole("button", { name: /^Save/ }).first().click()]);
       }
       if (pname === "courts") {
         // scroll through so the reveals run, then back up

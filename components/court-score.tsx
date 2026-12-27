@@ -6,7 +6,8 @@
  *  inout/court_web: GET / POST /court/api/score, the live feed /court/api/events), the same as its own game page and
  *  the players' watches. Shown only while that computer records a game whose cameras go to THIS court
  *  (`var_court`); anything else -- no court computer (the public clone, a local dev server), no game, no court rights,
- *  another court -- shows nothing. */
+ *  another court -- shows nothing. Whoever only looks on (`may: false`: at home, or on another court's screen) sees
+ *  the score without +1 and Undo. */
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -14,6 +15,7 @@ import { Activity, Undo2, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { TFn } from "@/lib/i18n/translate";
+import { courtFeed, courtHeaders } from "@/lib/court-screen";
 import { type Answer, NoAnswer, ScoreTaps, TooLate } from "@/lib/score-taps";
 import { teamName } from "@/lib/team-name";
 import { useGamePage } from "./site-mode";
@@ -33,12 +35,11 @@ type View = {
   last_point?: { id?: string; team: Team; why: string; t?: number; ended?: string | null } | null;
   rev?: number;
 };
-type Feed = { type: string; phase?: string; var_court?: string | null; id?: string | null; score?: View | null; now?: number } & Partial<View>;
+type Feed = { type: string; phase?: string; var_court?: string | null; id?: string | null; score?: View | null; now?: number; may?: boolean } & Partial<View>;
 
 const URL_SCORE = "/court/api/score";
 const URL_FEED = "/court/api/events?beat=1";      // (beat: a sign of life every five seconds, server.py events_stream)
 const DEAF_MS = 12_000;                           // none for so long: the connection has died without a word
-const HEAD = { "X-Padel": "1" };
 /** Why the last point was given (the court computer's word -> dictionary key); an unknown word shows as it is. */
 const WHY: Record<string, Key> = { out: "score.why.out", "double bounce": "score.why.double", tap: "score.why.tap" };
 
@@ -61,10 +62,11 @@ function beganAt(game: string | null | undefined): number | null {
   return at < Date.now() + 60_000 ? at : null;
 }
 
-/** The score of the game on `court`, live, and when that game began; `view` null while there is none to show. */
-export function useCourtScore(court: string): { view: View | null; began: number | null } {
+/** The score of the game on `court`, live, when that game began, and whether this device may change it; `view` null while there is none to show. */
+export function useCourtScore(court: string): { view: View | null; began: number | null; may: boolean } {
   const [view, setShown] = useState<View | null>(null);
   const [began, setBegan] = useState<number | null>(null);
+  const [may, setMay] = useState(true);
   useEffect(() => {
     let on: string | null | undefined, misses = 0, heardAt = 0;      // on: the game whose score is shown
     const setView = (v: View | null, game?: string | null, first = true) => {
@@ -86,7 +88,7 @@ export function useCourtScore(court: string): { view: View | null; began: number
     async function check() {
       if (done || document.visibilityState !== "visible") return;
       try {
-        const r = await fetch(URL_SCORE, { headers: HEAD, cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout?.(8000) });
+        const r = await fetch(URL_SCORE, { headers: courtHeaders(), cache: "no-store", credentials: "same-origin", signal: AbortSignal.timeout?.(8000) });
         if (done) return;
         // no court computer behind this site (404), or no rights on it (401 / 403): nothing to show, ever
         if (r.status === 404 || r.status === 401 || r.status === 403) { setView(null); return; }
@@ -94,12 +96,13 @@ export function useCourtScore(court: string): { view: View | null; began: number
         const d = await r.json();
         if (done) return;
         misses = 0;
+        setMay(d.may !== false);      // (an older court computer does not say)
         if (ours(d) && d.score) { setView(d.score, d.id); listen(); } else { setView(null); later(15000); }
       } catch { if (!done) away(); }
     }
     function listen() {
       if (es) return;
-      es = new EventSource(URL_FEED);
+      es = new EventSource(courtFeed(URL_FEED));
       if (heardAt) heardAt = Date.now();
       es.onmessage = (m) => {
         let e: Feed;
@@ -109,6 +112,7 @@ export function useCourtScore(court: string): { view: View | null; began: number
         else if (e.type === "score") setView(e as View, undefined, false);
         else if (e.type === "snapshot" || e.type === "phase") {
           taps.clockIs(e.now);
+          if (ours(e)) setMay(e.may !== false);
           if (!ours(e)) { close(); setView(null); later(5000); }
           else if (e.type === "snapshot" && e.score) setView(e.score, e.id);
         }
@@ -136,7 +140,7 @@ export function useCourtScore(court: string): { view: View | null; began: number
       document.removeEventListener("visibilitychange", seen);
     };
   }, [court]);
-  return { view, began };
+  return { view, began, may };
 }
 
 /** The court computer refused; its own words (`error`), or none. */
@@ -146,7 +150,7 @@ async function send(body: object): Promise<Answer> {
   const stood = taps.moves;
   const r = await fetch(URL_SCORE, {
     method: "POST", credentials: "same-origin", cache: "no-store", signal: AbortSignal.timeout?.(8000),
-    headers: { ...HEAD, "Content-Type": "application/json" }, body: JSON.stringify(body),
+    headers: { ...courtHeaders(), "Content-Type": "application/json" }, body: JSON.stringify(body),
   }).catch(() => { throw new NoAnswer(); });
   if (r.status >= 502 && r.status <= 504) throw new NoAnswer();      // a proxy on the way lost the computer: it may have counted
   if (!r.ok) {
@@ -173,9 +177,9 @@ export function CourtScore(shown: Shown) {
 /** The chip and what lies over the page (its sheet, a word), for the page to put where they belong: the replay moves the chip when the phone is turned,
  *  and the sheet stays open. `variant`: where the chip sits (the live page's bar, the replay console's action row). The replay
  *  says what it shows: `moment` (ms) and whether that is `old` (lib/replay-opening.ts longAgo). Over a moment of long ago, or
- *  of before this game, the chip says "now": it was taken for the score of then. */
-export function useScoreSheet({ court, variant, moment = null, old = false }: Shown): { chip: ReactNode; over: ReactNode; open: boolean; close: () => void } {
-  const { view, began } = useCourtScore(court);
+ *  of before this game, the chip says "now": it was taken for the score of then. `played`: how many points there are, for whoever lists them. */
+export function useScoreSheet({ court, variant, moment = null, old = false }: Shown): { chip: ReactNode; over: ReactNode; open: boolean; close: () => void; played: string } {
+  const { view, began, may } = useCourtScore(court);
   const t = useT();
   const game = useGamePage();
   const [open, setOpen] = useState(false);
@@ -220,7 +224,7 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
     if (!view) setOpen(false);
   }
 
-  if (!view) return { chip: null, over: null, open: false, close };
+  if (!view) return { chip: null, over: null, open: false, close, played: "" };
   const v = view;
   const later = old || (moment !== null && began !== null && moment < began);
 
@@ -263,6 +267,7 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
 
   const sets = v.sets ?? [];
   const lp = v.last_point;
+  const setsWord = sets.map((s) => `${s[0]}–${s[1]}`).join(", ");
   const sheet = (
     <div className="cs-layer" onClick={(e) => { if (e.target === e.currentTarget) setOpen(false); }}>
       <div className="cs-sheet" role="dialog" aria-modal="false" aria-label={t("score.title")}>
@@ -273,7 +278,15 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
           {v.golden_point && <span className="cs-badge">{t("score.golden")}</span>}
           <button className="cs-close" onClick={() => setOpen(false)} aria-label={t("score.closeSheet")}><X aria-hidden /></button>
         </div>
-        <div className="cs-board">
+        <div className={`cs-board${may ? "" : " is-only"}`}>
+          {/* (after 6-0 a small score of three zeros said nothing to anybody) */}
+          <div className="cs-row cs-words" aria-hidden>
+            <span />
+            <span />
+            <span className="cs-sets">{sets.length > 0 && t("score.sets")}</span>
+            <span>{t("score.games")}</span>
+            <span>{t("score.points")}</span>
+          </div>
           {(["A", "B"] as Team[]).map((team, i) => (
             <div key={team} className={`cs-row cs-${team}`}>
               <span className="cs-bar" aria-hidden />
@@ -281,13 +294,14 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
               <span className="cs-sets">{sets.map((s, k) => <span key={k}>{s[i]}</span>)}</span>
               <span className="cs-games" aria-label={t("score.games")}><span key={v.games[i]} className="cs-roll">{v.games[i]}</span></span>
               <b className="cs-pts" aria-label={t("score.points")}><span key={v.points[i]} className="cs-roll">{v.winner ? "–" : v.points[i]}</span></b>
-              <button ref={i === 0 ? first : undefined} className={`cs-plus cs-${team}`} disabled={!!v.winner} aria-disabled={busy}
-                onClick={() => (busy ? taps.tooSoon() : point(team))} aria-label={t("score.pointFor", { team: nameOf(v, team, t) })}>+1</button>
+              {may && <button ref={i === 0 ? first : undefined} className={`cs-plus cs-${team}`} disabled={!!v.winner} aria-disabled={busy}
+                onClick={() => (busy ? taps.tooSoon() : point(team))} aria-label={t("score.pointFor", { team: nameOf(v, team, t) })}>+1</button>}
             </div>
           ))}
         </div>
+        {!may && <p className="cs-only">{t("score.onlyLook")}</p>}
         <div className="cs-foot">
-          <button className="cs-undo" onClick={() => (busy ? taps.tooSoon() : undo())} disabled={!(v.points_played ?? 0)} aria-disabled={busy}><Undo2 aria-hidden />{t("c.undo")}</button>
+          {may && <button className="cs-undo" onClick={() => (busy ? taps.tooSoon() : undo())} disabled={!(v.points_played ?? 0)} aria-disabled={busy}><Undo2 aria-hidden />{t("c.undo")}</button>}
           <span className="cs-last">
             {v.winner
               ? t("score.wins", { team: nameOf(v, v.winner, t) })
@@ -301,7 +315,7 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
           <div className={`cs-note${note.bad ? " is-bad" : ""}`} role="status">
             <span>{note.text}</span>
             {/* (it can come up under a finger that is on its way elsewhere: nobody has read it yet) */}
-            {note.undo && <button onClick={() => { if (busy || taps.clock() - born.current < 500) return taps.tooSoon(); setNote(null); undo(); }}><Undo2 aria-hidden />{t("c.undo")}</button>}
+            {note.undo && may && <button onClick={() => { if (busy || taps.clock() - born.current < 500) return taps.tooSoon(); setNote(null); undo(); }}><Undo2 aria-hidden />{t("c.undo")}</button>}
           </div>
         )}
       </div>
@@ -309,12 +323,13 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
   );
 
   return {
-    open, close,
+    open, close, played: `${v.points_played ?? 0}`,
     chip: (
       <button ref={chipAt} className={`cs-chip cs-${variant}${later ? " is-now" : ""}`} aria-expanded={open} aria-haspopup="dialog"
-        onClick={() => setOpen(!open)} title={t(later ? "score.nowTip" : "score.chipTip")}
-        aria-label={`${later ? `${t("score.now")} · ` : ""}${t("score.chipAria", { a: nameOf(v, "A", t), ga: v.games[0], pa: v.points[0], b: nameOf(v, "B", t), gb: v.games[1], pb: v.points[1] })}`}>
+        onClick={() => setOpen(!open)} title={t(later ? "score.nowTip" : may ? "score.chipTip" : "score.title")}
+        aria-label={`${later ? `${t("score.now")} · ` : ""}${setsWord ? `${t("score.sets")} ${setsWord} · ` : ""}${t("score.chipAria", { a: nameOf(v, "A", t), ga: v.games[0], pa: v.points[0], b: nameOf(v, "B", t), gb: v.games[1], pb: v.points[1] })}`}>
         {later && <span className="cs-now">{t("score.now")}</span>}
+        {sets.map((s, k) => <span key={k} className="cs-set">{s[0]}–{s[1]}</span>)}
         <span className="cs-bar cs-A" aria-hidden />
         <span className="cs-cg">{v.games[0]}</span>
         <b className="cs-cp"><span key={v.points[0]} className="cs-roll">{v.points[0]}</span></b>

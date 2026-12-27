@@ -34,6 +34,9 @@
 //      the address, a session that is over, the way back to the court website, the court's screen and its games
 //   23 nobody leaves the court's screen (Chrome): no link away, no window, no download, no menu at a long press; the whole
 //      glass at a touch, also while one camera is large; as an app it is the game's website, anybody else's is this one
+//   24 the court's standing touch screen: every page of the replay fits it (Chrome)
+//   25 the players' five keys on a phone and on the court's screen, and the way to the whole deck and back (Chrome). All other parts ask for
+//      "More tools" by themselves
 //
 //   pnpm build
 //   node scripts/checks/club-mode-check.mjs
@@ -1162,8 +1165,9 @@ async function withoutLineCameras(pc, staff) {
     return `${["3D", ...NEED.map((k) => words(k, lang))].filter((w) => has.includes(w)).length} of 4, ${has.includes(words("rc.annotate", lang)) ? "Annotate" : "no Annotate"}, ${menu}`;
   };
   await table("a court without line cameras offers nothing that needs them", [
-    ["nothing said", {}, "4 of 4, Annotate, Highlights", "4 of 4, Annotate, Highlights"],
-    ["one court of three", { court1: false }, "0 of 4, Annotate, Highlights", "4 of 4, Annotate, Highlights"],
+    // (court2 has no detector camera and no call yet: its Calls wait for the first one, 2026-12-27)
+    ["nothing said", {}, "4 of 4, Annotate, Highlights", "3 of 4, Annotate, Highlights"],
+    ["one court of three", { court1: false }, "0 of 4, Annotate, Highlights", "3 of 4, Annotate, Highlights"],
     ["said to have them", { court1: true, court2: false }, "4 of 4, Annotate, Highlights", "0 of 4, Annotate, Highlights"],
     ["none has", { court1: false, court2: false, court10: false }, "0 of 4, Annotate, none", "0 of 4, Annotate, none"],
   ], async (name, calls, one, two) => {
@@ -1538,6 +1542,23 @@ async function clockPutBack() {
 
 /** The Chrome of this computer, by itself and without a window; null (and SKIP) without playwright-core. */
 async function aChrome(...args) {
+  const chrome = await plainChrome(...args);
+  if (!chrome) return null;
+  const context = chrome.newContext.bind(chrome);
+  // A phone and the court's screen begin with the players' five keys (part 25): these checks are about everything else, so somebody has asked for
+  // "More tools" there. (An observer, no timer: some of them stop the clock)
+  chrome.newContext = async (options) => {
+    const made = await context(options);
+    await made.addInitScript(() => {
+      const more = () => document.querySelector('[data-deck="easy"] .ez-more')?.click();
+      new MutationObserver(more).observe(document, { childList: true, subtree: true, attributes: true, characterData: true });
+    });
+    return made;
+  };
+  return chrome;
+}
+
+async function plainChrome(...args) {
   let chromium;
   try {
     ({ chromium } = createRequire(pathToFileURL(`${process.cwd()}/`).href)("playwright-core"));
@@ -2770,9 +2791,10 @@ async function savedMoments() {
     check(got.map(([, n]) => n).join("|") === [want[0], want[0], want[1], want[1]].join("|") && got.every(([plain]) => /\.mp4$/.test(plain)), `a video is called what the clip is, the court and when, in the club's letters (${lang})`, got[2][1]);
     const [list, page, link, two] = [await v.get("/clips"), await v.get(`/clips/${lone.id}`), await guest.get(`/share/${lone.token}`), await v.get(`/clips/${pair.id}`)].map((r) => visible(r.text));
     const when = `${fmtDay(a.getTime(), lang)}, ${clock(a)}`, goes = words("clip.goes", lang).replace("{date}", fmtDay(Number.parseInt(lone.id.slice(0, 8), 16) * 1000 + 30 * DAY, lang));
-    check([list, page, link].every((t) => t.includes(when)) && page.includes(goes) && ![list, page, link].some((t) => /\d{4}-\d\d-\d\d/.test(t)), `the day in words, on the list, the clip's page and the link's (${lang})`, `${when}; ${goes}`);
-    const saves = words("clip.saveVideo", lang), count = (t) => t.split(saves).length - 1;
-    check([page, link, two].every((t) => count(t) === 1) && !new RegExp(`${saves} ${camLabel(lang, "North end")}`).test(page) && two.includes(`${saves} ${camLabel(lang, "North end")} ${camLabel(lang, "South end")}`), `what brings the video says so (${lang})`, saves);
+    check(list.includes(when.slice(0, -3)) && [page, link].every((t) => t.includes(when)) && page.includes(goes) && ![list, page, link].some((t) => /\d{4}-\d\d-\d\d/.test(t)), `the day in words, on the list, the clip's page and the link's (${lang})`, `${when}; ${goes}`);
+    // (one camera: "Download", and "Share" where the browser can; several: which of them)
+    const saves = words("clip.saveVideo", lang), load = words("gm.download", lang), count = (t, w) => t.split(new RegExp(`${w}(?!\\p{L})`, "u")).length - 1;     // (the word: "Yüklə" is no "Yüklənir")
+    check([page, link].every((t) => count(t, load) === 1 && !t.includes(saves)) && count(two, saves) === 1 && two.includes(`${saves} ${camLabel(lang, "North end")} ${camLabel(lang, "South end")}`), `what brings the video says so (${lang})`, saves);
   }
   const video = /<video[^>]*src="([^"]*)"/.exec((await player.get(`/clips/${lone.id}`)).text)?.[1] ?? "";
   check(/\/file\?camera=court1-north#t=0\.001$/.test(video), "an iPhone shows the clip's first picture before Play: its address says from where", video.slice(-30));
@@ -2826,11 +2848,9 @@ async function savedMoments() {
     const there = await note(page);
     let got = there && newest();
     check(there && got.began === 10 && got.durationSec === 27 && got.createdBy === "court:9", "and that is what is saved: from its beginning to its end", there ? `${got.began} s, ${got.durationSec} s long` : "nothing");
-    await page.clock.fastForward(10 * 60_000);
-    await sleep(500);
-    check((await page.locator(".toast button", { hasText: words("rc.link") }).count()) === 1, "ten minutes later the note with the link is still there");
-    const shut = await page.locator(`.toast button[aria-label="${words("c.close")}"]`).click({ timeout: 3000 }).then(() => true, () => false);
-    check(shut && await until(async () => !(await page.locator(".toast").count()), 3000), "until somebody closes it");
+    const linked = await page.locator(".toast button", { hasText: words("rc.link") }).count();
+    await page.clock.fastForward(9000);
+    check(linked === 1 && await until(async () => !(await page.locator(".toast").count()), 3000), "the note with the link goes by itself, off the picture", `${linked} link`);
     for (let i = 0; i < 4; i++) { await page.keyboard.press("l"); await sleep(150); }
     s = await pressSave(page);
     check(s.chosen === "16 s" && !s.all.join().includes(words("save.rally")) && s.head.startsWith(words("save.around").split("{")[0]), "after a jump behind it the seconds around the moment are meant, as before", `${s.chosen}; ${s.head}`);
@@ -3420,6 +3440,126 @@ async function standingScreen() {
   }
 }
 
+/** The players' five keys (components/easy-deck.tsx): on a phone and on the court's own screen, with the points somebody touched there; behind "More
+ *  tools" the whole deck, and one touch back. A tablet and a computer have that from the start. SHOTS=<folder> keeps the pictures. */
+async function fiveKeys() {
+  const chrome = await plainChrome();
+  if (!chrome) return;
+  const pc = computer("five", {}, {});
+  const CAM = "court1-north";
+  fs.writeFileSync(pc.at("courts.json"), JSON.stringify({ courts: [{ slug: "court1", name: "Kort 1", club: "Test", retentionHours: 4, cameras: [{ path: CAM, label: "North end", fps: 25, group: "var" }] }] }));
+  const then = Math.floor(Date.now() / 1000) * 1000 - 600_000;
+  fs.rmSync(pc.at("recordings", CAM), { recursive: true, force: true });
+  fs.mkdirSync(pc.at("recordings", CAM));
+  for (let i = 0, first = null; i < 6; i++) { const next = film(pc.at("recordings", CAM), then + i * 20_000, 20, first); first ??= next; }
+  await pc.start();
+  const HERE = `http://127.0.0.1:${PORT.site}`, OWN = "http://192.168.66.20:8080", GAME = "multi_20261227-101500";
+  // touched 40, 70 and 78 s after the recording began: the last rally cannot have begun before 60
+  const point = (n, s, team, points, more = {}) => ({ n, id: `tap:${n}`, t: (then + s * 1000) / 1000, team, ended: null, after: { sets: [], games: [0, 0], points }, ...more });
+  const POINTS = { game: GAME, running: true, t_go: then / 1000 + 5, replay: { page: `${HERE}/courts/court1` }, points: [point(1, 40, "A", ["15", "0"]), point(2, 70, "B", ["15", "15"]), point(3, 78, "A", ["30", "15"])] };
+  const SCREEN = { sub: "device:x", name: "Court screen", role: "screen", court: "court1", home: OWN }, keep = process.env.SHOTS;
+  const open = async (to, { lang = "en", size, who = {} }) => {
+    const context = await chrome.newContext({ locale: "en-GB", viewport: { width: size[0], height: size[1] }, hasTouch: true, reducedMotion: "reduce" });
+    await context.addCookies([{ name: "padel_lang", value: lang, url: HERE }]);
+    const page = await context.newPage();
+    await page.route((u) => u.href.startsWith(`${HERE}/court/`) || u.href.startsWith(OWN), (r) => (r.request().url().includes("/api/points") ? r.fulfill({ json: POINTS }) : r.request().url().includes("/api/") ? r.fulfill({ json: {} }) : r.fulfill({ contentType: "text/html", body: "<h1>The court website</h1>" })));
+    await page.goto(HERE + door(ticket(who), to));
+    await page.waitForFunction(() => document.querySelector("[data-deck]") && [...document.querySelectorAll("video")].some((v) => v.offsetParent && v.readyState >= 2 && !v.seeking), null, { timeout: 20_000 });
+    return page;
+  };
+  const deck = (page) => page.locator("[data-deck]").getAttribute("data-deck");
+  const second = (page) => page.locator("[data-clock]").innerText().then((x) => { const [h, m, sec] = x.trim().split(":").map(Number), d = new Date(then); return h * 3600 + m * 60 + sec - (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds()); });
+  const goes = (page, from, to) => until(async () => { const n = await second(page); return n >= from && n <= to; }, 5000);
+  /** What a finger cannot use, or an eye not read: a key off the screen or under something, lower than `least`, words over its edge. */
+  const wrong = (page, least) => page.evaluate((least) => {
+    const odd = [], keys = [...document.querySelectorAll(".ez-key, .ez-more, .ez-point")].filter((e) => e.offsetParent);
+    if (document.querySelectorAll(".ez-key").length !== 5) odd.push(`${document.querySelectorAll(".ez-key").length} keys`);
+    if (document.documentElement.scrollWidth > innerWidth) odd.push("slides sideways");
+    for (const e of keys) {
+      const r = e.getBoundingClientRect(), t = document.createRange(), name = e.innerText.replace(/\s+/g, " ").slice(0, 24);
+      t.selectNodeContents(e);
+      const w = [...t.getClientRects()].filter((x) => x.width > 1), at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      if (r.x < 0 || r.right > innerWidth || r.y < 0 || r.bottom > innerHeight || !e.contains(at)) odd.push(`not to be touched: ${name}`);
+      if (r.height < (e.matches(".ez-key") ? least : 44)) odd.push(`${Math.round(r.height)} high: ${name}`);
+      if (w.length && (Math.min(...w.map((x) => x.left)) < r.left - 0.5 || Math.max(...w.map((x) => x.right)) > r.right + 0.5)) odd.push(`over its edge: ${name}`);
+    }
+    return odd.join(", ");
+  }, least);
+  const NOW = `/courts/court1?at=${then + 100_000}&paused=1`;
+  try {
+    for (const lang of ["en", "ru", "az"]) {
+      const page = await open(NOW, { lang, size: [390, 844] });
+      await page.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
+      await table(`a phone (${lang}): five keys, each in reach, its words inside`, [[360, 640], [375, 667], [390, 664], [390, 844], [430, 932]], async (w, h) => { await page.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `five_${lang}_${w}x${h}.png`) }); } return [`${w} x ${h}`, await wrong(page, 52)]; });
+      await page.context().close();
+      const screen = await open(NOW, { lang, size: [720, 1280], who: SCREEN });
+      await screen.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
+      await table(`the court's own screen (${lang}): the same, for a hand on glass`, [[720, 1280], [720, 1152], [1194, 834]], async (w, h) => { await screen.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) await screen.screenshot({ path: path.join(keep, `five_screen_${lang}_${w}x${h}.png`) }); return [`${w} x ${h}`, await wrong(screen, 60)]; });
+      await screen.context().close();
+    }
+
+    // ---- what they do
+    const page = await open(NOW, { size: [390, 844] });
+    await page.locator(".ez-point").nth(2).waitFor({ timeout: 8000 }).catch(() => {});
+    const named = await page.locator(".ez-point").evaluateAll((all) => all.map((e) => /\d+–\d+/.exec(e.innerText)?.[0]).join());
+    check(named === "30–15,15–15,15–0", "the points somebody touched, the newest first", named);
+    await page.locator(".ez-point").first().click();
+    check(!!(await goes(page, 60, 62)), "one of them: from where its rally can have begun, ten seconds before the touch before it", String(await second(page)));
+    await page.locator(".ez-point").nth(1).click();
+    check(!!(await goes(page, 45, 47)), "and the one before: 25 seconds before its touch", String(await second(page)));
+    await sleep(1500);
+    await page.locator(".ez-again").click();
+    check(!!(await goes(page, 45, 46.5)), "the first key plays that rally again", String(await second(page)));
+    const rate = () => page.evaluate(() => [...document.querySelectorAll("video")].find((v) => v.offsetParent).playbackRate);
+    const rates = [];
+    for (let i = 0; i < 3; i++) { await page.locator(".ez-slow").click(); await sleep(200); rates.push(await rate()); }
+    check(rates.join() === "0.5,0.25,1", "Slow, slower, and as it was", rates.join());
+    await page.locator(".ez-closer").click();
+    const asks = await page.locator(".ez-where").waitFor({ timeout: 3000 }).then(() => true, () => false);
+    await page.locator(".ez-closer").click();
+    check(asks && (await until(async () => !(await page.locator(".ez-where").count()), 3000)), "Closer asks where to look, and the same key shows the whole court again");
+    await page.locator(".ez-play").click();
+    const stood = await second(page);
+    await sleep(700);
+    check((await second(page)) === stood, "Pause stands still");
+    await page.locator(".ez-save").click();
+    const kept = await page.locator("[role=dialog]", { hasText: words("rc.saved") }).waitFor({ timeout: 25_000 }).then(() => true, () => false);
+    const clip = pc.clips().map((id) => JSON.parse(fs.readFileSync(pc.at("clips", id, "clip.json"), "utf8")))[0];
+    check(kept && clip?.label === "15–15" && Math.abs((Date.parse(clip.start) - then) / 1000 - 45) <= 2, "Save is one touch: the rally that is on, called by its score", `${clip?.label}, from ${clip && (Date.parse(clip.start) - then) / 1000} s, ${clip?.durationSec} s`);
+    await page.goBack({ waitUntil: "commit" }).catch(() => {});
+    await page.locator(".ez-more").click();
+    const all = [await deck(page), await page.locator(".control-deck button:visible").count() > 10];
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector("[data-deck]"), null, { timeout: 15_000 });
+    all.push(await deck(page));
+    await page.locator(".ez-less").click();
+    check([...all, await deck(page)].join() === "all,true,all,easy", '"More tools" is the whole deck, the phone remembers it, and one touch leads back', [...all, await deck(page)].join());
+    await page.context().close();
+
+    // ---- on the court's screen it is the next group's again, and the clip comes as a code
+    const glass = await open(NOW, { size: [720, 1280], who: SCREEN });
+    await glass.locator(".ez-point").first().click();
+    await goes(glass, 60, 62);
+    await glass.locator(".ez-save").click();
+    check(await glass.locator(".qr-over svg, .qr-over img").first().waitFor({ timeout: 25_000 }).then(() => true, () => false), "a clip saved on the court's screen comes as a code for the phone");
+    await glass.goBack({ waitUntil: "commit" }).catch(() => {});
+    await glass.locator(".ez-more").click();
+    const his = await deck(glass);
+    await glass.reload();
+    await glass.waitForFunction(() => document.querySelector("[data-deck]"), null, { timeout: 15_000 });
+    check(his === "all" && (await deck(glass)) === "easy", "the whole deck there is for this time only", `${his}, ${await deck(glass)}`);
+    await glass.context().close();
+    for (const [what, size, who] of [["a tablet", [1194, 834], {}], ["a tablet held upright", [820, 1106], {}], ["a computer", [1440, 900], { role: "staff" }]]) {
+      const p = await open(NOW, { size, who });
+      check((await deck(p)) === "all" && !(await p.locator(".ez-more, .ez-less").count()), `${what} has the referees' whole deck, and no other`, await deck(p));
+      await p.context().close();
+    }
+  } finally {
+    await chrome.close();
+    await pc.stop();
+  }
+}
+
 // ================================================================================================= go
 const PARTS = [
   [1, "saved clips are files", clipsAsFiles], [2, "deleting", deleting], [3, "the cameras' corrections", align], [4, "the way in", tickets],
@@ -3434,6 +3574,7 @@ const PARTS = [
   [22, "phones, one camera and the ways through the pages", phonesAndWays],
   [23, "nobody leaves the court's screen", nobodyLeaves],
   [24, "the court's standing touch screen", standingScreen],
+  [25, "the players' five keys", fiveKeys],
 ];
 
 /** One part, in its own process: what it found goes to the check that started it. */

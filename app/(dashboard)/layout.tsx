@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies, headers } from "next/headers";
 import { auth, signOut } from "@/auth";
 import { getCourts } from "@/lib/courts";
@@ -8,6 +7,7 @@ import { Logo, Mark } from "@/components/logo";
 import { getT } from "@/lib/i18n/server";
 import { COURT_COOKIE, pickCourt } from "@/lib/last-court";
 import { clubMode } from "@/lib/club-mode";
+import { SCREEN_COOKIE, screenSlug } from "@/lib/court-screen";
 import { ownClub } from "@/lib/own-club";
 import { fromOutside } from "@/lib/entrance";
 import { shareBase } from "@/lib/share-link";
@@ -30,22 +30,28 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Replay and Cameras open a court directly: the only one, else the one last opened (the court pages' tabs use the
   // page's own court; this is for the pages that have none: Courts, Clips, Accounts, the court website), else a chooser
   const slugs = courts.map((c) => c.slug);
-  const only = pickCourt(slugs, (await cookies()).get(COURT_COOKIE)?.value);
+  const jar = await cookies();
+  const last = jar.get(COURT_COOKIE)?.value;
+  const only = pickCourt(slugs, last);
   // (a session that does not say its role is the lowest one, auth.ts)
   const role: SessionRole = session?.user?.role ?? "player";
   // on a court's own computer: no accounts page, one sign-in for both websites, links that may need the club's Wi-Fi
   const club = clubMode();
+  // a court's own screen on our server: signed in like anybody, its browser says so (the court website keeps this court in COURT_COOKIE there)
+  const kiosk = club ? null : screenSlug(jar.get(SCREEN_COOKIE)?.value);
   const from = await headers();
   const share = await shareBase(from, club);
   const mode: SiteMode = {
     club,
-    screen: role === "screen" ? session?.user?.court || "-" : null,
+    screen: role === "screen" ? session?.user?.court || "-" : kiosk ? (last && slugs.includes(last) ? last : "-") : null,
+    ...(kiosk ? { kiosk } : null),
     shareBase: share.base,
     wifiOnly: share.wifiOnly,
     align: !club || role === "admin" || role === "staff",
     ...(role === "admin" || role === "staff" ? { staff: true as const } : null),
     ...(fromOutside(from) ? { outside: true as const } : null),
     ...(session?.user?.home ? { home: session.user.home } : null),
+    ...(role === "screen" || kiosk ? null : { courts: courts.map((c) => ({ slug: c.slug, name: c.name })) }),
   };
 
   async function logout() {
@@ -54,10 +60,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   // the court's own touch screen: no menu, one large way back to the game
-  if (role === "screen") {
+  if (role === "screen" || kiosk) {
     return (
       <SiteModeProvider value={mode}>
-        <div className="screen-frame club-site min-h-dvh flex flex-col">
+        <div className="screen-frame club-site min-h-dvh flex flex-col" data-kiosk={kiosk ?? undefined}>
           <ScreenBar>
             <Logo height={34} />
           </ScreenBar>
@@ -98,16 +104,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
         >
           {/* no prefetch on the header's links (here, the tabs, Accounts): while the replay and live pages start
               their players, Next 16 prefetched every page they link to, 10-16 requests (measured 2026-12-10).
-              A player's home is the court page, not the control room (the court pages' logo goes there too) */}
-          {role === "player" ? (
-            <a href={`${mode.home ?? "/court"}/#/court`} className={brandClass} aria-label={home}>
-              {brand}
-            </a>
-          ) : (
-            <Link href="/courts" prefetch={false} className={brandClass} aria-label={home}>
-              {brand}
-            </Link>
-          )}
+              The logo leads to the court page, as on the court website (2026-12-27: it led to three different places) */}
+          <a href={`${mode.home ?? "/court"}/#/court`} className={brandClass} aria-label={home}>
+            {brand}
+          </a>
           <span className="hidden lg:block h-6 w-px bg-[var(--line)]" aria-hidden />
           <NavLinks
             replayHref={only ? `/courts/${only}` : "/replay"}

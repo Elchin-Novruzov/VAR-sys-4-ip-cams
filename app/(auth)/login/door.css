@@ -1,0 +1,223 @@
+/* The front door (page.tsx): two doors, the players' drawn as the court, and the small ways under them. */
+.door-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.door-top,
+.door-pair,
+.door-more {
+  width: 100%;
+  max-width: 66rem;
+  margin-inline: auto;
+}
+.door-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+/* (there is room for the three languages here) */
+@media (min-width: 380px) {
+  .door-top > .lg\:hidden {
+    display: none;
+  }
+  .door-top > [role="group"] {
+    display: flex;
+  }
+}
+.door-pair {
+  display: grid;
+  gap: 1rem;
+}
+
+.door-play {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: 0.875rem;
+  min-height: 12.5rem;
+  padding: 1.25rem;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg);
+  background: #16301d;
+}
+/* (the lines of the court run out of the door) */
+.door-court {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 128%;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  opacity: 0.55;
+}
+.door-play::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, rgba(8, 14, 9, 0.92) 12%, rgba(8, 14, 9, 0.35) 60%, transparent);
+}
+.door-play > :not(.door-court) {
+  position: relative;
+  z-index: 1;
+}
+.door-words {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.door-page h1 {
+  font-size: 3rem;
+  line-height: 0.92;
+  text-wrap: balance;
+}
+.door-words p {
+  font-size: 1rem;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.door-play .btn {
+  flex: none;
+  min-height: 3rem;
+}
+
+.door-work {
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+  padding: 1.25rem;
+}
+.door-page h2 {
+  font-size: 2.25rem;
+  line-height: 1;
+}
+.door-work h2 + p {
+  margin-top: 0.25rem;
+  font-size: 0.9375rem;
+}
+/* one lime key on the page, and it is the players' */
+.door-work .door-in {
+  width: 100%;
+  min-height: 3.25rem;
+  border-color: var(--accent-2);
+  background: var(--accent-2);
+  color: var(--on-accent-2);
+  font-size: 1.0625rem;
+}
+
+.door-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+}
+.door-more a {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.75rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.door-more a:hover {
+  color: var(--text);
+}
+.door-more svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* side by side: a computer, a tablet, a phone on its side */
+@media (min-width: 740px) and (min-aspect-ratio: 5/6) {
+  .door-page {
+    justify-content: center;
+    gap: 1.5rem;
+    padding: 1.5rem 2rem;
+  }
+  .door-pair {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+  .door-play {
+    gap: 1.1rem;
+    padding: 2rem;
+  }
+  .door-court {
+    top: 40%;
+    width: 150%;
+  }
+  .door-page h1 {
+    font-size: clamp(3rem, 6.4vw, 5.5rem);
+  }
+  .door-words p {
+    font-size: 1.25rem;
+  }
+  .door-play .btn {
+    min-height: 3.25rem;
+    padding-inline: 1.5rem;
+    font-size: 1.0625rem;
+  }
+  .door-work {
+    padding: 2rem;
+  }
+}
+@media (max-height: 560px) and (min-width: 740px) {
+  .door-page {
+    justify-content: flex-start;
+    gap: 0.75rem;
+    padding-block: 0.75rem;
+  }
+  .door-play,
+  .door-work {
+    gap: 0.7rem;
+    padding: 1rem 1.25rem;
+  }
+}
+
+/* the club's upright touch screen: the fields where the hands are */
+@media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
+  .door-page {
+    gap: 1.5rem;
+    padding: 1.5rem;
+  }
+  .door-pair {
+    flex: 1;
+    grid-template-rows: minmax(17rem, 1fr) auto;
+    gap: 1.25rem;
+  }
+  .door-play {
+    gap: 1.5rem;
+    padding: 2rem;
+  }
+  .door-page h1 {
+    font-size: 5.4rem;
+  }
+  .door-words p {
+    font-size: 1.5rem;
+  }
+  .door-work h2 + p,
+  .stage .door-work .alert {
+    font-size: 1.25rem;
+  }
+  .stage .door-top .lang-btn {
+    min-width: 4rem;
+  }
+  .stage .door-play .btn {
+    min-height: 5rem;
+    padding-inline: 2rem;
+    font-size: 1.5rem !important;
+  }
+  .stage .door-more a {
+    min-height: 3.75rem;
+    font-size: 1.25rem;
+  }
+  .door-more svg {
+    width: 1.6rem;
+    height: 1.6rem;
+  }
+}

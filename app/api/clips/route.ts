@@ -1,6 +1,8 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { auth } from "@/auth";
 import { CLIP_MAX_S, clipsOf, createClip, listClips, saveOnce, serializeClips, takeScreenSave } from "@/lib/clips";
+import { SCREEN_COOKIE, screenSlug } from "@/lib/court-screen";
 import { getCourt } from "@/lib/courts";
 import { screenRefused } from "@/lib/screen-session";
 import { shareLink } from "@/lib/share-link";
@@ -24,7 +26,8 @@ export async function GET() {
  *  `save` is the number of this one save: sent again with the same one it is the same clip (lib/clips.ts saveOnce).
  *
  *  The court's own touch screen (club mode, lib/screen-rules.ts) saves for its own court only, and
- *  30 clips an hour; its answer brings the share link and its QR code, for the players' phones (lib/share-link.ts). */
+ *  30 clips an hour; its answer brings the share link and its QR code, for the players' phones (lib/share-link.ts).
+ *  A court's screen on our own server (lib/court-screen.ts) gets the link and the code too. */
 export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -66,7 +69,8 @@ export async function POST(req: Request) {
         throw e;
       });
     });
-    const share = screen ? await shareLink(req.headers, clip.shareToken) : null;
+    const kiosk = screenSlug((await cookies()).get(SCREEN_COOKIE)?.value);
+    const share = screen || kiosk ? await shareLink(req.headers, clip.shareToken) : null;
     return NextResponse.json({ clip: (await serializeClips([clip]))[0], ...(share ? { share } : {}) }, { status: 201 });
   } catch (e) {
     const error = (e as Error).message;

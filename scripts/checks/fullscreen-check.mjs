@@ -45,8 +45,9 @@ try {
   await page.goto(`${BASE}/courts/court1?back=60`);
   await page.waitForFunction(() => [...document.querySelectorAll("video")].some((v) => v.videoWidth > 0), null, { timeout: 45000 });
   const visibleTiles = () =>
-    page.evaluate(() => [...document.querySelectorAll(".tiles > div")].filter((d) => d.offsetParent !== null).length);
+    page.evaluate(() => [...document.querySelectorAll(".tiles .tile")].filter((d) => d.offsetParent !== null).length);
   await page.waitForTimeout(4000); // every camera's state in (a tile appears once its recordings are known)
+  if (await page.locator(".ez-more").count()) await page.locator(".ez-more").click(); // (a phone opens with the players' five keys)
   const before = await visibleTiles();
   console.log(`tiles before: ${before}`);
   await page.screenshot({ path: `${OUT}/fs_${W}x${H}_1_grid.png` });

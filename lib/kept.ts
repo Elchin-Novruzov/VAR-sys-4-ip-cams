@@ -1,3 +1,5 @@
+import { courtHeaders } from "./court-screen";
+
 /**
  * What the replay page keeps in the browser: the moments marked on a court, the timeline put away, the 120 fps view
  * switched off. In somebody's own browser it is his, for good. The court's own touch screen is everybody's: there it
@@ -60,7 +62,7 @@ export async function gameHere(court: string, search: string): Promise<string> {
   const again = gameWatched(search);
   if (again) return again;
   try {
-    const r = await fetch("/court/api/score", { headers: { "X-Padel": "1" }, cache: "no-store", credentials: "same-origin" });
+    const r = await fetch("/court/api/score", { headers: courtHeaders(), cache: "no-store", credentials: "same-origin" });
     const d = (await r.json()) as { phase?: string; var_court?: string | null; id?: string | null };
     return d.phase === "recording" && d.var_court === court && d.id ? d.id : "";
   } catch {

@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, Fira_Sans_Extra_Condensed, Inter } from "next/font/google";
 import { AutoReload } from "@/components/auto-reload";
 import { ClubLookProvider } from "@/components/club-look";
+import { clubMode } from "@/lib/club-mode";
+import { SCREEN_SCRIPT } from "@/lib/court-screen";
 import { I18nProvider } from "@/lib/i18n/client";
 import { getT } from "@/lib/i18n/server";
 import { ownClub } from "@/lib/own-club";
@@ -70,6 +72,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} className={`${display.variable} ${sans.variable} ${condensed.variable}`}>
       <body className="min-h-dvh">
         <p id="too-old" hidden style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 300, padding: "14px 16px", background: "var(--danger-bg)", color: "var(--danger-text)" }}>{t("c.tooOld")}</p>
+        {/* a court's own screen on our server is known by its browser only (lib/court-screen.ts) */}
+        {!clubMode() && <script dangerouslySetInnerHTML={{ __html: SCREEN_SCRIPT }} />}
         <script dangerouslySetInnerHTML={{ __html: READS }} />
         <script dangerouslySetInnerHTML={{ __html: TOO_OLD }} />
         <I18nProvider lang={lang}>

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, Columns2, Focus, Gauge, Grid2X2, History,
-  Maximize2, Minimize2, Pause, Play, RotateCcw, RotateCw, SlidersHorizontal,
+  Maximize2, Minimize2, Pause, Play, RotateCcw, RotateCw,
 } from "lucide-react";
 import type Hls from "hls.js";
 import type { ErrorData, LevelDetails } from "hls.js";
@@ -20,6 +20,9 @@ import { ZoomPan } from "./zoom-pan";
 import { BallLoader } from "./ball-loader";
 import { LiveRewindBar } from "./live-rewind-bar";
 import { CourtScore } from "./court-score";
+import { CourtSwitch } from "./court-switch";
+import { useBackCloses } from "./page-hooks";
+import { layOnItsSide, TurnHint } from "./turn-hint";
 import { useSiteMode } from "./site-mode";
 import { CameraButton, CameraName, CameraSheet, useCameraChoice } from "./camera-choice";
 import { SlowLine } from "./slow-line";
@@ -1443,8 +1446,6 @@ export function LiveGrid({
 
   /** "Replay last 10 s" / "-30 s" (2026-12-21, the owner: it should open the replay page): the replay page, `back` s before
    *  the frame on screen, playing. It used to rewind the live tiles in place; that is still the J key and the strip. */
-  const replayBack = (back: number) => handOff(moving(), back, false);
-
   const skip = (seconds: number, path?: string) => {
     // Forward from the live edge must never open the archive with a future date.
     const atLive = seconds > 0 && !rewindRef.current;
@@ -1522,13 +1523,9 @@ export function LiveGrid({
     handedOff.current = true;
     router.push(replayHref(court.slug, ago, true, onScreen.length === 1 ? lead.path : undefined));
   };
-  /** The Replay links: a plain click opens the frame on screen; one that opens a new tab or window keeps the link's
-   *  own address (the replay's usual opening). */
-  const onReplayClick = (e: ReactMouseEvent<HTMLAnchorElement>) => {
-    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-    e.preventDefault();
-    openReplay();
-  };
+  /** The one Replay key (there were three, and nobody could say how they differ, 2026-12-26): from the live picture ten seconds back, playing; from
+   *  a moment somebody has gone back to here, that moment. */
+  const onReplay = () => (rewindRef.current || !leadOf(moving(), clocks.current) ? openReplay() : handOff(moving(), 10, false));
 
   /** The cameras on screen under a camera choice (all of them when it matches none). */
   const shownFor = (f: string) => {
@@ -1589,12 +1586,16 @@ export function LiveGrid({
     const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
     if (el && req) {
       try {
-        void Promise.resolve(req.call(el)).catch(() => {});
+        const full = Promise.resolve(req.call(el));
+        layOnItsSide(full);
+        void full.catch(() => {});
       } catch {
         // no element full screen (an iPhone): the page covers the screen instead
       }
     }
   };
+  // the phone's Back (an iPhone's swipe): out of the large picture, and only then out of the page
+  useBackCloses([{ open: fullCam !== null, close: leaveFull }, { open: pick.open && fullCam === null, close: pick.close }], cams.map((c) => c.path).join());
   const switchFull = (dir: -1 | 1) => {
     const list = cams.map((c) => c.path);
     if (fullCam === null || list.length < 2) return;
@@ -1649,7 +1650,7 @@ export function LiveGrid({
       <div className="ls-bar">
         <div className={`ls-title${screen ? " !ml-0" : ""}`}>
           {!screen && <Link href="/courts" prefetch={false} aria-label={T("c.backToCourts")}><ArrowLeft aria-hidden /></Link>}
-          <h1 className="display">{court.name}</h1>
+          <h1><CourtSwitch court={court} page="live" /></h1>
         </div>
         {(cams.length > 1 || choosing) && !fullShown && (
           <div className="ls-views" role="group" aria-label={T("lg.cameraShown")}>
@@ -1780,6 +1781,7 @@ export function LiveGrid({
             </button>
           )}
         </div>
+        {fullShown && !screen && <TurnHint />}
         {outside && pick.open && !fullShown && <CameraSheet choice={pick} all={all} at={null} onTap={pickCamera} />}
         {noFormat > 0 && !pick.open && <CannotShow all={noFormat === onScreen.length} />}
         {slow && !noFormat && !pick.open && !blocked && <SlowLine onKeep={onScreen.length > 1 ? () => pick.only(onScreen[0].path) : null} />}
@@ -1795,10 +1797,9 @@ export function LiveGrid({
         </div>
         <div className="instant-row ls-actions">
           <div className="ls-jumps">
-            <button className="ls-last" onClick={() => replayBack(10)} title={T("lg.back10Tip")}>
-              <History aria-hidden /><span className="ls-wide">{T("lg.replay10")}</span><span className="ls-short">{T("lg.back10")}</span>
+            <button className="ls-last" onClick={onReplay} title={T(rw ? "lg.fullTip" : "lg.back10Tip")}>
+              <History aria-hidden />{T("c.replay")}
             </button>
-            <button onClick={() => replayBack(30)} title={T("lg.back30Tip")}>{T("lg.back30")}</button>
           </div>
           <div className="ls-transport" role="group" aria-label={T("lg.playback")}>
             <button onClick={() => skip(-3)} aria-label={T("lg.back3")} title={T("lg.back3Tip")}>
@@ -1814,10 +1815,6 @@ export function LiveGrid({
           </div>
           <div className="ls-open">
             <span className="ls-hint">{T("lg.hint")}</span>
-            <Link href={`/courts/${court.slug}`} prefetch={false} onClick={onReplayClick}
-              title={T("lg.fullTip")}>
-              <SlidersHorizontal aria-hidden /><span className="ls-wide">{T("lg.fullReplay")}</span><span className="ls-short">{T("c.replay")}</span>
-            </Link>
           </div>
         </div>
         {rw?.paused && rw.depth > MAX_DEPTH_S && (

@@ -35,6 +35,7 @@ export function SaveSheet({
   incident,
   stretch,
   one,
+  inked = false,
   busy,
   failed,
   onCancel,
@@ -44,6 +45,8 @@ export function SaveSheet({
   incident: boolean;
   stretch: Stretch | null;
   one: boolean;
+  /** Somebody drew on the picture near this moment. */
+  inked?: boolean;
   busy: boolean;
   failed: string | null;
   onCancel: () => void;
@@ -165,6 +168,7 @@ export function SaveSheet({
               </p>
             </div>
 
+            {inked && <p className="text-sm">{t("save.inked")}</p>}
             {failed && !busy && (
               <p className="text-sm text-[var(--danger-text)]" role="alert">
                 {t("rc.couldNotSave", { msg: failed })}

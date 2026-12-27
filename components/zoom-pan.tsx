@@ -7,6 +7,8 @@ type T = { s: number; x: number; y: number };
 const MAX = 10;
 const DOUBLE_TAP_MS = 350;
 const DOUBLE_TAP_PX = 30;
+const AIM_PX = 12;
+const AIM_ZOOM = 2.8;
 
 /** Wheel / pinch to zoom, drag to pan, double-tap or double-click to zoom in
  *  and reset. Pure CSS transform on the child, so it works on a `<video>`
@@ -15,8 +17,10 @@ const DOUBLE_TAP_PX = 30;
  *  Touch behaviour: while unzoomed, a single finger is left to the page (so
  *  a stacked layout on a phone can still scroll) and two fingers pinch; once
  *  zoomed, a single finger pans the picture. */
-export function ZoomPan({ children, className = "", skip, detail = false, label }: {
+export function ZoomPan({ children, className = "", skip, detail = false, aim, label }: {
   children: ReactNode; className?: string; skip?: (seconds: number) => void; detail?: boolean;
+  /** While it is given, a touch on the picture brings that place into the middle, larger (the replay's "Closer", components/easy-deck.tsx). */
+  aim?: () => void;
   /** The picture's name (its camera), so each tile's zoom buttons have their own spoken name (UX C132). */
   label?: string;
 }) {
@@ -35,6 +39,8 @@ export function ZoomPan({ children, className = "", skip, detail = false, label 
   const pinch = useRef<{ dist: number; s: number; cx: number; cy: number; x: number; y: number } | null>(null);
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
   const lastTap = useRef<{ at: number; x: number; y: number } | null>(null);
+  /** Where one finger came down, while it may still be a touch and not a pull. */
+  const aimed = useRef<{ x: number; y: number } | null>(null);
   const touchDoubleAt = useRef(0);
 
   const clamp = (s: number, x: number, y: number): T => {
@@ -106,8 +112,9 @@ export function ZoomPan({ children, className = "", skip, detail = false, label 
   const onPointerDown = (e: ReactPointerEvent) => {
     const p = local(e);
 
+    aimed.current = aim && pts.current.size === 0 ? p : null;
     // double-tap on touch: browsers do not reliably send dblclick for touches
-    if (e.pointerType === "touch" && pts.current.size === 0) {
+    if (!aim && e.pointerType === "touch" && pts.current.size === 0) {
       const last = lastTap.current;
       const now = performance.now();
       if (last && now - last.at < DOUBLE_TAP_MS && Math.hypot(p.x - last.x, p.y - last.y) < DOUBLE_TAP_PX) {
@@ -141,6 +148,7 @@ export function ZoomPan({ children, className = "", skip, detail = false, label 
     if (!pts.current.has(e.pointerId)) return;
     const p = local(e);
     pts.current.set(e.pointerId, p);
+    if (aimed.current && Math.hypot(p.x - aimed.current.x, p.y - aimed.current.y) > AIM_PX) aimed.current = null;
     if (pts.current.size === 2 && pinch.current) {
       const [a, b] = [...pts.current.values()];
       const g = pinch.current;
@@ -154,6 +162,14 @@ export function ZoomPan({ children, className = "", skip, detail = false, label 
   };
 
   const onPointerUp = (e: ReactPointerEvent) => {
+    const at = aimed.current;
+    aimed.current = null;
+    if (at && aim && e.type === "pointerup" && pts.current.size === 1 && box.current) {
+      const { s: was, x, y } = tRef.current;
+      const s = Math.max(was, AIM_ZOOM);
+      setT(clamp(s, box.current.clientWidth / 2 - ((at.x - x) / was) * s, box.current.clientHeight / 2 - ((at.y - y) / was) * s));
+      aim();
+    }
     pts.current.delete(e.pointerId);
     if (pts.current.size < 2) pinch.current = null;
     if (pts.current.size === 0) drag.current = null;
@@ -165,7 +181,7 @@ export function ZoomPan({ children, className = "", skip, detail = false, label 
 
   const onDoubleClick = (e: MouseEvent) => {
     // a touch double-tap was already handled in onPointerDown
-    if (performance.now() - touchDoubleAt.current < 600) return;
+    if (aim || performance.now() - touchDoubleAt.current < 600) return;
     const { x, y } = local(e);
     doubleTap(x, y);
   };

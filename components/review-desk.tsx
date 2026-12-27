@@ -6,6 +6,7 @@ import type { CourtCall, CourtPoint } from "./points-strip";
 import { Box, Clock3, Crosshair, RotateCcw, Undo2, X } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
+import { courtHeaders } from "@/lib/court-screen";
 import { atTimeOfDay } from "@/lib/replay-opening";
 import { drawScene, readColors, type OverlayView } from "@/lib/overlay-draw";
 import { fmtClock } from "@/lib/time";
@@ -81,7 +82,7 @@ async function grow({scene,call}:Review,signal:AbortSignal,said:()=>void){
   while(scene.more && !signal.aborted){
     try{
       const query=new URLSearchParams({...asked(call),after:"ready:"+(scene.version??1)});
-      const res=await fetch("/court/api/calls/3d?"+query,{headers:{"X-Padel":"1"},signal,cache:"no-store"});
+      const res=await fetch("/court/api/calls/3d?"+query,{headers:courtHeaders(),signal,cache:"no-store"});
       const d=res.ok ? await res.json() as Job : null;
       if(signal.aborted)return;
       if(!d)throw Error();
@@ -148,7 +149,7 @@ export function useCallReview() {
         if(after)query.set("after",after);
         const res=await fetch(first?url:url+"?"+query, {
           method:first?"POST":"GET", signal, cache:"no-store",
-          headers:{"X-Padel":"1","Content-Type":"application/json"},
+          headers:{...courtHeaders(),"Content-Type":"application/json"},
           body:first?JSON.stringify(params):undefined
         });
         if(!res.ok){
@@ -451,8 +452,16 @@ export function GoToTime({wall,seek,close,...opened}:{from:number;to:number;wall
   const T=useT();
   const [{from,to,match}]=useState(opened);      // (the bar it was opened on: the picture may play on behind it, into a match or out of one)
   const [error,setError]=useState(false);
+  // (twenty minutes ago: nobody knows the time of day it was. Only where the recording still goes on)
+  const [ago]=useState(()=>Date.now()-to<120_000?[1,5,10,20].filter(n=>to-n*60_000>=from):[]);
   const dialog=useRef<HTMLDialogElement>(null);
-  useEffect(()=>{const d=dialog.current;d?.showModal();return ()=>d?.close();},[]);
+  // (the hours are first in hand, as a keyboard wants it; under a finger the minutes are, and no keyboard comes up over them)
+  useEffect(()=>{
+    const d=dialog.current;
+    d?.showModal();
+    if(matchMedia("(pointer: fine)").matches)d?.querySelector("input")?.focus();
+    return ()=>d?.close();
+  },[]);
   const length=to-from;
   const [fields]=useState(()=>{
     const raw=Math.max(0,Math.min(length,wall-from)), position=Math.min(length,raw%1000>=960 ? Math.ceil(raw/1000)*1000 : raw), at=new Date(wall+40);
@@ -472,6 +481,8 @@ export function GoToTime({wall,seek,close,...opened}:{from:number;to:number;wall
       dialog.current?.close();seek(from+time*1000);
     }}>
       <h2>{T("rd.goTime")}</h2>
+      {ago.length>0&&<div className="rd-ago" role="group" aria-label={T("rd.minutesAgo")}><span>{T("rd.minutesAgo")}</span>
+        {ago.map(n=><button key={n} type="button" onClick={()=>{dialog.current?.close();seek(to-n*60_000);}}>{n}</button>)}</div>}
       <p>{match?<>{T("rd.match")} · 0:00 – {elapsed(length)}</>:<>{T("rd.recording")} · {fmtClock(from)} – {fmtClock(to)}</>}</p>
       <div className={match?undefined:"rd-day"}>{fields.map(([name,now,max],i)=><label key={name}>{T(`rd.${name}`)}
         <input required autoFocus={i===0} type="number" name={name} inputMode="numeric" min="0" max={max} defaultValue={now}
@@ -493,7 +504,7 @@ export function AnalysisPane({message,busy,review,clock,close,retry,back,here,ca
 }
 
 type Marking = { wall:number; path:[number,number][] };
-export function Ink({wall,enabled,visible,fps}:{wall:number;enabled:boolean;visible:boolean;fps:number}){
+export function Ink({wall,enabled,visible,fps,onDrawn}:{wall:number;enabled:boolean;visible:boolean;fps:number;onDrawn?:()=>void}){
   const T=useT();
   const [lines,setLines]=useState<Marking[]>([]);
   const ink=useRef<Marking|null>(null);
@@ -508,7 +519,7 @@ export function Ink({wall,enabled,visible,fps}:{wall:number;enabled:boolean;visi
       const b=e.currentTarget.getBoundingClientRect(),line=ink.current;
       const fresh:Marking={wall:line.wall,path:[...line.path,[(e.clientX-b.left)/b.width*1000,(e.clientY-b.top)/b.height*1000]]};
       ink.current=fresh;setLines(old=>[...old.filter(v=>v!==line).slice(-99),fresh]);
-    }} onPointerUp={()=>{ink.current=null;}} onPointerCancel={()=>{ink.current=null;}}>
+    }} onPointerUp={()=>{if(ink.current?.path.length)onDrawn?.();ink.current=null;}} onPointerCancel={()=>{ink.current=null;}}>
       {draw.map((m,k)=><polyline key={k} points={m.path.map(p=>p.join(",")).join(" ")} fill="none" stroke="#e4f655" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
     </svg>
     {enabled&&draw.length>0&&<button aria-label={T("rd.undoDrawing")} onPointerDown={e=>e.stopPropagation()} onClick={()=>setLines(old=>old.filter(m=>m!==draw.at(-1)))}><Undo2 size={18}/></button>}

@@ -181,6 +181,9 @@ export async function deleteClipFiles(id: string): Promise<boolean> {
   return true;
 }
 
+/** Its picture for the list, beside its videos (lib/clip-still.ts). */
+export const CLIP_STILL = "still.jpg";
+
 /** A clip that stays: whose it is and what it takes. */
 type Held = { id: string; by: string; bytes: number };
 

@@ -3,7 +3,31 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
-## 2026-12-26 — The videos of a game, for the players' phones (NOT deployed yet)
+## 2026-12-27 — The replay site for players: five keys, a way back, who plays where (branch `ux-easy`, NOT live)
+
+The founder said yes to the UX review of 26 December. This is the replay site's half; the court website's is in `padel_analytics/inout/COMMIT_LOG.md`, entries 49 to 52.
+
+- **Five keys instead of about forty** (`components/easy-deck.tsx`): Last rally again, Pause, Slow, Closer, Save to my phone. On phones and on a court's own screen; "More tools" opens the whole deck, "Simpler" goes back. Tablets and computers keep the referees' deck.
+- **"Last rally again" knows the touched points** (`lib/touched-points.ts`): it asks the court website at the same address. Without points it plays the stretch the page was opened on.
+- **A court's own screen on our server is a screen, not a player's phone** (`lib/court-screen.ts`): "Back to the game" stands where the menu and "Sign out" were. The court website keeps which court it is in the browser; this site keeps the same word as a cookie. It decides
+  only what is drawn and which clips are listed: whoever writes it by hand sees less, never more.
+- **A clip saved there is a QR code**, and its list shows this game's clips only (else the last 3 hours). On a phone Save opens Download and Share. Every clip card has a picture (`lib/clip-still.ts`, one ffmpeg at a time, lowest priority).
+- **The courts page says who plays** (`lib/court-state.ts`): Free, Playing until 17:53, or "Can start at 17:53, when Kort 2 has finished", because one computer plays one game at a time. Red is only for a fault. The lines about servers and line cameras are for admins.
+- **The front door** has two doors: "I play here" (my page) and "I work here" (the form), and small links for the leaderboard, a court's screen and a TV. "Who is playing now?" is left out: it would show strangers who is on court, that is the founder's to decide.
+- **One menu**: the same words and order as the court website; the court's name in live and replay opens the other courts; the logo leads to the court page.
+- **The score only to look at** where the court website says `may: false`: no +1, no Undo, and how to score from a phone.
+- **The videos of a game**: a point that was touched begins 25 s before the touch, not earlier than 10 s before the touch before it, and ends 5 s after it. Points given by cameras stay 10 + 10 s. Old games stay valid.
+- **Checks:** `club-mode-check.mjs` 976 checks, 0 failed (new part 25: the five keys; the older parts press "More tools" first; its Firefox part was skipped, not installed here), new `easy-replay-check.ts` 9 passed, `game-film-check.ts` 6, `clip-film-check.ts` 14,
+  `transport` 44; `tablet-check.mjs`, `own-club-check.mjs` and `fullscreen-check.mjs` OK; `responsive-audit.mjs` 42 checks on 6 devices without a problem.
+- **Not tried yet:** the founder's real screen, a real phone, a real game. Left out: a word of its own on the zoom keys, and "own clip, then live again" (U053, U060). If the court computer is off, the logo leads to a page that does not answer.
+
+## 2026-12-26, 15:53 — DEPLOYED: the entry below
+
+On the founder's yes. Public `c314d5a` = padel-full `a223334`, build `vcyfnqCgnTVcqyhFlPVdh`. Only `web` was replaced (`up -d --build --no-deps web`, with `--env-file .env` from `/root/padel-var`: without it compose stops and changes nothing); the
+media server went on recording, no gap at branch 2's three cameras. The way back on the server: the image `infra-web:before-20261226`. Tried from outside with a test game on Kort 2: the page, one point, all points in one, a part of 45 s
+(`padel_analytics/inout/COMMIT_LOG.md`, entry 47).
+
+## 2026-12-26 — The videos of a game, for the players' phones
 
 The founder: "they should be able to download all score points, like 20 sec video, 10 sec before and 10 sec after the score, and they can choose the clip download, let's say from there to there in the game, and they should be able to scan and
 download it. Also when the game finishes it asks the player if they want to get the clips." This is the replay site's half: the page behind the QR code. The question on the court's screen is the court website's (`court_web/game_videos.py`).

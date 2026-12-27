@@ -144,6 +144,17 @@ test("the whole way: asked for, kept, and the same videos when the recordings ar
   const again = await games.keepGame("court7", "multi_1", told({ points: points.slice(0, 2) }));
   assert.ok("game" in again && again.game.token === token && again.game.points.length === 2 && again.game.cameras[0].state === "kept");
   await games.tend();
+  // points touched on a screen: each from its rally's beginning (30 s: 25 s before it, 50 s: 10 s before the touch at 30), 5 s after it; the word is kept
+  const touched = await games.keepGame("court7", "multi_1", told({ points: points.slice(0, 2).map((p, i) => ({ ...p, tap: i ? 1 : true })) }));
+  assert.ok("game" in touched);
+  assert.deepEqual(touched.game.points.map((p) => p.tap), [true, undefined]);
+  await games.keepGame("court7", "multi_1", told({ points: points.slice(0, 2).map((p) => ({ ...p, tap: true })) }));
+  const taps = await games.partOfGame((await games.gameByToken(token))!, "court7-north", "points");
+  assert.ok("read" in taps);
+  const seen = lights(await bytesOf(taps));
+  assert.ok(seen.length >= 50 * 25 - 5 && seen.length <= 52 * 25 + 5, String(seen.length));
+  near(seen[seen.length - 1], lightOf(points[1].t + 4_900));
+  await games.tend();
   // what may not be asked
   assert.deepEqual(await games.partOfGame({ ...g, end: g.start + 1000 * 60 * 20 }, "court7-north", { from: g.start, to: g.start + 1000 * 60 * 11 }), { status: 400, error: "no such part" });
   for (const [cam, from, to, status] of [["court7-det-a", 0, 0, 404], ["court7-north", g.end + 60_000, g.end + 90_000, 400], ["court7-north", NaN, NaN, 400]] as const) {

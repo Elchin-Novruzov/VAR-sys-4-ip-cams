@@ -124,6 +124,7 @@ function read(body: unknown, skewOf: (now: number) => number): Pick<KeptGame, "s
       game: count(p.game, `points[${i}].game`),
       score: word(p.score, 16),
       ended: p.ended === "game" || p.ended === "set" || p.ended === "match" ? p.ended : null,
+      ...(p.tap === true ? { tap: true as const } : null),
     };
   });
   return {
@@ -295,7 +296,7 @@ export async function partOfGame(g: KeptGame, camera: string, ask: { from: numbe
   const c = g.cameras.find((x) => x.path === camera);
   if (!c) return { status: 404, error: "no such camera" };
   let spans: Span[];
-  if (ask === "points") spans = allPoints(g.points);
+  if (ask === "points") spans = allPoints(g.points, g.start);
   else {
     const [from, to] = [Math.max(ask.from, g.start - BEFORE_MS), Math.min(ask.to, g.end + AFTER_MS)];
     if (!(to - from >= PART_MIN_MS - 2000) || to - from > PART_MAX_MS + 1000) return { status: 400, error: "no such part" };

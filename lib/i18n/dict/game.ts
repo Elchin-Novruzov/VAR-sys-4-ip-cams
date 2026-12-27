@@ -7,9 +7,9 @@ export const GAME = {
   "gm.points": { en: "Points", ru: "Розыгрыши", az: "Xallar" },
   "gm.part": { en: "Choose a part", ru: "Выбрать отрывок", az: "Hissə seç" },
   "gm.each": {
-    en: "Each video is 20 seconds: 10 before the point was scored and 10 after.",
-    ru: "Каждое видео длится 20 секунд: 10 до очка и 10 после.",
-    az: "Hər video 20 saniyədir: xaldan əvvəl 10, sonra 10 saniyə.",
+    en: "Every point is its own short video.",
+    ru: "Каждый розыгрыш — отдельное короткое видео.",
+    az: "Hər xal ayrıca qısa videodur.",
   },
   "gm.all": { en: "All points in one video", ru: "Все розыгрыши одним видео", az: "Bütün xallar bir videoda" },
   "gm.size": { en: "{time} · about {size}", ru: "{time} · примерно {size}", az: "{time} · təxminən {size}" },
@@ -20,8 +20,9 @@ export const GAME = {
   },
   "gm.download": { en: "Download", ru: "Скачать", az: "Yüklə" },
   "gm.share": { en: "Share", ru: "Поделиться", az: "Paylaş" },
-  "gm.getting": { en: "Getting it ready: {p}%", ru: "Готовим к отправке: {p}%", az: "Paylaşmağa hazırlanır: {p}%" },
-  "gm.tap": { en: "Ready. Tap to share", ru: "Готово. Нажмите, чтобы отправить", az: "Hazırdır. Paylaşmaq üçün toxunun" },
+  // (the share button's own words, never wider than "Share")
+  "gm.getting": { en: "{p} %", ru: "{p} %", az: "{p} %" },
+  "gm.tap": { en: "Tap again", ru: "Нажмите ещё раз", az: "Yenə toxunun" },
   "gm.photos": {
     en: "To keep a video in Photos: Share, then Save Video.",
     ru: "Чтобы видео было в «Фото»: «Поделиться», затем «Сохранить видео».",

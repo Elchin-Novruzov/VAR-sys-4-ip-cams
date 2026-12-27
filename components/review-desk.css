@@ -51,6 +51,7 @@
 .rd-dialog::backdrop{background:#040506bd}
 .rd-dialog form{display:grid;gap:15px}.rd-dialog p,.rd-dialog label{font-size:14px;color:var(--muted)}
 .rd-dialog h2{font-size:22px;font-weight:620}.rd-dialog form>div>*{flex:1;min-width:0}
+.rd-dialog form>.rd-ago{gap:8px;flex-wrap:wrap}.rd-ago>span{flex:1 0 100%!important;font-size:14px;color:var(--muted)}.rd-ago>button{min-height:48px;font:400 24px/1 var(--display);padding-top:3px}
 .rd-dialog input{background:var(--bg);color:var(--text);min-width:0;width:100%;margin-top:5px;padding:8px 12px;font-size:24px;border-radius:6px;border:1px solid var(--line-strong)}
 /* the time of the day is typed into the page's own clock: its digits, its colons (important: over the 16 px of a touch screen) */
 .rd-dialog form>.rd-day{gap:20px}

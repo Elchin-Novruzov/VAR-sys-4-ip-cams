@@ -11,6 +11,7 @@ import { Logo } from "@/components/logo";
 import { LangSwitch } from "@/components/lang-switch";
 import { getT } from "@/lib/i18n/server";
 import { ownClub } from "@/lib/own-club";
+import "@/components/clip-card.css";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -52,7 +53,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
             <span className="pill pill-quiet max-[420px]:hidden!">{t("share.title")}</span>
           </span>
         ) : (
-          <span className="ml-auto pill pill-quiet max-[420px]:hidden">{t("share.title")}</span>
+          <span className="ml-auto pill pill-quiet max-[420px]:hidden!">{t("share.title")}</span>
         )}
         {/* anyone with the link may be a guest of the club: the language is theirs to choose here too */}
         <LangSwitch className="max-[420px]:ml-auto" />

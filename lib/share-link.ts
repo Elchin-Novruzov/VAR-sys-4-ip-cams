@@ -1,6 +1,6 @@
 import { createSocket } from "node:dgram";
 import { networkInterfaces } from "node:os";
-import { publicUrl } from "./club-mode";
+import { clubMode, publicUrl } from "./club-mode";
 import { qrCode, type Qr } from "./qr";
 
 /**
@@ -31,9 +31,9 @@ export async function shareBase(h: Headers, club: boolean): Promise<ShareBase> {
   return { base: lan ? `http://${lan}${here.port ? `:${here.port}` : ""}` : null, wifiOnly: true };
 }
 
-/** The clip's link and its QR code, for the court's touch screen. */
+/** The clip's link and its QR code, for a court's touch screen: on its own computer, or on our server (lib/court-screen.ts). */
 export async function shareLink(h: Headers, token: string): Promise<{ url: string; wifiOnly: boolean; qr: Qr | null } | null> {
-  const { base, wifiOnly } = await shareBase(h, true);
+  const { base, wifiOnly } = await shareBase(h, clubMode());
   const at = base ?? asked(h)?.origin;
   if (!at) return null;
   const url = `${at}/share/${token}`;

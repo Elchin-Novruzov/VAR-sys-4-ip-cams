@@ -16,8 +16,9 @@ export type CourtCall = MarkCall & { at: number; sideName: string; run?: string 
 export type CourtPoint = MarkPoint & { at: number; start: number; contact: number | null; sideName: string; run: string };
 
 export const LEAD_MS = 4000;
-/** "Previous" restarts the point on screen once it is this far in (a media player's previous). */
-const RESTART_MS = 1500;
+/** "Previous" restarts the point on screen once it is this far in (a media player's previous). The point's start is LEAD_MS before the ball that
+ *  decided it, so with 1.5 s the arrow gave the same point again and again; only two very quick presses came to the one before (2026-12-26). */
+const RESTART_MS = 8000;
 /** The verdict shows from just before a contact until this long after it. */
 const VERDICT_BEFORE_MS = 600;
 const VERDICT_AFTER_MS = 2500;

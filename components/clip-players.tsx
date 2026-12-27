@@ -5,7 +5,7 @@ import type { SerializedClip } from "@/lib/types";
 import { covers, EVERYTHING, filmTime, momentOf } from "@/lib/clip-clock";
 import { ClipMissing } from "./clip-missing";
 import { byClubClock, fmtBytes, fmtDateTime, fmtDuration } from "@/lib/time";
-import { Check, Download, Link2, Pause, Play, RotateCcw } from "lucide-react";
+import { Check, Download, Link2, Pause, Play, RotateCcw, Share2, Smartphone } from "lucide-react";
 import { copyText } from "@/lib/copy-text";
 import { useLang, useT } from "@/lib/i18n/client";
 import { fmtDay } from "@/lib/i18n/day";
@@ -14,6 +14,8 @@ import { afterTap, theEnds } from "@/lib/chosen-cameras";
 import { refusesFile } from "@/lib/video-format";
 import { StandStill } from "@/lib/stand-still";
 import { useCamName, useSiteMode } from "./site-mode";
+import { QrSheet, type ClipShare } from "./qr-sheet";
+import { ShareVideo } from "./share-video";
 import { SlowLine } from "./slow-line";
 import { CannotShow } from "./cannot-show";
 import { ZoomPan } from "./zoom-pan";
@@ -22,16 +24,19 @@ import { ZoomPan } from "./zoom-pan";
  *  zoom as the live console. Used by the private clip page and the public
  *  share page; only the file URL base differs. A plain string prop, not a
  *  function: server components cannot pass functions to a client component.
+ *  `share`: on a court's own screen its link and the code for it (lib/share-link.ts): nothing is downloaded or copied there.
  *  `children`: what else can be done with it, after the downloads (Delete, components/delete-clip.tsx). */
 export function ClipPlayers({
   clip,
   fileBase,
   showShare = false,
+  share = null,
   children,
 }: {
   clip: SerializedClip;
   fileBase: string;
   showShare?: boolean;
+  share?: ClipShare | null;
   children?: ReactNode;
 }) {
   const t = useT();
@@ -51,8 +56,14 @@ export function ClipPlayers({
     () => window.location.origin,
     () => "",
   );
+  const sends = useSyncExternalStore(
+    () => () => {},
+    () => typeof navigator.share === "function",
+    () => false,
+  );
+  const [code, setCode] = useState(false);
   // (the site's own address for links, when it has one: PUBLIC_URL, lib/share-link.ts)
-  const { club, shareBase, wifiOnly, outside } = useSiteMode();
+  const { club, shareBase, wifiOnly, outside, screen } = useSiteMode();
   const origin = shareBase ?? here;
   // a court's own computer saves four to ten cameras: more of them beside each other, and the buttons that play them
   // all stay in sight at the page's lower edge (they stood below the last picture)
@@ -290,24 +301,44 @@ export function ClipPlayers({
             </button>
           ))}
         </div>
-        {showShare && !ended && (
-          <button onClick={copy} className="btn-brand ml-auto whitespace-nowrap inline-flex items-center gap-1.5">
+        {/* (a clip of one camera has its video to share, below) */}
+        {showShare && !ended && !screen && sends && clip.cameras.length > 1 && (
+          <button onClick={() => void navigator.share({ url: shareUrl }).catch(() => {})} className="ml-auto whitespace-nowrap inline-flex items-center gap-1.5">
+            <Share2 className="icon" aria-hidden />
+            {t("gm.share")}
+          </button>
+        )}
+        {showShare && !ended && !screen && (
+          <button onClick={copy} className={`btn-brand whitespace-nowrap inline-flex items-center gap-1.5${sends && clip.cameras.length > 1 ? "" : " ml-auto"}`}>
             {copied ? <Check className="icon" aria-hidden /> : <Link2 className="icon" aria-hidden />}
             {copied ? t("clip.copied") : t("clip.copy")}
           </button>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
+      {screen && share && !ended && (
+        <button type="button" className="btn btn-accent clip-take" onClick={() => setCode(true)}>
+          <Smartphone aria-hidden strokeWidth={2.2} />
+          {t("ez.save")}
+        </button>
+      )}
+      {code && share && <QrSheet share={share} until={clip.shareUntil} clip={clip} onDone={() => setCode(false)} />}
+      {!screen && clip.cameras.length === 1 && <ShareVideo url={fileUrl(clip.cameras[0].path)} bytes={clip.cameras[0].bytes} main className="clip-acts" />}
+      <div className={`flex flex-wrap items-center gap-2 text-sm${screen ? " hidden" : ""}`}>
         {clip.cameras.length > 1 && <span className="font-semibold">{t("clip.saveVideo")}</span>}
-        {clip.cameras.map((cam) => (
+        {clip.cameras.length > 1 && clip.cameras.map((cam) => (
           <a key={cam.path} href={downloadUrl(cam.path)} download className="btn btn-ghost !min-h-9 !px-3 text-sm !font-medium">
             <Download className="icon" aria-hidden />
-            {clip.cameras.length > 1 ? camName(cam.label) : t("clip.saveVideo")}
+            {camName(cam.label)}
           </a>
         ))}
         {children && <span className="ml-auto inline-flex">{children}</span>}
       </div>
-      {showShare && origin && (
+      {!showShare && !ended && (
+        <p className="text-sm muted" suppressHydrationWarning>
+          {t("clip.linkUntil", { date: fmtDay(until, lang) })}
+        </p>
+      )}
+      {showShare && origin && !screen && (
         <p className="text-xs break-words muted">
           {ended ? t("clip.ended") : t("clip.anyone", { url: shareUrl, date: fmtDay(until, lang) })}
           {!ended && wifiOnly && ` ${t("clip.wifi")}`}

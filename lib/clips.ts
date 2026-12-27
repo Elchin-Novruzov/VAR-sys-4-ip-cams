@@ -5,7 +5,7 @@ import { ObjectId } from "mongodb";
 import { describeTakes, type Take } from "./clip-clock";
 import { cutFilm } from "./clip-film";
 import { clipKeepDays, clubMode } from "./club-mode";
-import { clipsDir, clipsGrew, deleteClipFiles, describeClip, dropUnfinished, listClipFiles, readClip, readClipByToken, screenSavesSince } from "./clip-files";
+import { CLIP_STILL, clipsDir, clipsGrew, deleteClipFiles, describeClip, dropUnfinished, listClipFiles, readClip, readClipByToken, screenSavesSince } from "./clip-files";
 import { getDb } from "./mongodb";
 import { getCourt, getCourts } from "./courts";
 import type { Lang } from "./i18n/langs";
@@ -162,6 +162,16 @@ export function clipsOf(user: { id?: string | null; email?: string | null; role?
   return user?.role === "admin" || user?.role === "staff" ? null : [user?.email, user?.id].filter((x): x is string => !!x);
 }
 
+/** How long clips stay on a court's own screen when nobody knows when the game began. */
+const SCREEN_CLIPS_MS = 3 * 3_600_000;
+
+/** What the list on a court's own screen may show at all: this court's clips of the last hours, never the ones of the groups before
+ *  (components/screen-clips.tsx takes the running game's out of them). */
+export async function screenClips(court: string, of: Owner): Promise<ClipDoc[]> {
+  const from = Date.now() - SCREEN_CLIPS_MS;
+  return (await listClips(60, undefined, of)).filter((c) => c.courtSlug === court && c.createdAt.getTime() > from);
+}
+
 /** The newest clips of `of`; with `before` (the id of the last one shown) the ones that come after it in this list. */
 export async function listClips(limit = 200, before?: string, of: Owner = null): Promise<ClipDoc[]> {
   if (clubMode()) return listClipFiles(limit, before, of);
@@ -211,6 +221,7 @@ export async function deleteClip(id: string): Promise<boolean> {
   try {
     if ((await lstat(dir)).isDirectory()) {
       for (const cam of clip.cameras) await unlink(path.join(dir, path.basename(cam.file)));
+      await unlink(path.join(dir, CLIP_STILL)).catch(() => {}); // (nobody has looked at the list yet)
       await rmdir(dir);
     }
   } catch (e) {

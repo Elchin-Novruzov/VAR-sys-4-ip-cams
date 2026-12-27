@@ -43,6 +43,7 @@ export type SiteRole = "admin" | "staff" | "player";
 type Item = { id: string; href: string; label: string; Icon: LucideIcon; on?: boolean; court?: boolean };
 
 const noSubscribe = () => () => {};
+const readOrigin = () => window.location.origin;
 const readCourtCookie = () => {
   const m = document.cookie.match(new RegExp(`(?:^|;\\s*)${COURT_COOKIE}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
@@ -109,6 +110,9 @@ export function NavLinks({
   }, []);
 
   const site = useCourtSite();
+  // the players' own pages can stand at another address: the link says where their "Back" leads (the court website's toPlayers)
+  const origin = useSyncExternalStore(noSubscribe, readOrigin, () => "");
+  const from = origin ? `?from=${encodeURIComponent(new URL(site, origin).href)}` : "";
   const player = role === "player";
   const all: (Item | false)[] = [
     !player && { id: "courts", href: "/courts", label: t("nav.courts"), Icon: LayoutGrid, on: path === "/courts" },
@@ -119,7 +123,7 @@ export function NavLinks({
     !noCalls && { id: "highlights", href: `${site}/#/highlights`, label: t("nav.highlights"), Icon: Star, court: true },
     // (a player's own: lib/clips.ts clipsOf)
     { id: "clips", href: "/clips", label: t("nav.clips"), Icon: Clapperboard, on: path === "/clips" || path.startsWith("/clips/") },
-    player && { id: "players", href: `${site}/u`, label: t("nav.players"), Icon: Users, court: true },
+    player && { id: "players", href: `${site}/u${from}`, label: t("nav.players"), Icon: Users, court: true },
     role === "admin" && { id: "admin", href: `${site}/#/admin`, label: t("nav.admin"), Icon: Settings, court: true },
   ];
   const links = all.filter((l): l is Item => !!l);

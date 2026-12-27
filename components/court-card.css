@@ -1,0 +1,331 @@
+/* The courts (app/(dashboard)/courts/page.tsx, components/control-room.tsx): each court drawn, whether it is free, and what one came for.
+   Narrow, and on the upright touch screen, the drawing is small beside the name, so three courts fit; wider it is the card's picture. */
+.cc-page {
+  --cc-art: 6.5rem;
+  --cc-name: 2.25rem;
+  --cc-state: 1rem;
+  --cc-go: 3.5rem;
+  --cc-key: 3rem;
+  display: grid;
+  gap: 1.5rem;
+  width: 100%;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 1rem 1rem 2rem;
+}
+.cc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.cc-top h1 {
+  font-size: clamp(3rem, 7vw, 4.5rem);
+  line-height: 0.95;
+}
+.cc-top > div {
+  text-align: right;
+}
+.cc-clock {
+  font-size: 2.25rem;
+  line-height: 1;
+}
+.cc-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+}
+.cc-list {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+}
+
+.cc {
+  display: grid;
+  grid-template-columns: var(--cc-art) minmax(0, 1fr);
+  gap: 0.75rem;
+  padding: 0.875rem;
+}
+.cc.is-here {
+  border-color: var(--line-strong);
+}
+.cc > * {
+  grid-column: 1 / -1;
+}
+/* (the link has no box of its own here: its drawing and its words stand in the card's grid) */
+.cc > .cc-art {
+  display: contents;
+}
+.cc-art svg {
+  grid-area: 1 / 1 / 3 / 2;
+  align-self: center;
+  border-radius: var(--r-md);
+  background: #0c1a10;
+}
+.cc > .cc-name {
+  grid-area: 1 / 2;
+  align-self: end;
+  margin: 0;
+  font-size: var(--cc-name);
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.cc:not(:has(.cc-state), .cc-none) > .cc-name {
+  grid-row: 1 / 3;
+  align-self: center;
+}
+.cc-name em {
+  display: inline-block;
+  text-transform: none;
+  margin-left: 0.6rem;
+  color: var(--muted);
+  font: 500 var(--cc-state) / 1.2 var(--font-inter, Inter), system-ui, sans-serif;
+}
+.cc-state {
+  grid-area: 2 / 2;
+  align-self: start;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  color: var(--ok-text);
+  font-size: var(--cc-state);
+  font-weight: 600;
+  line-height: 1.3;
+}
+.cc-state .dot {
+  width: 0.65em;
+  height: 0.65em;
+  background: var(--accent);
+}
+/* taken is no fault: red stays for a camera that is lost */
+.cc-state.is-taken {
+  color: var(--text);
+}
+.cc-state.is-taken .dot {
+  background: var(--warn);
+}
+
+.cc-score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--r-md);
+  background: var(--panel-2);
+  font-size: calc(var(--cc-state) * 0.95);
+  line-height: 1.2;
+}
+.cc-score.is-won {
+  display: block;
+  text-align: center;
+  font-weight: 600;
+}
+.cc-score span {
+  overflow-wrap: anywhere;
+}
+.cc-score .cc-b {
+  text-align: right;
+}
+.cc-score span::before {
+  content: "";
+  display: block;
+  width: 1.75rem;
+  height: 0.2rem;
+  margin-bottom: 0.3rem;
+  border-radius: 1rem;
+  background: var(--team-a);
+}
+.cc-score .cc-b::before {
+  margin-left: auto;
+  background: var(--team-b);
+}
+.cc-score b {
+  text-align: center;
+  font: 400 calc(var(--cc-name) * 0.95) / 0.9 var(--display);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cc-score small {
+  display: block;
+  margin-top: 0.3rem;
+  color: var(--muted);
+  font: 500 calc(var(--cc-state) * 0.85) / 1 var(--font-inter, Inter), system-ui, sans-serif;
+}
+
+.cc-go,
+.cc-wait {
+  min-height: var(--cc-go);
+}
+.cc .btn.cc-go {
+  font: 400 calc(var(--cc-go) * 0.45) / 1 var(--display);
+  font-size: calc(var(--cc-go) * 0.45) !important;
+}
+.cc-go svg {
+  width: 1em;
+  height: 1em;
+  margin-top: -0.1em;
+}
+.cc-wait {
+  display: grid;
+  align-content: center;
+  padding: 0.4rem 0.9rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-lg);
+  text-align: center;
+  text-wrap: balance;
+  font-size: calc(var(--cc-state) * 1.05);
+  font-weight: 600;
+  line-height: 1.25;
+}
+.cc-wait small {
+  color: var(--muted);
+  font-size: calc(var(--cc-state) * 0.9);
+  font-weight: 400;
+}
+.cc-keys {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 0.5rem;
+}
+.cc-keys .btn {
+  min-height: var(--cc-key);
+}
+.cc-back {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.375rem;
+  font-size: 0.75rem;
+}
+.cc-back > span {
+  grid-column: 1 / -1;
+}
+.cc-back .btn {
+  padding-inline: 0.5rem;
+  font-size: 0.875rem;
+}
+.cc-cams {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: calc(var(--cc-state) * 0.875);
+  line-height: 1.3;
+}
+.cc-cams.is-lost {
+  color: var(--danger-text);
+}
+.cc-hours {
+  margin-left: auto;
+  text-align: right;
+}
+.cc-more {
+  display: grid;
+  gap: 0.9rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+/* a court no camera ever sent anything from: quiet, nothing to press */
+.cc-none svg {
+  opacity: 0.35;
+}
+.cc > p.cc-cams {
+  margin: 0;
+}
+.cc-none > p.cc-cams {
+  grid-area: 2 / 2;
+}
+
+@media (min-width: 700px) and (max-height: 1099px), (min-width: 700px) and (min-aspect-ratio: 5/8) {
+  .cc-page {
+    --cc-name: 2.5rem;
+    padding: 1.75rem 1.5rem 2.5rem;
+  }
+  .cc-clock {
+    font-size: 3rem;
+  }
+  .cc-list {
+    grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr));
+  }
+  .cc {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 0.875rem;
+    padding: 0.75rem 0.75rem 1rem;
+  }
+  .cc > .cc-art {
+    position: relative;
+    display: block;
+    border-radius: var(--r-md);
+    overflow: hidden;
+  }
+  .cc > .cc-name,
+  .cc-none > p.cc-cams {
+    grid-area: auto;
+  }
+  .cc-state {
+    position: absolute;
+    left: 0.7rem;
+    top: 0.7rem;
+    padding: 0.35rem 0.85rem 0.4rem;
+    border-radius: 999px;
+    background: rgba(8, 9, 8, 0.86);
+  }
+  /* the only court of its branch: its picture beside its keys */
+  .cc-list.is-one {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cc-list.is-one .cc {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    column-gap: 1.5rem;
+    padding: 0.75rem 1.25rem 0.75rem 0.75rem;
+  }
+  .cc-list.is-one .cc > * {
+    grid-column: 2;
+  }
+  .cc-list.is-one .cc > .cc-art {
+    grid-column: 1;
+    grid-row: 1 / span 9;
+    align-self: center;
+  }
+}
+
+/* the club's upright touch screen */
+@media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
+  .cc-page {
+    --cc-art: 10rem;
+    --cc-name: 3.25rem;
+    --cc-state: 1.375rem;
+    --cc-go: 5.25rem;
+    --cc-key: 4.5rem;
+    gap: 1.1rem;
+    padding: 1.1rem 1rem 1.25rem;
+  }
+  .cc-clock {
+    font-size: 2.75rem;
+  }
+  .cc-line,
+  .cc-back {
+    font-size: 1.125rem;
+  }
+  .cc {
+    gap: 0.9rem 1.1rem;
+    padding: 1.1rem;
+  }
+  .cc-keys {
+    gap: 0.75rem;
+  }
+  /* (three courts fit without scrolling: that a camera works says nothing to who plays) */
+  .cc-cams:not(.is-lost):not(:has(.cc-hours)) {
+    display: none;
+  }
+  .stage .cc-keys .btn {
+    min-height: var(--cc-key);
+    font-size: 1.5rem !important;
+  }
+}

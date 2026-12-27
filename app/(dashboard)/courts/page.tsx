@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { History, Radio, RotateCcw } from "lucide-react";
+import { cookies } from "next/headers";
+import { RotateCcw } from "lucide-react";
 import { auth } from "@/auth";
 import { clubMode } from "@/lib/club-mode";
 import { getCourts } from "@/lib/courts";
 import { camerasSeen, type CameraSeen } from "@/lib/court-presence";
+import { SCREEN_COOKIE, screenSlug } from "@/lib/court-screen";
+import { COURT_COOKIE } from "@/lib/last-court";
 import { mediamtxStatus } from "@/lib/mediamtx";
 import type { CameraConfig, CourtConfig } from "@/lib/types";
 import { CourtArt } from "@/components/brand";
-import { CourtPcLink, LiveClock } from "@/components/control-room";
+import { CourtKeys, CourtState, LiveClock } from "@/components/control-room";
 import { getT, type ServerT } from "@/lib/i18n/server";
-import { camLabel } from "@/lib/i18n/translate";
+import { camLabel, clubLabel } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,65 +21,62 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function CourtsPage() {
-  const [courts, status, t, session] = await Promise.all([getCourts(), mediamtxStatus(), getT(), auth()]);
+  const [courts, status, t, session, jar] = await Promise.all([getCourts(), mediamtxStatus(), getT(), auth(), cookies()]);
+  const club = clubMode();
+  const role = session?.user?.role;
+  // (a court's own screen has a player's account, whoever signed it in)
+  const kiosk = !club && !!screenSlug(jar.get(SCREEN_COOKIE)?.value);
+  const admin = role === "admin" && !kiosk;
+  const staff = admin || (role === "staff" && !kiosk);
   // (on a court's own computer the live cameras are the staff's: proxy.ts)
-  const live = !clubMode() || session?.user?.role === "admin" || session?.user?.role === "staff";
+  const live = !club || staff;
   const allCams = courts.flatMap((c) => c.cameras);
   const seen = await camerasSeen(allCams, status.publishing);
   const liveCams = allCams.filter((c) => seen.get(c.path) === "live").length;
   const onAir = liveCams > 0;
-  // the court this club's court computer serves: its card gets START / Open game
-  const pcCourt = process.env.COURT_PC_COURT || "court1";
-  // one group per club (branch), in the file's order
+  // one group per club (branch), in the file's order; a court's own screen has those of its own branch
+  const own = kiosk ? courts.find((c) => c.slug === jar.get(COURT_COOKIE)?.value) : undefined;
   const groups = new Map<string, CourtConfig[]>();
-  for (const court of courts) groups.set(court.club, [...(groups.get(court.club) ?? []), court]);
+  for (const court of courts) if (!own || court.club === own.club) groups.set(court.club, [...(groups.get(court.club) ?? []), court]);
   const grouped = groups.size > 1;
   let n = 0;
 
   return (
     <div className="stage min-h-[calc(100dvh-var(--chrome-top))]">
-      <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-8 space-y-6 sm:space-y-8">
-        {/* ---- the page's name, the court clock and the one status line ---- */}
-        <section className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <h1 className="display text-[clamp(3rem,7vw,4.5rem)] rise">{t("courts.title")}</h1>
-          <div className="card p-4 sm:px-5 space-y-2 md:w-[26rem] rise" style={{ ["--d" as string]: "60ms" }}>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs muted">{t("courts.clock")}</div>
-                <LiveClock className="display text-5xl leading-none" />
-              </div>
-              <span className={`pill ${onAir ? "pill-live" : "pill-quiet"}`}>
-                <span className={`dot ${onAir ? "live rec" : ""}`} />
-                {onAir ? t("courts.onAir") : t("courts.offAir")}
-              </span>
-            </div>
-            <p className="text-sm muted tabular-nums">
-              {status.ok ? (
-                <>
-                  {t("courts.mediaOk")} · {t("courts.camsStreaming", { k: liveCams, n: allCams.length })}
-                </>
-              ) : (
-                <span className="text-[var(--danger-text)]">{t("courts.mediaDown")}</span>
-              )}
-            </p>
+      <div className="cc-page">
+        {/* ---- the page's name and the court clock; the state of the cameras' server is an admin's ---- */}
+        <header className="cc-top rise">
+          <h1 className="display">{t("courts.title")}</h1>
+          <div>
+            <span className="sr-only">{t("courts.clock")}</span>
+            <LiveClock className="cc-clock display" />
+            {admin && status.ok && (
+              <p className="cc-line muted tabular-nums">
+                <span className={`dot ${onAir ? "on" : ""}`} aria-hidden />
+                {t("courts.mediaOk")} · {t("courts.camsStreaming", { k: liveCams, n: allCams.length })}
+              </p>
+            )}
+            {!status.ok && <p className="cc-line text-[var(--danger-text)]">{t(admin ? "courts.mediaDown" : "cr.noVideo")}</p>}
           </div>
-        </section>
+        </header>
 
         {/* ---- the courts ---- */}
-        {[...groups].map(([club, list]) => (
-          <section key={club} className="space-y-3" aria-label={club}>
-            {grouped && <h2 className="eyebrow">{club}</h2>}
-            <div className={`grid gap-4 sm:gap-5 items-start ${list.length === 1 ? "" : "md:grid-cols-2 lg:grid-cols-3"}`}>
+        {[...groups].map(([name, list]) => (
+          <section key={name} className="space-y-3" aria-label={clubLabel(t.lang, name)}>
+            {grouped && <h2 className="eyebrow">{clubLabel(t.lang, name)}</h2>}
+            <div className={`cc-list ${list.length === 1 ? "is-one" : ""}`}>
               {list.map((court) => (
                 <CourtCard
                   key={court.slug}
                   court={court}
                   seen={seen}
-                  wide={list.length === 1}
                   heading={grouped ? "h3" : "h2"}
-                  delay={120 + n++ * 60}
-                  pcCourt={pcCourt}
+                  delay={60 + n++ * 60}
+                  now={{ court: { slug: court.slug, name: court.name }, all: courts.map((c) => ({ slug: c.slug, name: c.name })), fallback: process.env.COURT_PC_COURT || "court1" }}
+                  here={own === court}
                   live={live}
+                  staff={staff}
+                  admin={admin}
                   t={t}
                 />
               ))}
@@ -91,22 +91,27 @@ export default async function CourtsPage() {
 function CourtCard({
   court,
   seen,
-  wide,
   heading: Name,
   delay,
-  pcCourt,
+  now,
+  here,
   live,
+  staff,
+  admin,
   t,
 }: {
   court: CourtConfig;
   seen: Map<string, CameraSeen>;
-  /** the only court of its club: picture and controls side by side on a wide screen */
-  wide: boolean;
   heading: "h2" | "h3";
   delay: number;
-  pcCourt: string;
+  /** what the court computer is asked with (components/control-room.tsx) */
+  now: Parameters<typeof CourtState>[0];
+  /** the court this screen stands at */
+  here: boolean;
   /** may this visitor open the live cameras */
   live: boolean;
+  staff: boolean;
+  admin: boolean;
   t: ServerT;
 }) {
   const of = (c: CameraConfig) => seen.get(c.path) ?? "recorded";
@@ -119,101 +124,63 @@ function CourtCard({
   // no camera has ever connected: a quiet card with nothing to press that leads to an empty page
   if (court.cameras.every((c) => of(c) === "never")) {
     return (
-      <div className="card overflow-hidden rise text-center" style={rise}>
-        <div className="p-3 pb-0">
-          <CourtArt rally={false} className={`block mx-auto opacity-30 ${wide ? "w-full max-w-[24rem]" : "w-full"}`} />
+      <div className="card cc cc-none rise" style={rise}>
+        <div className="cc-art">
+          <CourtArt rally={false} className="block w-full" />
         </div>
-        <div className="p-4 sm:p-5 space-y-1">
-          <Name className="display text-3xl truncate">{court.name}</Name>
-          <p className="text-sm muted">{t("cr.notConnectedCard")}</p>
-        </div>
+        <Name className="cc-name display">{court.name}</Name>
+        <p className="cc-cams muted">{t("cr.notConnectedCard")}</p>
       </div>
     );
   }
 
   const hasVideo = court.cameras.some((c) => of(c) === "live" || of(c) === "recorded");
-  // a club camera that was streaming within the replay buffer and is not now: the alarm staff need
-  const dropped = !liveCount && varCams.some((c) => of(c) === "recorded");
+  // the club's cameras that were streaming within the replay buffer and are not now: the alarm staff need (detector cameras stop after every game)
+  const lost = varCams.filter((c) => of(c) === "recorded");
+  const replay = hasVideo || !live ? `/courts/${court.slug}` : null;
   return (
-    <div className={`card card-hover overflow-hidden rise ${wide ? "lg:grid lg:grid-cols-[1.2fr_1fr] lg:items-center" : ""}`} style={rise}>
+    <div className={`card cc rise ${here ? "is-here" : ""}`} style={rise}>
       <Link
-        href={hasVideo || !live ? `/courts/${court.slug}` : `/courts/${court.slug}/live`}
-        className={`block relative p-3 pb-0 ${wide ? "lg:pb-3 lg:self-stretch" : ""}`}
-        aria-label={hasVideo || !live ? t("courts.replayOf", { court: court.name }) : `${court.name} · ${t("courts.btnLive")}`}
+        href={replay ?? `/courts/${court.slug}/live`}
+        prefetch={false}
+        className="cc-art"
+        aria-label={replay ? t("courts.replayOf", { court: court.name }) : `${court.name} · ${t("courts.btnLive")}`}
       >
-        {/* (the floor under the drawing; in the wide card it fills the card's height) */}
-        <div
-          className={`${others.length ? "@container " : ""}relative rounded-[var(--r-md)] overflow-hidden ${wide ? "lg:h-full lg:grid lg:content-center" : ""}`}
-          style={{ background: "#0c1a10" }}
-        >
-          <CourtArt
-            rally={false}
-            className="w-full block"
-            cams={{
-              left: !!first && of(first) === "live",
-              right: !!second && of(second) === "live",
-              more: others.map((c) => of(c) === "live"),
-            }}
-          />
-          <span className={`pill absolute left-3 top-3 backdrop-blur ${liveCount ? "pill-live" : dropped ? "pill-bad" : "pill-quiet"}`}>
-            <span className={`dot ${liveCount || dropped ? "live" : ""}`} />
-            {liveCount && others.length ? (
-              // (a third camera's lamp hangs beside the pill: over a narrow drawing only the numbers, the words stay for a reader)
-              <>
-                <span className="@max-lg:sr-only">{t("courts.liveOf", { k: liveCount, n: court.cameras.length })}</span>
-                <span className="@lg:hidden tabular-nums" aria-hidden>
-                  {liveCount}/{court.cameras.length}
-                </span>
-              </>
-            ) : liveCount ? (
-              t("courts.liveOf", { k: liveCount, n: court.cameras.length })
-            ) : dropped ? (
-              t("lg.noSignal")
-            ) : (
-              t("courts.noStream")
-            )}
-          </span>
-        </div>
+        <CourtArt
+          rally={false}
+          className="w-full block"
+          cams={{ left: !!first && of(first) === "live", right: !!second && of(second) === "live", more: others.map((c) => of(c) === "live") }}
+        />
+        <CourtState {...now} />
       </Link>
-      <div className={`p-4 sm:p-5 space-y-4 ${wide ? "lg:p-6" : ""}`}>
-        <div className="flex items-end justify-between gap-3">
-          <Name className="display text-4xl truncate min-w-0">{court.name}</Name>
-          <span className="pill pill-quiet shrink-0">{t("courts.hoursReplay", { h: court.retentionHours })}</span>
-        </div>
-
-        <CameraList title={t("courts.varCams")} cams={varCams} of={of} t={t} />
-        {detCams.length > 0 && <CameraList title={t("courts.detCams")} cams={detCams} of={of} t={t} compact />}
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          {(hasVideo || !live) && (
-            <Link href={`/courts/${court.slug}`} className={`btn btn-accent${live ? "" : " col-span-2"}`}>
-              <History className="icon" aria-hidden />
-              {t("courts.btnReplay")}
+      <Name className="cc-name display">
+        {court.name}
+        {here && <em>{t("cr.here")}</em>}
+      </Name>
+      <CourtKeys {...now} replay={replay} live={live ? `/courts/${court.slug}/live` : null} onAir={liveCount > 0} />
+      {/* one tap to the last seconds, already playing: a referee's */}
+      {staff && hasVideo && (
+        <div className="cc-back">
+          <span className="muted">{t("courts.instant")}</span>
+          {[10, 30, 60].map((s) => (
+            <Link key={s} href={`/courts/${court.slug}?back=${s}`} prefetch={false} className="btn btn-ghost">
+              <RotateCcw className="icon" aria-hidden />
+              {s} {t("u.s")}
             </Link>
-          )}
-          {live && (
-            <Link href={`/courts/${court.slug}/live`} className={`btn btn-ghost ${hasVideo ? "" : "col-span-2"}`}>
-              <Radio className="icon" aria-hidden style={{ color: liveCount ? "var(--live)" : undefined }} />
-              {t("courts.btnLive")}
-            </Link>
-          )}
-          <CourtPcLink court={court.slug} fallback={pcCourt} />
+          ))}
         </div>
-        {/* one tap to the last seconds, already playing */}
-        {hasVideo && (
-          <div className="space-y-1.5">
-            <div className="text-xs muted">{t("courts.instant")}</div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {[10, 30, 60].map((s) => (
-                <Link key={s} href={`/courts/${court.slug}?back=${s}`} className="btn btn-ghost !px-2 text-sm">
-                  <RotateCcw className="icon" aria-hidden />
-                  {s} {t("u.s")}
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
+      )}
+      <p className={`cc-cams ${lost.length ? "is-lost" : "muted"}`}>
+        <span className={`dot ${lost.length ? "live" : liveCount ? "on" : ""}`} aria-hidden />
+        {lost.length ? t("cr.lost", { cams: lost.map((c) => camLabel(t.lang, c.label)).join(", ") }) : liveCount ? t(liveCount === 1 ? "cr.camWorks" : "cr.camsWork") : t("courts.noStream")}
+        {staff && <span className="cc-hours muted">{t("courts.hoursReplay", { h: court.retentionHours })}</span>}
+      </p>
+      {admin && (
+        <div className="cc-more">
+          <CameraList title={t("courts.varCams")} cams={varCams} of={of} t={t} />
+          {detCams.length > 0 && <CameraList title={t("courts.detCams")} cams={detCams} of={of} t={t} compact />}
+        </div>
+      )}
     </div>
   );
 }

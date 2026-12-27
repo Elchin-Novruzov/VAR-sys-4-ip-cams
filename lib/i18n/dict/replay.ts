@@ -141,7 +141,7 @@ export const REPLAY = {
   "rc.stLoop": { en: "loop", ru: "цикл", az: "təkrar-təkrar" },
   "rc.verdict": { en: "In/out system", ru: "Система IN/OUT", az: "IN/OUT sistemi" },
   "rc.tapPlay": { en: "Tap to play", ru: "Нажмите, чтобы запустить", az: "Başlatmaq üçün toxunun" },
-  "rc.saved": { en: "Moment saved", ru: "Момент сохранён", az: "An saxlanıldı" },
+  "rc.saved": { en: "Clip saved", ru: "Клип сохранён", az: "Klip saxlanıldı" },
   "rc.copied": { en: "Copied", ru: "Скопировано", az: "Kopyalandı" },
   "rc.link": { en: "Link", ru: "Ссылка", az: "Link" },
   "rc.tileLoading": { en: "loading", ru: "загрузка", az: "yüklənir" },
@@ -390,6 +390,7 @@ export const REPLAY = {
   "rd.scoreIs": { en: "Score {score}", ru: "Счёт {score}", az: "Hesab {score}" },
   "rd.gamesIs": { en: "Games {score}", ru: "Геймы {score}", az: "Geymlər {score}" },
   "rd.setIs": { en: "Set {score}", ru: "Сет {score}", az: "Set {score}" },
+  "rd.minutesAgo": { en: "Minutes ago", ru: "Минут назад", az: "Dəqiqə əvvəl" },
   "rd.goTime": { en: "Go to time", ru: "Перейти ко времени", az: "Vaxta keç" },
   "rd.go": { en: "Go", ru: "Перейти", az: "Keç" }, // the button under that title
   "rd.hours": { en: "Hours", ru: "Часы", az: "Saat" },

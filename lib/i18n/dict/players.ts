@@ -10,6 +10,7 @@ export const PLAYERS = {
   "save.close": { en: "close", ru: "закрыть", az: "bağla" },
   "save.label": { en: "Label", ru: "Название", az: "Ad" },
   "save.placeholder": { en: "What happened? (optional)", ru: "Что произошло? (необязательно)", az: "Nə baş verdi? (istəyə görə)" },
+  "save.inked": { en: "The drawing is not in the clip.", ru: "Рисунка в клипе не будет.", az: "Çəkdiyiniz rəsm klipdə olmayacaq." },
   "save.length": { en: "Clip length", ru: "Длина клипа", az: "Klipin uzunluğu" },
   "save.span": {
     en: "{before} s before and {after} s after, every camera.",
@@ -33,6 +34,13 @@ export const PLAYERS = {
   "team.blueShort": { en: "Blue", ru: "Синие", az: "Mavilər" },
   "team.redShort": { en: "Red", ru: "Красные", az: "Qırmızılar" },
   "score.closeSheet": { en: "Close the score", ru: "Скрыть счёт", az: "Hesab pəncərəsini bağla" },
+  "score.sets": { en: "sets", ru: "сеты", az: "setlər" },
+  // (the same sentence as on the court website's game page: padel_analytics court_web static/playing_i18n.js pl_watching)
+  "score.onlyLook": {
+    en: "You are only watching this game. To keep its score on this phone, touch “Score from a phone” on the court's screen and scan the code.",
+    ru: "Вы только смотрите эту игру. Чтобы вести счёт с этого телефона, нажмите на экране корта «Счёт с телефона» и отсканируйте код.",
+    az: "Siz bu oyuna yalnız baxırsınız. Hesabı bu telefonla aparmaq üçün kortun ekranında «Hesabı telefonla aparın» düyməsinə toxunun və kodu skan edin.",
+  },
   "score.games": { en: "games", ru: "геймы", az: "geymlər" },
   "score.points": { en: "points", ru: "очки", az: "xallar" },
   "score.pointFor": { en: "Point for {team}", ru: "Очко: {team}", az: "Xal: {team}" },

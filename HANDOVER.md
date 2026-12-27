@@ -10,7 +10,10 @@ their original tests. See [COMMIT_LOG.md](COMMIT_LOG.md) for release history.
 **The main address is https://padelab.site since 26 December 2026, 00:19** (`padel_analytics/inout/ops/domain_2026-12-26/domain.py`); 72-62-236-90.sslip.io goes on working beside it. `AUTH_URL` in the server's `.env` is
 empty on purpose: people are signed in at the address they opened.
 
-**Deployment on 25 December 2026, 16:14 Baku time, the newest.** Public revision `dd183f7` = padel-full `3d8a831`, build `zCivz85nYb-MqGgUZUGX9`: every page fits the court's upright touch screen, the loading
+**Deployment on 26 December 2026, 15:53 Baku time, the newest.** Public revision `c314d5a` = padel-full `a223334`, build `vcyfnqCgnTVcqyhFlPVdh`: the videos of a game on the players' phones (`/game/<token>`).
+Only `web` was replaced. Way back: the image `infra-web:before-20261226`.
+
+**Deployment on 25 December 2026, 16:14 Baku time.** Public revision `dd183f7` = padel-full `3d8a831`, build `zCivz85nYb-MqGgUZUGX9`: every page fits the court's upright touch screen, the loading
 court without squares. Only `web` was built again. The version before it is the image `infra-web:before-20261225b` on the server.
 
 **Deployment on 25 December 2026, 12:37 Baku time.** Public revision `aa1c095` = padel-full `58303d2`, build

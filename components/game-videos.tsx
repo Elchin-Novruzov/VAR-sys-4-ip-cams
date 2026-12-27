@@ -1,17 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
-import { Download, Film, Loader2, Play, Share2 } from "lucide-react";
-import { AFTER_MS, allPoints, BEFORE_MS, lengthOf, PART_MAX_MS, PART_MIN_MS, pointSpan, type GamePoint, type GameVideos, type Span } from "@/lib/game-moments";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from "react";
+import { Download, Film, Play } from "lucide-react";
+import { allPoints, lengthOf, PART_MAX_MS, PART_MIN_MS, pointSpans, type GamePoint, type GameVideos, type Span } from "@/lib/game-moments";
 import { useLang, useT } from "@/lib/i18n/client";
 import { fmtDay } from "@/lib/i18n/day";
 import { camLabel } from "@/lib/i18n/translate";
 import { byClubClock, fmtDateTime, fmtDuration } from "@/lib/time";
+import { ShareVideo, sizeOf, useIphone } from "./share-video";
 import "./game-videos.css";
 
 /**
- * The videos of a game (lib/games.ts), on the phone that scanned the game's code: every point as a video of twenty
- * seconds, all of them in one, or any part "from there to there". A video is made while it is sent, so nothing here
+ * The videos of a game (lib/games.ts), on the phone that scanned the game's code: every point as a short video (lib/game-moments.ts:
+ * how long), all of them in one, or any part "from there to there". A video is made while it is sent, so nothing here
  * waits for anything to be ready.
  */
 export function GameVideosPage({ game, club }: { game: GameVideos; club: boolean }) {
@@ -96,7 +97,8 @@ function Points({ game, cam, team, clock }: { game: GameVideos; cam: Cam; team: 
     });
     return out;
   }, [game.points]);
-  const all = useMemo(() => lengthOf(allPoints(game.points)), [game.points]);
+  const spans = useMemo(() => pointSpans(game.points, game.start), [game.points, game.start]);
+  const all = useMemo(() => lengthOf(allPoints(game.points, game.start)), [game.points, game.start]);
   const ended = { game: "gm.wonGame", set: "gm.wonSet", match: "gm.wonMatch" } as const;
 
   return (
@@ -121,12 +123,12 @@ function Points({ game, cam, team, clock }: { game: GameVideos; cam: Cam; team: 
           <ul>
             {g.points.map(({ p, i }) => (
               <li key={i} className={`gv-point is-${p.team.toLowerCase()}${open === i ? " is-open" : ""}`}>
-                {open === i && <Film20 game={game} cam={cam} span={pointSpan(p)} at={p.t} />}
+                {open === i && <Film20 game={game} cam={cam} span={spans[i]} at={sightOf(p, spans[i])} />}
                 <button type="button" className="gv-row" aria-expanded={open === i} aria-label={t("gm.watchPoint", { score: p.score })} onClick={() => setOpen(open === i ? null : i)}>
                   {open !== i && (
                     <span className="gv-still">
                       {/* eslint-disable-next-line @next/next/no-img-element -- made on the spot by our own route */}
-                      <img src={stillUrl(game, cam, p.t - 2000)} alt="" loading="lazy" />
+                      <img src={stillUrl(game, cam, sightOf(p, spans[i]))} alt="" loading="lazy" />
                       <Play aria-hidden />
                     </span>
                   )}
@@ -137,9 +139,9 @@ function Points({ game, cam, team, clock }: { game: GameVideos; cam: Cam; team: 
                   </span>
                 </button>
                 {open === i ? (
-                  <Actions url={partUrl(game, cam, pointSpan(p))} bytes={((BEFORE_MS + AFTER_MS) / 1000) * cam.rate} />
+                  <ShareVideo url={partUrl(game, cam, spans[i])} bytes={(lengthOf([spans[i]]) / 1000) * cam.rate} />
                 ) : (
-                  <a className="gv-get" href={`${partUrl(game, cam, pointSpan(p))}&download=1`} download aria-label={`${t("gm.download")}, ${p.score}`}>
+                  <a className="gv-get" href={`${partUrl(game, cam, spans[i])}&download=1`} download aria-label={`${t("gm.download")}, ${p.score}`}>
                     <Download aria-hidden />
                   </a>
                 )}
@@ -152,14 +154,25 @@ function Points({ game, cam, team, clock }: { game: GameVideos; cam: Cam; team: 
   );
 }
 
-/** A part's video, playing. */
+/** The picture that stands for a point: play, just before its end (a touch comes some ten seconds after that). */
+const sightOf = (p: GamePoint, [from]: Span) => (p.tap ? Math.max(from + 1000, p.t - 12_000) : p.t - 2000);
+
+/** A part's video, playing, in the middle of the screen: opened by a touch low on a phone it played below the edge. */
 function Film20({ game, cam, span, at }: { game: GameVideos; cam: Cam; span: Span; at: number }) {
   const t = useT();
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // (the whole card: the buttons under the video too)
+    (el.closest(".gv-point") ?? el).scrollIntoView({ block: "center", behavior: calm ? "auto" : "smooth" });
+  }, []);
   const [cannot, setCannot] = useState(false);
   const src = partUrl(game, cam, span);
   return (
-    <div className="gv-film">
-      <video key={src} src={src} poster={stillUrl(game, cam, at - 2000)} controls autoPlay muted playsInline preload="auto" onError={() => setCannot(true)} onPlaying={() => setCannot(false)} />
+    <div className="gv-film" ref={box}>
+      <video key={src} src={src} poster={stillUrl(game, cam, at)} controls autoPlay muted playsInline preload="auto" onError={() => setCannot(true)} onPlaying={() => setCannot(false)} />
       {cannot && <p className="gv-cannot">{t("gm.cannot")}</p>}
     </div>
   );
@@ -174,7 +187,7 @@ const STEPS = [-10, -1, 1, 10];
 
 function Part({ game, cam, clock }: { game: GameVideos; cam: Cam; clock: (ms: number) => string }) {
   const t = useT();
-  const first = game.points.length ? pointSpan(game.points[game.points.length - 1])[0] : game.start;
+  const first = pointSpans(game.points, game.start).at(-1)?.[0] ?? game.start;
   const [span, setSpan] = useState<Span>(() => [first, Math.min(game.end, first + 60_000)]);
   const [near, setNear] = useState<Span>(() => nearOf([first, first + 60_000], game));
   const [watch, setWatch] = useState<Span | null>(null);
@@ -235,7 +248,7 @@ function Part({ game, cam, clock }: { game: GameVideos; cam: Cam; clock: (ms: nu
           </div>
         ))}
       </div>
-      {watch && <Film20 game={game} cam={cam} span={watch} at={watch[0] + 2000} />}
+      {watch && <Film20 game={game} cam={cam} span={watch} at={watch[0]} />}
       <p className="gv-len">
         <b className="display">{fmtDuration(len / 1000)}</b>
         <span className="muted">{len >= PART_MAX_MS - 500 ? t("gm.max") : t("gm.about", { size: sizeOf((len / 1000) * cam.rate, t) })}</span>
@@ -246,7 +259,7 @@ function Part({ game, cam, clock }: { game: GameVideos; cam: Cam; clock: (ms: nu
           {t("gm.watch")}
         </button>
       )}
-      <Actions key={`${span[0]}-${span[1]}`} url={partUrl(game, cam, span)} bytes={(len / 1000) * cam.rate} main />
+      <ShareVideo key={`${span[0]}-${span[1]}`} url={partUrl(game, cam, span)} bytes={(len / 1000) * cam.rate} main />
     </section>
   );
 }
@@ -256,6 +269,19 @@ function nearOf([a, b]: Span, game: GameVideos): Span {
   const wide = Math.min(game.end - game.start, Math.max(NEAR_MS, (b - a) * 1.6));
   const from = clamp((a + b) / 2 - wide / 2, game.start, game.end - wide);
   return [from, from + wide];
+}
+
+/** The width a score needs over the line. */
+const SCORE_PX = 44;
+function useWidth(box: RefObject<HTMLElement | null>, on: boolean): number {
+  const [w, setW] = useState(320);
+  useEffect(() => {
+    if (!on || !box.current) return;
+    const watch = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, [box, on]);
+  return w;
 }
 
 /** A stretch of the game as a line: the points on it, the chosen part, and (below) its two ends to pull. */
@@ -287,6 +313,13 @@ function Line({
     return from + ((e.clientX - r.left) / r.width) * (to - from);
   };
   const seen = game.points.filter((p) => p.t >= from && p.t <= to);
+  // a score stands over its stroke only where the one before it leaves the room
+  const wide = useWidth(box, !small);
+  const said = new Set<GamePoint>();
+  for (const p of seen) {
+    const last = [...said].at(-1);
+    if (!last || ((p.t - last.t) / (to - from)) * wide >= SCORE_PX) said.add(p);
+  }
   const down = (e: PointerEvent) => {
     if (e.button) return;
     const end = (e.target as HTMLElement).closest<HTMLElement>("[data-end]")?.dataset.end;
@@ -318,7 +351,7 @@ function Line({
       <div className="gv-rail" />
       {seen.map((p, i) => (
         <i key={i} className={`gv-tick is-${p.team.toLowerCase()}${p.ended ? " is-end" : ""}`} style={{ left: pct(p.t) }}>
-          {!small && <em>{p.score}</em>}
+          {!small && said.has(p) && <em>{p.score}</em>}
         </i>
       ))}
       <div className="gv-chosen" style={{ left: pct(Math.max(from, span[0])), right: `calc(100% - ${pct(Math.min(to, span[1]))})` }} />
@@ -359,106 +392,4 @@ function Still({ game, cam, at }: { game: GameVideos; cam: Cam; at: number }) {
       <img src={src} alt="" />
     </span>
   );
-}
-
-// ---------------------------------------------------------------- keeping a video
-
-/** More than this is not put through the phone's memory to be shared: it is downloaded. */
-const SHARE_MAX = 160e6;
-
-/** Share (the phone's own sheet: WhatsApp, Instagram, and on an iPhone "Save Video") and Download. */
-function Actions({ url, bytes, main = false }: { url: string; bytes: number; main?: boolean }) {
-  const t = useT();
-  const canShare = useCanShare() && bytes < SHARE_MAX;
-  const [say, setSay] = useState<{ key: "gm.getting" | "gm.tap"; p: number } | null>(null);
-  const file = useRef<File | null>(null);
-  const save = useRef<HTMLAnchorElement>(null);
-  const gone = useRef<AbortController | null>(null);
-  useEffect(() => () => gone.current?.abort(), []);
-
-  const send = async () => {
-    try {
-      await navigator.share({ files: [file.current!] });
-      setSay(null);
-    } catch (e) {
-      const why = (e as Error).name;
-      // (a phone that wants a fresh tap for its sheet gets one; closed without sending: nothing to do)
-      setSay(why === "NotAllowedError" ? { key: "gm.tap", p: 100 } : null);
-      if (!["NotAllowedError", "AbortError"].includes(why)) save.current?.click();
-    }
-  };
-  const share = async () => {
-    if (file.current) return send();
-    if (gone.current) return;
-    const stop = (gone.current = new AbortController());
-    setSay({ key: "gm.getting", p: 0 });
-    try {
-      const r = await fetch(url, { signal: stop.signal });
-      if (!r.ok || !r.body) throw new Error("gone");
-      const all = Number(r.headers.get("Content-Length")) || bytes;
-      const name = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "padel.mp4";
-      const parts: BlobPart[] = [];
-      const from = r.body.getReader();
-      for (let got = 0; ; ) {
-        const { done, value } = await from.read();
-        if (done) break;
-        parts.push(value);
-        got += value.length;
-        setSay({ key: "gm.getting", p: Math.min(99, Math.round((100 * got) / all)) });
-      }
-      file.current = new File(parts, name, { type: "video/mp4" });
-      gone.current = null;
-      await send();
-    } catch {
-      gone.current = null;
-      if (stop.signal.aborted) return;
-      setSay(null);
-      save.current?.click();
-    }
-  };
-  // an iPhone keeps a video among its photos only by way of the share sheet; everywhere else Download is the short way
-  const shareFirst = useIphone() && canShare;
-  const lime = (first: boolean) => (main && first ? " btn-accent" : "");
-  return (
-    <div className={`gv-acts${main ? " is-main" : ""}${shareFirst ? "" : " is-turned"}`}>
-      {canShare && (
-        <button type="button" className={`btn${lime(shareFirst)}`} onClick={share}>
-          {say?.key === "gm.getting" ? <Loader2 className="icon animate-spin" aria-hidden /> : <Share2 className="icon" aria-hidden />}
-          <span aria-live="polite">{say ? t(say.key, { p: say.p }) : t("gm.share")}</span>
-        </button>
-      )}
-      <a ref={save} className={`btn${lime(!shareFirst)}`} href={`${url}&download=1`} download>
-        <Download className="icon" aria-hidden />
-        {t("gm.download")}
-      </a>
-    </div>
-  );
-}
-
-const never = () => () => {};
-function useCanShare(): boolean {
-  return useSyncExternalStore(never, sharesFiles, () => false);
-}
-let shares: boolean | undefined;
-function sharesFiles(): boolean {
-  if (shares !== undefined) return shares;
-  try {
-    shares = !!navigator.canShare?.({ files: [new File([new Uint8Array(1)], "a.mp4", { type: "video/mp4" })] });
-  } catch {
-    shares = false;
-  }
-  return shares;
-}
-function useIphone(): boolean {
-  return useSyncExternalStore(
-    never,
-    () => sharesFiles() && (/iPhone|iPad/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1)),
-    () => false,
-  );
-}
-
-/** "12 MB", "1.2 GB": rounded, it is said as "about". */
-function sizeOf(bytes: number, t: ReturnType<typeof useT>): string {
-  const mb = bytes / 1e6;
-  return mb >= 1000 ? `${(mb / 1000).toFixed(1)} ${t("gm.gb")}` : `${mb < 10 ? Math.max(1, Math.round(mb)) : Math.round(mb / 5) * 5} ${t("u.mb")}`;
 }

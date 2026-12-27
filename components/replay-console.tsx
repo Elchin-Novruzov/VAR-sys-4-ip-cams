@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeftRight,
   BookmarkPlus,
@@ -10,6 +10,7 @@ import {
   Box, Clock3, Crosshair, Eye, Focus, Grid3x2, PanelsTopLeft, Scan, Activity,
   Check,
   ChevronDown,
+  LayoutGrid,
   ChevronLeft,
   ChevronRight,
   Flag,
@@ -79,6 +80,11 @@ import { AnalysisPane, drawnOn, Flight, FlightWait, GoToTime, Ink, isMoment, Mat
 import "./review-desk.css";
 import "./upright-replay.css";
 import { useScoreSheet } from "./court-score";
+import { agoWords, EasyDeck, usePhone, useRallies } from "./easy-deck";
+import { rallyAgain, type Rally } from "@/lib/touched-points";
+import { CourtSwitch } from "./court-switch";
+import { layOnItsSide, TurnHint } from "./turn-hint";
+import { KeepSheet } from "./keep-sheet";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
 /** VAR review window around an incident: from 2 s before to 1 s after, the
@@ -147,6 +153,16 @@ const EDGE_KEEP_MS = 300;
 const DELETED_EARLY_MS = 120_000;
 /** "44 s without a picture" stands over the pictures this long. */
 const HOLE_SHOWN_MS = 6000;
+/** The note about a saved clip goes by itself after this. */
+const SAVED_SHOWN_MS = 8000;
+/** "Last rally again" where nobody says when a point was given: this much before the newest picture. */
+const AGAIN_MS = 15_000;
+/** What a clip saved with one touch keeps: a rally and a little after it, else the seconds round the picture. */
+const RALLY_AFTER_MS = 3000;
+const ROUND: ClipLength = { before: 12_000, after: 6000 };
+/** The whole deck instead of the five keys, as somebody left it on his own phone. */
+const DECK_KEY = "var.deck";
+const noSubscribe = () => () => {};
 /** A frame step from a camera whose picture is behind the clock (`step`) finds that camera's frame at the clock's
  *  moment on the grid through the frame it shows (frames 1/fps apart: the copies' times are whole milliseconds of
  *  a fixed rate, the club cameras' 40 ms) when that frame is this close; farther, a restart of the stream can lie
@@ -451,7 +467,7 @@ export function ReplayConsole({
   const fromLive = query.has("ago") || query.has("back");
   // (a player on a court's own computer has no live page, proxy.ts: the game's page sent him, and has him back; that is
   //  the court website's, a plain link as in the menu)
-  const { staff, home } = useSiteMode();
+  const { staff, home, courts } = useSiteMode();
   const toGame = fromLive && club && !screen && !staff;
   const WayBack = toGame ? "a" : Link;
   const cams = court.cameras;
@@ -559,6 +575,22 @@ export function ReplayConsole({
    *  many; from the first picture shown to the newest one there was then). */
   const stretch = useRef<Stretch | null>(null);
   const openBack = useRef<number | null>(null);
+  /** The players' five keys (components/easy-deck.tsx) in place of the whole deck: on a court's own screen and on phones, until somebody asks for
+   *  the rest. A person's own phone remembers that, a court's screen begins with the five every time. */
+  const phone = usePhone();
+  const easyHere = !!screen || phone;
+  const awake = useSyncExternalStore(noSubscribe, () => true, () => false);
+  const wantsAll = useSyncExternalStore(noSubscribe, () => HIS.get(DECK_KEY) === "all", () => false);
+  const [tools, setTools] = useState<boolean | null>(null);
+  const easy = easyHere && !(tools ?? (!screen && wantsAll));
+  /** What this replay was opened on, for "again": `exact` = on that moment, not simply on "now". */
+  const [opened, setOpened] = useState<{ from: number; to: number; exact: boolean } | null>(null);
+  const openedExact = useRef(false);
+  /** The earlier point somebody chose there. */
+  const [rally, setRally] = useState<Rally | null>(null);
+  /** "Closer" is on and nobody has touched the picture yet; and the view before it. */
+  const [aiming, setAiming] = useState(false);
+  const beforeCloser = useRef<string>("all");
   /** What this sheet asked the server, for which choice. */
   const asked = useRef<{ choice: string; body: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -762,6 +794,7 @@ export function ReplayConsole({
       return () => clearTimeout(t);
     }
     if (o.paused) wantPlay.current = false;
+    openedExact.current = o.at !== null || o.ago !== null;
     if (o.at !== null) {
       const at = o.at;
       if (!init && o.ago === null) pendingAt.current = at;
@@ -1075,6 +1108,10 @@ export function ReplayConsole({
     const startWall = lastWall.current;
     let leader: string | null = null;
     if (opening && startWall !== null) {
+      const exact = openedExact.current;
+      const to = stretch.current?.to ?? startWall + (exact ? AGAIN_MS + 5000 : openLead.current * 1000);
+      const from = exact || openBack.current !== null ? startWall : to - AGAIN_MS;
+      setTimeout(() => setOpened((o) => o ?? { from, to, exact }), 0);
       // (the moment can lie past every camera's recordings: a paused ?ago / ?at opening then moves there once a
       // camera has it, openExact)
       leader = openingLeader(
@@ -1901,13 +1938,18 @@ export function ReplayConsole({
     if (w !== null) seekWall(w, false, "settle");
   };
 
+  const lastPress = useRef<{ sec: number; n: number; at: number } | null>(null);
   const replayLast = (sec: number) => {
     endReview();
     leaveContactSpeed();
     const until = limits().until;
     if (until === null) return;
-    seekWall(until - sec * 1000, true);
-    showStinger("rc.stReplay", { key: "rc.stLast", vars: { n: sec } });
+    // (the last minute, pressed again at once: the minute before it. It stood at one minute, and people waited for two)
+    const again = sec >= 60 && lastPress.current?.sec === sec && Date.now() - lastPress.current.at < 6000 ? lastPress.current.n + 1 : 1;
+    const at = Math.max(limits().from ?? -Infinity, until - sec * again * 1000);
+    lastPress.current = { sec, n: again, at: Date.now() };
+    seekWall(at, true);
+    showStinger("rc.stReplay", { key: "rc.stLast", vars: { n: sec * again } });
   };
   const goLive = () => {
     endReview();
@@ -2249,7 +2291,7 @@ export function ReplayConsole({
    *  does. The same choice is the same question, word for word, with the same number in it, and the server answers with
    *  the clip it has made already (lib/clips.ts saveOnce). */
   const questionOf = (label: string, len: ClipLength, w: number) => {
-    const choice = JSON.stringify([label, len]);
+    const choice = JSON.stringify([label, len, w]);
     if (asked.current?.choice === choice) return asked.current.body;
     const until = limits().until ?? w + len.after;
     const startMs = w - len.before;
@@ -2260,9 +2302,9 @@ export function ReplayConsole({
     asked.current = { choice, body };
     return body;
   };
-  const saveMoment = async (label: string, len: ClipLength) => {
-    if (!sheet || save.status === "saving") return;
-    const body = questionOf(label, len, sheet.center);
+  const saveMoment = async (label: string, len: ClipLength, center = sheet?.center) => {
+    if (center === undefined || save.status === "saving") return;
+    const body = questionOf(label, len, center);
     setSave({ status: "saving" });
     setCopied(false);
     try {
@@ -2282,6 +2324,14 @@ export function ReplayConsole({
     const t = setTimeout(() => setHole(null), HOLE_SHOWN_MS);
     return () => clearTimeout(t);
   }, [hole]);
+
+  // the note about a saved clip goes by itself (it lay over the picture until somebody closed it), not under a finger that has just copied the link
+  const savedNote = save.status === "done" && !save.share && !easy;
+  useEffect(() => {
+    if (!savedNote) return;
+    const t = setTimeout(() => setSave((s) => (s.status === "done" ? { status: "idle" } : s)), SAVED_SHOWN_MS);
+    return () => clearTimeout(t);
+  }, [savedNote, copied]);
 
   const copyShare = async () => {
     if (!save.clip) return;
@@ -2324,7 +2374,9 @@ export function ReplayConsole({
     const req = el?.requestFullscreen ?? el?.webkitRequestFullscreen;
     if (el && req) {
       try {
-        void Promise.resolve(req.call(el)).catch(() => {});
+        const full = Promise.resolve(req.call(el));
+        layOnItsSide(full);
+        void full.catch(() => {});
       } catch {
         // no element full screen here (an iPhone): the console covers the page instead
       }
@@ -2370,6 +2422,8 @@ export function ReplayConsole({
   // go away when the phone is turned
   const score = useScoreSheet({ court: court.slug, variant: "replay", moment: ui.wall, old: ui.old });
   const [goingTo, setGoingTo] = useState(false);
+  /** When (on the court clock) somebody drew on the picture: a clip saved round it is without the drawing, and says so. */
+  const [inkedAt, setInkedAt] = useState<number | null>(null);
   // the phone's Back: out of what lies over the pictures (the calls, the list of cameras, the score, the save sheet, the code of the
   // saved clip), out of full screen and out of 3D, and only then out of the page
   useBackCloses([
@@ -2380,7 +2434,7 @@ export function ReplayConsole({
     { open: score.open, close: score.close },
     { open: goingTo, close: () => setGoingTo(false) },
     { open: sheet !== null, close: closeSheet },
-    { open: save.status === "done" && !!save.share, close: () => setSave({ status: "idle" }) },
+    { open: save.status === "done" && (!!save.share || easy), close: () => setSave({ status: "idle" }) },
   ], cams.map((c) => c.path).join());
   // (from what was published last, not from this render's `ui`: the address asks once a second)
   useMomentInAddress(() => (uiRef.current.wall === null ? null : { wall: uiRef.current.wall, playing: uiRef.current.playing, live: uiRef.current.live && darkSince === null }));
@@ -2671,12 +2725,82 @@ export function ReplayConsole({
    *  what stands beside it goes into the top line, and full screen is the picture and the row of buttons. */
   const timeline = scrubVisible && !sideways;
   const bare = sideways && fullShown;
+
+  // ---- the players' five keys (components/easy-deck.tsx) ----
+  const touched = useRallies(court.slug, easy && barPoints.length === 0, score.played);
+  const rallies = useMemo<Rally[]>(() => {
+    const all = barPoints.length ? barPoints.map((p) => ({ key: `${p.run}:${p.n}`, from: p.start, at: p.at, team: p.team, score: p.score, ended: p.ended })) : touched;
+    return all.filter((r) => (ui.from === null || r.from >= ui.from) && (ui.until === null || r.at <= ui.until + 5000));
+  }, [barPoints, touched, ui.from, ui.until]);
+  const againAt = rallyAgain({ chosen: rally, opened, exact: !!opened?.exact, rallies, oldest: ui.from });
+  // four points round the one that plays, else the newest four
+  const nth = rallies.findIndex((r) => r.key === againAt?.rally?.key);
+  const upTo = nth < 0 ? rallies.length : Math.min(rallies.length, Math.max(nth + 2, 4));
+  const near = rallies.slice(Math.max(0, upTo - 4), upTo).reverse();
+  const playFrom = (from: number, title: Key) => {
+    endReview();
+    leaveContactSpeed();
+    seekWall(from, true);
+    showStinger("rc.stReplay", { key: title });
+  };
+  const again = () => {
+    // (at the newest picture "the last rally" is a newer one than the page began with)
+    if (atLive && !rally && ui.until !== null && !(rallies.length && !opened?.exact)) {
+      const now = { from: ui.until - AGAIN_MS, to: ui.until, exact: false };
+      setOpened(now);
+      const last = rallies.at(-1);
+      return playFrom(last?.from ?? now.from, "ez.again");
+    }
+    if (againAt) playFrom(againAt.from, rally ? "ez.againThis" : "ez.again");
+  };
+  const chooseRally = (r: Rally) => {
+    setRally(r);
+    playFrom(r.from, "ez.againThis");
+  };
+  const closer = () => {
+    if (detail) {
+      setAiming(false);
+      choose(beforeCloser.current);
+    } else {
+      beforeCloser.current = focusNow;
+      setAiming(true);
+      choose(focusCam(), true);
+    }
+  };
+  /** One touch: the rally that is on, or the seconds round the picture. */
+  const saveNow = () => {
+    const w = currentWall();
+    if (w === null || save.status === "saving") return;
+    if (save.status === "error") setSave({ status: "idle" });
+    const r = againAt && w >= againAt.from - 3000 && w <= againAt.to + 12_000 ? againAt : null;
+    if (!r) return void saveMoment("", ROUND, w);
+    const to = r.to + RALLY_AFTER_MS;
+    const s = r.rally;
+    const label = !s?.score ? "" : s.ended === "game" ? T("ez.game", { score: s.score }) : s.ended ? T("ez.set", { score: s.score }) : s.score;
+    void saveMoment(label, { before: r.to - Math.max(r.from, to - CLIP_MAX_MS), after: RALLY_AFTER_MS }, r.to);
+  };
+  /** The other deck, and what belongs to the one that goes. */
+  const deck = (all: boolean) => {
+    if (!all) {
+      if (review.current) endReview();
+      leaveModel();
+      setWriting(false); setStats(false); setCallList(false); setDrawnOpen(false);
+      setAlign((a) => ({ ...a, open: false }));
+      if (rateRef.current === 2 || rateRef.current === 0.1) changeRate(1);
+    } else if (detail) closer();
+    setTools(all);
+    if (!screen) HIS.set(DECK_KEY, all ? "all" : "easy");
+  };
+  /** A court whose cameras make calls: only there are "0 calls" a number, and the list of them a list. */
+  const makesCalls = barCalls.length > 0 || cams.some((c) => c.group === "detector");
   const actions = (
     <div className="rd-actions">
+      {/* (in this row and not in one of its own: the picture would pay for it) */}
+      {easyHere && !easy && <button className="ez-less" onClick={() => deck(false)} aria-label={T("ez.less")} title={T("ez.less")}><LayoutGrid/><span>{T("ez.simpler")}</span></button>}
       {/* the game's score while the court computer records one on this court, first in the row so a phone shows
           it without scrolling the row (stays on screen beside the 3D pane) */}
       {score.chip}
-      {hasCalls && <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);setDrawnOpen(false);pick.close();}}><Crosshair/>{T("rc.calls")}</button>}
+      {hasCalls && makesCalls && <button aria-pressed={callList} onClick={()=>{setCallList(!callList);setStats(false);setDrawnOpen(false);pick.close();}}><Crosshair/>{T("rc.calls")}</button>}
       {hasCalls && <button aria-pressed={overlays.drawings} onClick={drawings} title={T("rc.drawingsTip")}><Eye/>{T("rc.drawings")}<i/></button>}
       <button aria-pressed={writing} disabled={!ready} onClick={()=>{pause();setWriting(!writing);if(!writing)setOverlays(o=>({...o,drawings:true}));}}><Pencil/>{writing?T("rc.done"):T("rc.annotate")}</button>
       {colorSeen && overlays.drawings && !visibleFlight && !tracker.busy && barCalls.length>0 &&
@@ -2692,7 +2816,9 @@ export function ReplayConsole({
       data-plays={ui.playing && !atLive ? "" : undefined}
       // how many pictures share the page (upright-replay.css: the court's standing screen gives the keys what they leave)
       data-panes={fullShown ? 1 : modelOpen ? "3d" : shownCams.length}
-      className={`console rd-console ${modelOpen?"rd-has-model":""} ${bare?"rd-bare":""} flex flex-col overflow-y-auto select-none ${covers ? "fixed inset-0 z-[60]" : ""}`}
+      // (not known before the scripts run on a phone: the style sheet leaves the deck's place empty until then)
+      data-deck={awake || screen ? (easy ? "easy" : "all") : undefined}
+      className={`console rd-console ${easy?"rd-easy":""} ${modelOpen?"rd-has-model":""} ${bare?"rd-bare":""} flex flex-col overflow-y-auto select-none ${covers ? "fixed inset-0 z-[60]" : ""}`}
       style={{
         height: covers ? "100dvh" : "calc(100dvh - var(--chrome-top))",
         background: covers ? "var(--bg)" : undefined,
@@ -2705,7 +2831,8 @@ export function ReplayConsole({
         className={`rd-top ${lone ? "rd-lone" : ""} shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
         style={{ borderBottom: "1px solid var(--line)" }}
       >
-        {(!screen || fromLive) && <WayBack
+        {/* (a phone needs the room: there the court's name opens the list of the courts) */}
+        {(!screen || fromLive) && !(phone && courts && courts.length > 1 && !toGame && !fromLive) && <WayBack
           href={toGame ? `${home ?? "/court"}/#/live` : fromLive ? `/courts/${court.slug}/live` : "/courts"}
           className="inline-flex max-sm:flex-col items-center justify-center gap-0.5 max-sm:gap-0 h-11 short:h-9 min-w-11 -ml-1 pr-1.5 max-sm:pr-0 rounded-full text-sm font-semibold whitespace-nowrap muted hover:!text-[var(--accent)]"
           aria-label={toGame ? T("scr.back") : fromLive ? T("rc.backToCameras") : T("c.backToCourts")}
@@ -2714,12 +2841,12 @@ export function ReplayConsole({
           {/* a phone's header is full (name, clock, camera list): the word goes under the arrow there */}
           <span className="max-sm:text-[10px] max-sm:leading-3">{toGame ? T("nav.game") : fromLive ? T("nav.cameras") : T("nav.courts")}</span>
         </WayBack>}
-        <span className="display text-xl sm:text-2xl pt-0.5 truncate min-w-0">{court.name}</span>
+        <CourtSwitch court={court} page="replay" />
         <span
           data-clock
           className="text-sm sm:text-base font-semibold tabular-nums flex-1 min-w-fit text-right sm:text-left sm:flex-none tracking-tight"
         >
-          {wall !== null ? `${fmtClock(wall)}.${centis(wall)}` : "--:--:--"}
+          {wall === null ? "--:--:--" : easy ? fmtClock(wall) : `${fmtClock(wall)}.${centis(wall)}`}
         </span>
         {/* how far behind the newest moment, broadcast style; LIVE at the edge */}
         <span
@@ -2733,7 +2860,7 @@ export function ReplayConsole({
                 {T("c.live")}
               </>
             ) : wall !== null ? (
-              fmtBehind(ui.behind ?? ui.until - wall)
+              easy ? agoWords(ui.behind ?? ui.until - wall, T) : fmtBehind(ui.behind ?? ui.until - wall)
             ) : (
               T("rc.until", { clock: fmtClock(ui.until) })
             )
@@ -2770,7 +2897,7 @@ export function ReplayConsole({
               {T("rc.align")}
             </button>}
           </div>}
-        {sideways && actions}
+        {easy ? score.chip : sideways && actions}
       </div>
       {/* one line at a time: a moment that is not the one asked for, then cameras that give no picture */}
       {missed !== null ? (
@@ -2785,8 +2912,8 @@ export function ReplayConsole({
         <MomentNote bad={shownCams.some((c) => c.group !== "detector")} text={T("rc.noPicture", { clock: fmtClock(darkSince) })} />
       ) : null}
       {stats && !bare && <div className="rd-stats">
-        <b>{T("rc.matchStats")}</b><span>{T("rc.nPoints",{n:gamePoints.length})}</span>
-        <span>{T("rc.nCalls",{n:barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length})}</span>
+        <b>{T("rc.matchStats")}</b>{(makesCalls||gamePoints.length>0)&&<span>{T("rc.nPoints",{n:gamePoints.length})}</span>}
+        {makesCalls&&<span>{T("rc.nCalls",{n:barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length})}</span>}
         {gamePoints.filter(p=>wall!==null && p.at<=wall).slice(-1).map(p=><span key={p.n}>{T("rc.afterPoint",{n:p.n,score:p.score})}</span>)}
         {screen ? null : activeGame ? <a href={`${courtSite}/#/game/${encodeURIComponent(activeGame.g.run)}`}>{T("rc.report")}</a>:<a href={`${courtSite}/#/games`}>{T("rc.recorded")}</a>}
         <button aria-pressed={overlays.analytics} onClick={()=>toggleOverlay("analytics")}>{T("rc.analytics")}</button>
@@ -2946,7 +3073,9 @@ export function ReplayConsole({
             {T("rc.tapPlay")}
           </button>
         )}
-        {save.status === "done" && save.clip && !save.share && (
+        {fullShown && !screen && <TurnHint />}
+        {aiming && detail && easy && <div className="ez-where" role="status">{T("ez.where")}</div>}
+        {save.status === "done" && save.clip && !save.share && !easy && (
           <div className={`toast glass${(copied && wifiOnly) || save.clip.missing ? " flex-wrap" : ""}`} role="status">
             <span className={club ? "toast-check max-[380px]:hidden!" : "toast-check"}>
               <Check className="h-4 w-4" aria-hidden strokeWidth={3} />
@@ -3006,7 +3135,7 @@ export function ReplayConsole({
               className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
               style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)", order: half(cam.path) === 1 ? 1 : undefined }}
             >
-              <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail} label={camLabel(lang, cam.label)}>
+              <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail} aim={easy && detail ? () => setAiming(false) : undefined} label={camLabel(lang, cam.label)}>
                 {/* the player attaches the stream itself (hls.js or the
                     browser's HLS); React never sets src */}
                 <video
@@ -3035,7 +3164,7 @@ export function ReplayConsole({
                 {shown && !previewOn && drawnOn(cam.path) && overlays.drawings && visibleFlight && view &&
                   !(isMoment(view.call) && gameDrawnOn(cam.path)) &&
                   <Flight review={view} path={cam.path} player={getPlayer} frames={!gameDrawnOn(cam.path)} lines={!ov}/>}
-                {wall!==null && <Ink wall={wall} fps={shownFps(cam.path)} enabled={writing} visible={shown && overlays.drawings && !previewOn}/>}
+                {wall!==null && <Ink wall={wall} fps={shownFps(cam.path)} enabled={writing} visible={shown && overlays.drawings && !previewOn} onDrawn={() => setInkedAt(wall)}/>}
                 {/* the keyframe of the moment this camera is loading (a jump, the opening, a camera shown again, the
                     bar under a finger), over its old picture -- of another moment -- and the drawings: zoomed with
                     the picture, see-through until it has loaded, gone the moment the camera shows its own frame
@@ -3191,6 +3320,29 @@ export function ReplayConsole({
           paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))",
         }}
       >
+        {easy && (
+          <EasyDeck
+            ready={ready}
+            playing={ui.playing}
+            rate={rate}
+            closer={detail}
+            saving={save.status === "saving"}
+            again={againAt}
+            chosen={rally?.key ?? null}
+            wall={wall}
+            newest={ui.until}
+            rallies={near}
+            onAgain={again}
+            onRally={chooseRally}
+            onPlay={togglePlay}
+            onSlow={() => changeRate(rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1)}
+            onCloser={closer}
+            onSave={saveNow}
+            onMore={() => deck(true)}
+            onDrag={{ start: onScrubStart, to: onScrub, end: (ms) => onCommit(ms) }}
+          />
+        )}
+        {!easy && <>
         {!sideways && actions}
         {/* (the rows keep their place while the moment, the game and its marks load: "--:--", never the 4 h
             buffer's length as the match clock, and no jump under a finger -- UX C138) */}
@@ -3446,13 +3598,14 @@ export function ReplayConsole({
             </div>
           </div>
         </div>
+        </>}
 
         {save.status === "error" && !screen && !sheet && (
           <div className="text-sm" style={{ color: "var(--danger-text)" }}>
             {T("rc.couldNotSave", { msg: afterColon(lang, save.msg ?? "") })}
           </div>
         )}
-        <details className="rd-help hidden md:desk:block short:!hidden"><summary aria-label={T("rc.helpAria")}><Info size={16}/></summary>
+        <details className={`rd-help hidden ${easy ? "" : "md:desk:block"} short:!hidden`}><summary aria-label={T("rc.helpAria")}><Info size={16}/></summary>
         <p className="text-xs" style={{ color: "var(--muted)" }}>
           {T("rc.help")}
         </p></details>
@@ -3469,6 +3622,7 @@ export function ReplayConsole({
           stretch={sheet.stretch}
           one={!many}
           busy={save.status === "saving"}
+          inked={inkedAt !== null && Math.abs(inkedAt - sheet.center) < CLIP_MAX_MS}
           failed={save.status === "error" ? afterColon(lang, save.msg ?? "") : null}
           onCancel={closeSheet}
           onSave={(label, len) => void saveMoment(label, len)}
@@ -3477,6 +3631,7 @@ export function ReplayConsole({
       {save.status === "done" && save.clip && save.share && (
         <QrSheet share={save.share} until={save.clip.shareUntil} clip={save.clip} onDone={() => setSave({ status: "idle" })} />
       )}
+      {save.status === "done" && save.clip && !save.share && easy && <KeepSheet clip={save.clip} camera={shownCams[0]?.path} onClose={() => setSave({ status: "idle" })} />}
     </div>
   );
 }

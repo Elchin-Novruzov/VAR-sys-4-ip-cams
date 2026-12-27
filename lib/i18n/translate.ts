@@ -101,3 +101,8 @@ export function camLabel<T extends string | undefined>(lang: Lang, label: T): T 
         : rest;
   return (prefix + out) as T;
 }
+
+/** A club's name with the number of its branch in the visitor's language ("Padel Center Baku · Branch 2"): the only word of ours in it. */
+export function clubLabel(lang: Lang, club: string): string {
+  return club.replace(/\bBranch (?=\d+$)/, { en: "Branch", ru: "Филиал", az: "Filial" }[lang] + "\u00a0");
+}

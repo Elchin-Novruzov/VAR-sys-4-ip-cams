@@ -1,0 +1,125 @@
+/* The court's name as the way to the other courts (components/court-switch.tsx). */
+.ct-switch {
+  position: relative;
+  display: flex;
+  min-width: 0;
+}
+.ct-name {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: none;
+  text-align: left;
+}
+.ct-name:hover,
+.ct-name[aria-expanded="true"] {
+  background: var(--panel-2);
+}
+.ct-name svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: var(--accent);
+  transition: transform 0.15s;
+}
+.ct-name[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.ct-list {
+  position: absolute;
+  z-index: 45;
+  top: calc(100% + 6px);
+  left: -6px;
+  display: grid;
+  min-width: 190px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: var(--panel);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+.ct-switch .ct-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 48px;
+  padding: 3px 12px 0;
+  border: 0;
+  border-radius: 11px;
+  font: 400 22px/1 var(--display);
+  font-size: 22px !important;
+}
+.ct-list a:hover {
+  background: var(--panel-2);
+}
+.ct-list a[aria-current] {
+  color: var(--accent);
+}
+.ct-switch .ct-list .ct-all {
+  justify-content: flex-start;
+  gap: 9px;
+  margin-top: 5px;
+  padding-top: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 11px 11px;
+  color: var(--muted);
+  font: 600 15px/1 var(--font-inter, Inter), system-ui, sans-serif;
+  font-size: 15px !important;
+}
+.ct-list svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+/* the whole deck on a phone, with a way back and a list of cameras in the same line: the sign is what there is no room for */
+@media (max-width: 650px) {
+  .rd-console:not(.rd-easy) .rd-top:has(.rd-extras) > a + .ct-switch .ct-name svg {
+    display: none;
+  }
+}
+/* the club's standing screen (`--u` = a 720th of its width) */
+@media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
+  .ct-name svg {
+    width: calc(22 * var(--u));
+    height: calc(22 * var(--u));
+  }
+  .ct-list {
+    min-width: calc(260 * var(--u));
+  }
+  .ct-switch .ct-list a {
+    min-height: calc(64 * var(--u));
+    font-size: calc(30 * var(--u)) !important;
+  }
+  .ct-switch .ct-list .ct-all {
+    font-size: calc(18 * var(--u)) !important;
+  }
+}
+/* (its height in the layer of the touch screen's own 44 px, which are !important: app/globals.css) */
+@layer base {
+  @media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
+    .ct-switch .ct-name {
+      min-height: calc(50 * var(--u)) !important;
+    }
+  }
+}
+@media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
+  .ct-name {
+    min-height: 36px;
+  }
+  /* (the whole deck needs the line for its tools; the players' one has room for the name) */
+  .rd-console.rd-easy .rd-top .ct-name .display {
+    display: block;
+  }
+  .ct-list {
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+    max-width: none;
+  }
+}
