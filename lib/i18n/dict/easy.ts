@@ -11,6 +11,8 @@ export const EASY = {
   "ez.whole": { en: "Whole court", ru: "Весь корт", az: "Bütün kort" },
   "ez.where": { en: "Touch the place you want to see", ru: "Коснитесь места, которое хотите рассмотреть", az: "Baxmaq istədiyiniz yerə toxunun" },
   "ez.save": { en: "Save to my phone", ru: "Сохранить на телефон", az: "Telefonumda saxla" },
+  "ez.toPhone": { en: "To my phone", ru: "На телефон", az: "Telefona" },
+  "ez.moreShort": { en: "More", ru: "Ещё", az: "Daha çox" },
   "ez.earlier": { en: "Choose a point", ru: "Выберите розыгрыш", az: "Epizodu seçin" },
   "ez.more": { en: "More tools", ru: "Другие инструменты", az: "Digər alətlər" },
   "ez.moreWhat": { en: "frame by frame, drawing, go to a time", ru: "покадрово, рисование, переход ко времени", az: "kadr-kadr baxış, rəsm, vaxta keçid" },

@@ -49,7 +49,14 @@ export function ZoomPan({ children, className = "", skip, detail = false, aim, l
     if (!el || s === 1) return { s: 1, x: 0, y: 0 };
     const w = el.clientWidth;
     const h = el.clientHeight;
-    return { s, x: Math.min(0, Math.max(w - w * s, x)), y: Math.min(0, Math.max(h - h * s, y)) };
+    // the edges are the picture's, not the place's: over and under a picture in a taller place (or beside it in a wider one) there is nothing to see
+    const v = el.querySelector("video");
+    const k = v?.videoWidth ? Math.min(w / v.videoWidth, h / v.videoHeight) : 0;
+    const within = (at: number, room: number, size: number) => {
+      const before = (room - size) / 2;
+      return size * s <= room ? (room - room * s) / 2 : Math.min(-before * s, Math.max(room - (before + size) * s, at));
+    };
+    return { s, x: within(x, w, k ? v!.videoWidth * k : w), y: within(y, h, k ? v!.videoHeight * k : h) };
   };
 
   const zoomAt = (factor: number, cx: number, cy: number) => {

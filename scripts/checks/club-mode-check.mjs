@@ -3472,7 +3472,7 @@ async function fiveKeys() {
   const goes = (page, from, to) => until(async () => { const n = await second(page); return n >= from && n <= to; }, 5000);
   /** What a finger cannot use, or an eye not read: a key off the screen or under something, lower than `least`, words over its edge. */
   const wrong = (page, least) => page.evaluate((least) => {
-    const odd = [], keys = [...document.querySelectorAll(".ez-key, .ez-more, .ez-point")].filter((e) => e.offsetParent);
+    const odd = [], keys = [...document.querySelectorAll(".ez-key, .ez-again, .ez-point")].filter((e) => e.offsetParent);
     if (document.querySelectorAll(".ez-key").length !== 5) odd.push(`${document.querySelectorAll(".ez-key").length} keys`);
     if (document.documentElement.scrollWidth > innerWidth) odd.push("slides sideways");
     for (const e of keys) {
@@ -3490,7 +3490,7 @@ async function fiveKeys() {
     for (const lang of ["en", "ru", "az"]) {
       const page = await open(NOW, { lang, size: [390, 844] });
       await page.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
-      await table(`a phone (${lang}): five keys, each in reach, its words inside`, [[360, 640], [375, 667], [390, 664], [390, 844], [430, 932]], async (w, h) => { await page.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `five_${lang}_${w}x${h}.png`) }); } return [`${w} x ${h}`, await wrong(page, 52)]; });
+      await table(`a phone (${lang}): five keys, each in reach, its words inside`, [[360, 640], [375, 667], [390, 664], [390, 844], [430, 932], [844, 390]], async (w, h) => { await page.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `five_${lang}_${w}x${h}.png`) }); } return [`${w} x ${h}`, await wrong(page, h < 500 ? 44 : 52)]; });
       await page.context().close();
       const screen = await open(NOW, { lang, size: [720, 1280], who: SCREEN });
       await screen.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
@@ -3502,8 +3502,8 @@ async function fiveKeys() {
     const page = await open(NOW, { size: [390, 844] });
     await page.locator(".ez-point").nth(2).waitFor({ timeout: 8000 }).catch(() => {});
     const named = await page.locator(".ez-point").evaluateAll((all) => all.map((e) => /\d+–\d+/.exec(e.innerText)?.[0]).join());
-    check(named === "30–15,15–15,15–0", "the points somebody touched, the newest first", named);
-    await page.locator(".ez-point").first().click();
+    check(named === "15–0,15–15,30–15", "the points somebody touched, in the order they were played", named);
+    await page.locator(".ez-point").last().click();
     check(!!(await goes(page, 60, 62)), "one of them: from where its rally can have begun, ten seconds before the touch before it", String(await second(page)));
     await page.locator(".ez-point").nth(1).click();
     check(!!(await goes(page, 45, 47)), "and the one before: 25 seconds before its touch", String(await second(page)));
@@ -3538,7 +3538,7 @@ async function fiveKeys() {
 
     // ---- on the court's screen it is the next group's again, and the clip comes as a code
     const glass = await open(NOW, { size: [720, 1280], who: SCREEN });
-    await glass.locator(".ez-point").first().click();
+    await glass.locator(".ez-point").last().click();
     await goes(glass, 60, 62);
     await glass.locator(".ez-save").click();
     check(await glass.locator(".qr-over svg, .qr-over img").first().waitFor({ timeout: 25_000 }).then(() => true, () => false), "a clip saved on the court's screen comes as a code for the phone");

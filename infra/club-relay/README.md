@@ -142,3 +142,8 @@ lives and it is gitignored.
 
 Stop: end the scheduled task, or `Get-Process ffmpeg | Stop-Process`. Change
 a camera: edit `relay.env`, restart the task. Logs: `C:\padel-relay\logs\`.
+
+**Only the picture, no sound:** the line `SOUND=off` in `relay.env` (both the
+Windows relay and the Pi's know it), then restart. Branch 2 runs so since 28
+December 2026. Without the line the sound goes along; the match analytics needs
+it to find the rallies.

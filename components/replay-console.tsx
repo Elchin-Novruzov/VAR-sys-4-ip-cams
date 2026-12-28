@@ -2816,6 +2816,9 @@ export function ReplayConsole({
       data-plays={ui.playing && !atLive ? "" : undefined}
       // how many pictures share the page (upright-replay.css: the court's standing screen gives the keys what they leave)
       data-panes={fullShown ? 1 : modelOpen ? "3d" : shownCams.length}
+      // (the players' keys: how many cameras the court has, and whether one of them is looked at closer; easy-deck.css)
+      data-cams={here.length}
+      data-closer={easy && detail ? "" : undefined}
       // (not known before the scripts run on a phone: the style sheet leaves the deck's place empty until then)
       data-deck={awake || screen ? (easy ? "easy" : "all") : undefined}
       className={`console rd-console ${easy?"rd-easy":""} ${modelOpen?"rd-has-model":""} ${bare?"rd-bare":""} flex flex-col overflow-y-auto select-none ${covers ? "fixed inset-0 z-[60]" : ""}`}
@@ -2829,7 +2832,7 @@ export function ReplayConsole({
           camera switch wraps to its own full-width row with equal buttons */}
       <div
         className={`rd-top ${lone ? "rd-lone" : ""} shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
-        style={{ borderBottom: "1px solid var(--line)" }}
+        style={easy ? undefined : { borderBottom: "1px solid var(--line)" }}
       >
         {/* (a phone needs the room: there the court's name opens the list of the courts) */}
         {(!screen || fromLive) && !(phone && courts && courts.length > 1 && !toGame && !fromLive) && <WayBack
@@ -3133,7 +3136,7 @@ export function ReplayConsole({
                 tileRefs.current[cam.path] = el;
               }}
               className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
-              style={{ background: "#000", border: isFull ? "none" : "1px solid var(--line)", order: half(cam.path) === 1 ? 1 : undefined }}
+              style={{ background: "#000", border: isFull || easy ? "none" : "1px solid var(--line)", order: half(cam.path) === 1 ? 1 : undefined }}
             >
               <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail} aim={easy && detail ? () => setAiming(false) : undefined} label={camLabel(lang, cam.label)}>
                 {/* the player attaches the stream itself (hls.js or the
@@ -3315,8 +3318,8 @@ export function ReplayConsole({
       <div
         className="rd-controls shrink-0 px-2 sm:px-3 pt-1.5 sm:pt-2 space-y-1.5 sm:space-y-2"
         style={{
-          borderTop: "1px solid var(--line)",
-          background: "var(--panel)",
+          borderTop: easy ? undefined : "1px solid var(--line)",
+          background: easy ? undefined : "var(--panel)",
           paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))",
         }}
       >
@@ -3327,6 +3330,7 @@ export function ReplayConsole({
             rate={rate}
             closer={detail}
             saving={save.status === "saving"}
+            phone={phone}
             again={againAt}
             chosen={rally?.key ?? null}
             wall={wall}

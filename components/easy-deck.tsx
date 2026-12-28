@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Loader2, Pause, Play, RotateCcw, ScanSearch, SlidersHorizontal, Smartphone, ZoomOut } from "lucide-react";
+import { Ellipsis, Loader2, Pause, Play, RotateCcw, Smartphone, ZoomIn, ZoomOut } from "lucide-react";
 import { courtHeaders } from "@/lib/court-screen";
 import { useT } from "@/lib/i18n/client";
 import type { TFn } from "@/lib/i18n/translate";
@@ -15,6 +15,10 @@ import "./easy-deck.css";
  * phone; the referees' whole deck is behind "More tools", one touch away and one touch back. On a court's own screen and on phones; tablets and
  * computers have the whole deck, as the founder decided. It asks nothing of the player that the whole deck does not: the console
  * (components/replay-console.tsx) does the work, this only draws the keys.
+ *
+ * Its look is the START page's (28 December 2026, the founder: "minimalistic, modern, expensive looking like the game start page"; the court
+ * website's static/start.css says the rules): near-black, Inter, three strengths of white, what is chosen is white, no boxes. The one thing with a
+ * colour is what one comes here for: the last rally again.
  */
 const PHONE = "(max-width: 639px), (max-height: 520px) and (min-width: 480px) and (orientation: landscape)";
 export const usePhone = () => useMedia(PHONE);
@@ -76,6 +80,8 @@ export type EasyProps = {
   rate: number;
   closer: boolean;
   saving: boolean;
+  /** It is drawn on the player's own phone. */
+  phone: boolean;
   /** What "again" plays, and the moment on screen; `newest`: the last one there is. */
   again: { from: number; to: number; rally: Rally | null } | null;
   chosen: string | null;
@@ -97,54 +103,39 @@ export type EasyProps = {
 export function EasyDeck(p: EasyProps) {
   const t = useT();
   const off = !p.ready;
+  const [again, ago] = [p.chosen ?? p.again?.rally?.key, (r: Rally) => (p.newest === null ? "" : agoWords(p.newest - r.at, t))];
+  /** A round key with its word under it. `full`: what it says to whoever does not see it, where the word is short. */
+  const key = (name: string, icon: ReactNode, word: string, press: () => void, more?: { on?: boolean; full?: string; rest?: boolean }) => (
+    <button type="button" className={`ez-key ez-${name}`} onClick={press} disabled={more?.rest ?? off} aria-pressed={more?.on} aria-label={more?.full} title={more?.full}>
+      <i>{icon}</i>
+      <span>{word}</span>
+    </button>
+  );
   return (
     <div className="ez" data-easy>
       <EasyLine {...p} />
-      <div className="ez-keys">
-        <button type="button" className="ez-key ez-again" onClick={p.onAgain} disabled={off}>
-          <RotateCcw aria-hidden strokeWidth={2.6} />
-          <span>{t(p.chosen ? "ez.againThis" : "ez.again")}</span>
-        </button>
-        <button type="button" className="ez-key ez-play" onClick={p.onPlay} disabled={off}>
-          {p.playing ? <Pause aria-hidden fill="currentColor" strokeWidth={0} /> : <Play aria-hidden fill="currentColor" strokeWidth={0} />}
-          <span>{t(p.playing ? "c.pause" : "c.play")}</span>
-        </button>
-        <button type="button" className="ez-key ez-slow" onClick={p.onSlow} disabled={off} aria-pressed={p.rate !== 1}>
-          {/* the slow motion sign of a recorder's keys: a bar and an arrow */}
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-            <rect x="3.5" y="4.5" width="3.4" height="15" rx="1" />
-            <path d="M10 5.6c0-.9 1-1.5 1.8-1l10 6.4c.7.5.7 1.5 0 2l-10 6.4c-.8.5-1.8-.1-1.8-1z" />
-          </svg>
-          <span>{t(p.rate < 0.5 ? "ez.slower" : "ez.slow")}</span>
-          <i aria-hidden data-on={p.rate === 1 ? 0 : p.rate < 0.5 ? 2 : 1} />
-        </button>
-        <button type="button" className="ez-key ez-closer" onClick={p.onCloser} disabled={off} aria-pressed={p.closer}>
-          {p.closer ? <ZoomOut aria-hidden strokeWidth={2} /> : <ScanSearch aria-hidden strokeWidth={2} />}
-          <span>{t(p.closer ? "ez.whole" : "ez.closer")}</span>
-        </button>
-        <button type="button" className="ez-key ez-save" onClick={p.onSave} disabled={off || p.saving}>
-          {p.saving ? <Loader2 className="animate-spin" aria-hidden /> : <Smartphone aria-hidden strokeWidth={2.2} />}
-          <span>{t(p.saving ? "rc.saving" : "ez.save")}</span>
-        </button>
-      </div>
       {p.rallies.length > 0 && (
-        <div className="ez-points" role="group" aria-label={t("ez.earlier")}>
-          <span className="ez-label">{t("ez.earlier")}</span>
-          <div className="no-scrollbar">
-            {p.rallies.map((r) => (
-              <button key={r.key} type="button" className={`ez-point${r.team ? ` is-${r.team.toLowerCase()}` : ""}`} aria-pressed={(p.chosen ?? p.again?.rally?.key) === r.key} onClick={() => p.onRally(r)} disabled={off}>
-                <b className="display">{r.score || "·"}</b>
-                <small>{p.newest === null ? "" : agoWords(p.newest - r.at, t)}</small>
-              </button>
-            ))}
-          </div>
+        <div className="ez-points no-scrollbar" role="group" aria-label={t("ez.earlier")}>
+          {/* (the oldest first, as on the line over them) */}
+          {[...p.rallies].reverse().map((r) => (
+            <button key={r.key} type="button" className={`ez-point${r.team ? ` is-${r.team.toLowerCase()}` : ""}`} aria-pressed={again === r.key} aria-label={`${r.score || t("ez.earlier")}, ${ago(r)}`} onClick={() => p.onRally(r)} disabled={off}>
+              <b>{r.score || "·"}</b>
+              <small>{ago(r)}</small>
+            </button>
+          ))}
         </div>
       )}
-      <button type="button" className="ez-more" onClick={p.onMore}>
-        <SlidersHorizontal aria-hidden />
-        <b>{t("ez.more")}</b>
-        <span>{t("ez.moreWhat")}</span>
+      <button type="button" className="ez-again" onClick={p.onAgain} disabled={off}>
+        <RotateCcw aria-hidden strokeWidth={2} />
+        <span>{t(p.chosen ? "ez.againThis" : "ez.again")}</span>
       </button>
+      <div className="ez-keys">
+        {key("play", p.playing ? <Pause aria-hidden fill="currentColor" strokeWidth={0} /> : <Play aria-hidden fill="currentColor" strokeWidth={0} />, t(p.playing ? "c.pause" : "c.play"), p.onPlay)}
+        {key("slow", <b>{p.rate < 0.5 ? "¼" : "½"}</b>, t("ez.slow"), p.onSlow, { on: p.rate !== 1, full: t(p.rate < 0.5 ? "ez.slower" : "ez.slow") })}
+        {key("closer", p.closer ? <ZoomOut aria-hidden strokeWidth={1.7} /> : <ZoomIn aria-hidden strokeWidth={1.7} />, t(p.closer ? "ez.whole" : "ez.closer"), p.onCloser, { on: p.closer })}
+        {key("save", p.saving ? <Loader2 className="animate-spin" aria-hidden /> : <Smartphone aria-hidden strokeWidth={1.7} />, t(p.saving ? "rc.saving" : p.phone ? "c.save" : "ez.toPhone"), p.onSave, { full: t(p.saving ? "rc.saving" : "ez.save"), rest: off || p.saving })}
+        {key("more", <Ellipsis aria-hidden strokeWidth={2.2} />, t("ez.moreShort"), p.onMore, { full: `${t("ez.more")}: ${t("ez.moreWhat")}`, rest: false })}
+      </div>
       {p.children}
     </div>
   );
@@ -167,6 +158,8 @@ function EasyLine({ again, wall, newest, ready, onDrag }: EasyProps) {
   let to = Math.min(newest, Math.max(at, (again?.to ?? newest) + 8000));
   if (newest - to < 40_000) to = newest;
   if (to - from < 20_000) from = to - 20_000;
+  const began = agoWords(newest - from, t);
+  const ends = newest - to < 3000 ? t("ez.now") : agoWords(newest - to, t);
   const pct = (ms: number) => Math.min(100, Math.max(0, (100 * (ms - from)) / (to - from)));
   const timeAt = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -187,6 +180,7 @@ function EasyLine({ again, wall, newest, ready, onDrag }: EasyProps) {
   };
   return (
     <div className="ez-line">
+      <span aria-hidden>{began}</span>
       <div
         ref={box}
         className="ez-rail"
@@ -212,10 +206,8 @@ function EasyLine({ again, wall, newest, ready, onDrag }: EasyProps) {
         <i className="ez-played" style={{ left: `${pct(Math.max(from, Math.min(again?.from ?? from, at)))}%`, right: `${100 - pct(at)}%` }} />
         <i className="ez-head" style={{ left: `${pct(at)}%` }} />
       </div>
-      <div className="ez-ends" aria-hidden>
-        <span>{agoWords(newest - from, t)}</span>
-        <span>{newest - to < 3000 ? t("ez.now") : agoWords(newest - to, t)}</span>
-      </div>
+      {/* ("3 min ago" at both ends says nothing) */}
+      {ends !== began && <span aria-hidden>{ends}</span>}
     </div>
   );
 }

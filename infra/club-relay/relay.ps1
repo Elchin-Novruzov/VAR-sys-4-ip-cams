@@ -64,8 +64,11 @@ foreach ($pair in $cfg["CAMERAS"].Split(",")) {
   $dst = "rtmp://$($cfg['SERVER']):1935/${path}?user=cam&pass=$($cfg['PUBLISH_PASS'])"
   $log = Join-Path $logDir "$path.log"
 
-  $jobs += Start-Job -Name $path -ArgumentList $src, $dst, $log, $path -ScriptBlock {
-    param($src, $dst, $log, $path)
+  $jobs += Start-Job -Name $path -ArgumentList $src, $dst, $log, $path, "$($cfg['SOUND'])" -ScriptBlock {
+    param($src, $dst, $log, $path, $sound)
+    # SOUND=off in relay.env: only the picture leaves the club, the camera's
+    # microphone stays behind (2026-12-28).
+    $codec = @("-c", "copy"); if ($sound -eq "off") { $codec += "-an" }
     while ($true) {
       $t = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
       Add-Content -Path $log -Value "[$t] starting ffmpeg for $path"
@@ -78,15 +81,16 @@ foreach ($pair in $cfg["CAMERAS"].Split(",")) {
       # ffmpegs kept "running" and sent nothing for 28 h (found 2026-12-02).
       $p = Start-Process -FilePath "ffmpeg" -NoNewWindow -Wait -PassThru `
         -RedirectStandardError $err `
-        -ArgumentList @("-hide_banner", "-loglevel", "warning", "-nostdin",
-                        "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", $src,
-                        "-c", "copy", "-f", "flv", "-rw_timeout", "15000000", $dst)
+        -ArgumentList (@("-hide_banner", "-loglevel", "warning", "-nostdin",
+                         "-rtsp_transport", "tcp", "-timeout", "10000000", "-i", $src) + $codec +
+                       @("-f", "flv", "-rw_timeout", "15000000", $dst))
       if (Test-Path $err) { Get-Content $err | Add-Content -Path $log; Remove-Item $err -Force }
       $t = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
       Add-Content -Path $log -Value "[$t] ffmpeg exited with code $($p.ExitCode); restarting in 3 s"
       Start-Sleep -Seconds 3
     }
   }
+  if ($cfg["SOUND"] -eq "off") { Write-Host "[$path] picture only, no sound" }
   Write-Host "[$path] NVR $($cfg['NVR_IP']) channel $ch  ->  rtmp://$($cfg['SERVER']):1935/$path   (log: $log)"
 }
 

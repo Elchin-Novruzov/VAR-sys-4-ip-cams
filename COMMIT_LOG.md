@@ -3,7 +3,26 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
-## 2026-12-28 — Back on every page (NOT deployed yet)
+## 2026-12-28 — The players' five keys in the look of the START page (NOT deployed)
+
+The founder: the simple control panel should be minimalistic, modern and expensive, like the court website's START page. On the branch `mirror-and-deck`.
+
+- **One accent:** "Last rally again" is the only lime thing. Under it five round keys with a word each: Pause, Slow, Closer, To my phone (on a phone: Save), More. What is on is white.
+- **The touched points are plain figures**, in the order they were played (before: boxes, the newest first); the one that is shown is white. The time line is one thin line with "2 min ago" and "now" at its ends.
+- **Both pictures go from edge to edge** on the court's screen, and "Closer" fills the whole place of the two (`components/zoom-pan.tsx`: the picture's edges count, not the place's, so no black bars come into view).
+- **Around them, the same look:** the way back, the large time, the notes (a dot and words, no box), the code for the phone as a page of its own, the sheet of a saved clip, the phone's menu over the replay.
+- The referees' whole deck behind "More" is as it was, and tablets and computers without a court's login open with it, as before.
+- `components/easy-deck.css` is 340 lines shorter than it was. New words: `ez.toPhone`, `ez.moreShort`.
+- Checks: type check, lint, build; `club-mode-check.mjs` parts 14, 16-19, 21, 22, 24 and 25 (347 steps, none failed). Part 25 knows the new order of the points and looks at a phone on its side too. Looked at with today's recording of Kort 2 and a practice score: the court's screen, three phone sizes, a tablet lying and upright, EN / RU / AZ. One camera made large, and the whole deck behind "More", were tried by the script only. **Not yet used on the real screen.**
+
+## 2026-12-28, 11:34 — The relay can leave the sound out (`SOUND=off`), and branch 2's does
+
+On the founder's words. `infra/club-relay/relay.ps1` and `pi/padel-var-cam`: with `SOUND=off` in `relay.env` only the picture is sent (`-c copy -an`); without the line nothing changes. Running on branch 2's computer since 11:34; every recording of its four cameras since then
+has no sound. The site needs no change and was not deployed: its index reads the pictures only, and the change is one ordinary break in the timeline.
+
+## 2026-12-28, 10:13 — DEPLOYED: Back on every page
+
+Public `090bbb4` = padel-full `d328b75`; only `web` was replaced (92 s); the way back on the server: the image `infra-web:before-20261228b`.
 
 The founder's wish. `components/page-back.tsx`, drawn by `app/(dashboard)/layout.tsx` on Clips, a clip, Cameras, Accounts and the choice of a camera in Replay: to the page one came from, else to the start. The live page is the first page and has none; a court in Replay has its own way back.
 Words `c.back` in EN / RU / AZ. Type check and build pass.

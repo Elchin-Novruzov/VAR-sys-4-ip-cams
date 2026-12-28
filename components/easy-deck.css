@@ -1,539 +1,184 @@
-/* The replay's five keys for players (components/easy-deck.tsx): a phone first, then a court's tablet on its side (one row), then the court's own
-   standing screen (720 x 1280, `--u` = a 720th of its width, as in upright-replay.css). Lime has the one job it has everywhere: the main key. */
-.ez {
-  --k: 1px;
-  display: grid;
-  gap: calc(9 * var(--k));
-  padding: calc(4 * var(--k)) calc(4 * var(--k)) calc(2 * var(--k));
+/* The replay for players (components/easy-deck.tsx) and the page round it, in the look of the court website's START page (its static/start.css says the
+   rules, 28 December 2026): near-black, Inter, three strengths of white, no boxes, borders or glows. What is chosen is white, what is not is grey. Lime is the
+   one key one comes here for. Every measure is a token; each screen sets the tokens: a phone first, then a tablet, then the court's own standing screen. */
+.rd-easy, .screen-frame .screen-bar, .rd-console .ez-less {
+  --t1: #f4f4f1; --t2: rgba(244, 244, 241, .6); --t3: rgba(244, 244, 241, .42); --hair: rgba(244, 244, 241, .16); --lime: #d2ff4a; --ink: #08090a;
 }
-.ez-keys {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: calc(8 * var(--k));
+.rd-easy {
+  --pad: 16px; --clock: 24px; --s: 14px; --pts: 26px; --go: 58px; --round: 50px; --word: 12.5px; --gap: 12px; --head: 16px;
+  background: var(--ink); color: var(--t1); letter-spacing: -.011em; font-variant-numeric: tabular-nums;
 }
-.ez .ez-key {
-  grid-column: span 2;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: calc(9 * var(--k));
-  min-width: 0;
-  --h: calc(62 * var(--k));
-  padding: 0 calc(8 * var(--k));
-  border: 1px solid var(--line-strong);
-  border-radius: calc(14 * var(--k));
-  background: var(--panel-2);
-  color: var(--text);
-  --fs: calc(21 * var(--k));
-  font: 400 1em / 1.02 var(--display);
-  letter-spacing: 0.015em;
-  text-align: left;
-  position: relative;
-  overflow: hidden;
-  touch-action: manipulation;
-  transition: transform 0.1s, background 0.15s, border-color 0.15s;
-}
-.ez .ez-key:active:not(:disabled) {
-  transform: scale(0.975);
-}
-.ez .ez-key:disabled {
-  opacity: 0.5;
-}
-.ez-key svg {
-  flex: none;
-  width: calc(24 * var(--k));
-  height: calc(24 * var(--k));
-}
-.ez-key span {
-  min-width: 0;
-  padding-top: 0.1em; /* Bebas sits high in its line */
-  text-wrap: balance;
-}
-.ez .ez-again {
-  grid-column: 1 / -1;
-  --h: calc(66 * var(--k));
-  border-color: transparent;
-  background: var(--accent);
-  color: var(--on-accent);
-  --fs: calc(28 * var(--k));
-}
-@media (max-width: 639px) {
-  :root:lang(ru) .ez .ez-again {
-    --fs: 24px; /* (on one line at 390 px) */
-  }
-}
-.ez-again svg {
-  width: calc(30 * var(--k));
-  height: calc(30 * var(--k));
-}
-.ez .ez-play {
-  border-color: transparent;
-  background: var(--text);
-  color: var(--bg);
-}
-.ez .ez-key[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--panel-2);
-  color: var(--accent);
-}
-/* how slow: one bar, two bars along the key's lower edge */
-.ez-slow i {
-  position: absolute;
-  inset: auto 0 0 0;
-  height: calc(5 * var(--k));
-  background: linear-gradient(90deg, var(--accent) 0 calc(50% - 2px), transparent 0 calc(50% + 2px), var(--accent) 0);
-}
-.ez-slow i[data-on="0"] {
-  opacity: 0;
-}
-.ez-slow i[data-on="1"] {
-  clip-path: inset(0 50% 0 0);
-}
-.ez .ez-save {
-  grid-column: 1 / -1;
-  --h: calc(58 * var(--k));
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--accent-2));
-  background: var(--accent-2);
-  color: var(--on-accent-2);
-  --fs: calc(23 * var(--k));
-}
+body:has(.rd-easy) { background: #08090a; }
+.ez { display: flex; flex-direction: column; gap: var(--gap); }
+.ez button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.ez button:focus-visible { outline: 2px solid var(--t1); outline-offset: 4px; border-radius: 8px; }
+.ez button:disabled { opacity: .4; }
 
-/* (their sizes as two words, written here once: a touch screen's own rules in app/globals.css, 44 px and 16 px for every button, are !important) */
+/* where the picture is: a hair, on it the rally, on that what has been shown */
+.ez-line { display: flex; align-items: center; gap: calc(var(--s) * .9); min-height: 44px; font-size: calc(var(--s) * .93); line-height: 1; color: var(--t3); white-space: nowrap; }
+.ez-line.is-empty { visibility: hidden; }
+.rd-console.rd-easy .ez .ez-rail { position: relative; flex: 1 1 auto; align-self: stretch; height: auto; cursor: pointer; touch-action: none; outline: none; }
+.ez-rail::before, .ez-rail i { content: ""; position: absolute; top: 50%; height: 3px; margin-top: -1.5px; border-radius: 2px; }
+.ez-rail::before { inset-inline: 0; background: var(--hair); }
+.ez-rail .ez-rally { background: rgba(244, 244, 241, .34); }
+.ez-rail .ez-played { background: var(--t1); }
+.ez-rail .ez-head { width: var(--head); height: var(--head); margin: calc(var(--head) / -2) 0 0 calc(var(--head) / -2); border-radius: 50%; background: var(--t1); transition: scale .15s; }
+.ez-rail:active .ez-head { scale: 1.3; }
+.ez-rail:focus-visible .ez-head { box-shadow: 0 0 0 5px rgba(244, 244, 241, .25); }
+
+/* the points one can choose: only numbers, as the minutes on START */
+.ez-points { display: flex; justify-content: space-between; gap: 18px; overflow-x: auto; }
+.ez .ez-point { flex: none; display: flex; align-items: baseline; gap: .4em; color: var(--t3); transition: color .2s; }
+.ez-point b { font-size: var(--pts); font-weight: 400; line-height: 1.25; letter-spacing: -.04em; }
+.ez-point small { display: none; font-size: var(--s); color: var(--t2); white-space: nowrap; }
+.ez .ez-point[aria-pressed="true"] { color: var(--t1); } .ez-point[aria-pressed="true"] b { font-weight: 500; }
+
+/* the last rally again */
+.ez .ez-again { display: flex; align-items: center; justify-content: center; gap: .55em; width: 100%; border-radius: calc(var(--go) / 2); padding: 0 1em; background: var(--lime); color: #0b0d06; font-weight: 600; letter-spacing: -.015em; line-height: 1.1; transition: transform .12s, opacity .25s; }
+.ez .ez-again:active:not(:disabled) { transform: scale(.985); } .ez .ez-again:focus-visible { border-radius: calc(var(--go) / 2); }
+.ez-again svg { flex: none; width: 1.1em; height: 1.1em; } .ez-again span { text-wrap: balance; }
+
+/* five round keys, each with its word */
+.ez-keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); justify-items: center; }
+.ez .ez-key { display: grid; justify-items: center; align-content: start; gap: calc(var(--round) * .14); width: 100%; min-width: 0; color: var(--t2); line-height: 1.2; }
+.ez-key i { display: grid; place-items: center; width: var(--round); height: var(--round); border-radius: 50%; background: rgba(244, 244, 241, .1); color: var(--t1); font-style: normal; transition: background .2s, color .2s, transform .12s; }
+.ez-key:active:not(:disabled) i { transform: scale(.94); background: rgba(244, 244, 241, .2); }
+.ez-key svg { width: 42%; height: 42%; } .ez-key b { font-size: calc(var(--round) * .4); font-weight: 500; line-height: 1; }
+.ez-key span { max-width: 100%; text-wrap: balance; text-align: center; }
+.ez .ez-key[aria-pressed="true"] { color: var(--t1); } .ez-key[aria-pressed="true"] i { background: var(--t1); color: var(--ink); }
+
+/* (sizes of letters and keys: a touch screen's own rules in app/globals.css, 44 px and 16 px for every button, are !important in this layer, and only the same
+   stands above them) */
 @layer base {
-  .console :is(.ez-key, .ez-point, .ez-more) {
-    min-width: 0 !important;
-    min-height: var(--h) !important;
-  }
-}
-:root :is(.ez-key, .ez-point, .ez-more) {
-  font-size: var(--fs) !important;
-}
+  :root .rd-console.rd-easy .ez .ez-point { min-width: 44px !important; min-height: 44px !important; font-size: var(--s) !important; }
+  :root .rd-console.rd-easy .ez .ez-again { min-height: var(--go) !important; font-size: calc(var(--go) * .305) !important; }
+  :root .rd-console.rd-easy .ez .ez-key { min-width: 0 !important; min-height: 0 !important; font-size: var(--word) !important; }
 
-/* the rally as a line */
-.ez-line {
-  min-height: calc(48 * var(--k));
-}
-.ez-line.is-empty {
-  opacity: 0;
-}
-.ez-rail {
-  position: relative;
-  height: calc(34 * var(--k));
-  cursor: pointer;
-  touch-action: none;
-  outline: none;
-}
-.ez-rail::before,
-.ez-rail i {
-  content: "";
-  position: absolute;
-  top: 50%;
-  height: calc(8 * var(--k));
-  margin-top: calc(-4 * var(--k));
-  border-radius: 99px;
-}
-.ez-rail::before {
-  inset-inline: 0;
-  background: var(--line);
-}
-.ez-rail .ez-rally {
-  background: color-mix(in srgb, var(--accent) 30%, var(--panel-2));
-}
-.ez-rail .ez-played {
-  background: var(--accent);
-}
-.ez-rail .ez-head {
-  width: calc(22 * var(--k));
-  height: calc(22 * var(--k));
-  margin: calc(-11 * var(--k)) 0 0 calc(-11 * var(--k));
-  border: calc(4 * var(--k)) solid var(--bg);
-  background: var(--accent);
-  box-shadow: 0 0 0 calc(2 * var(--k)) var(--accent);
-}
-.ez-rail:focus-visible .ez-head {
-  box-shadow: 0 0 0 calc(2 * var(--k)) var(--accent), 0 0 0 calc(9 * var(--k)) var(--accent-soft);
-}
-.ez-ends {
-  display: flex;
-  justify-content: space-between;
-  font-size: calc(13 * var(--k));
-  line-height: 1.1;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
+  /* the line over the pictures: the time as the page's title, how long ago, the score */
+  :root .rd-console.rd-easy .rd-top { display: flex !important; flex-wrap: nowrap !important; align-items: baseline !important; gap: 0 calc(var(--s) * .8) !important; min-height: 0 !important; padding: calc(var(--pad) * .2) var(--pad) calc(var(--pad) * .5) !important; background: none !important; }
+  :root .rd-console.rd-easy .rd-top [data-clock] { flex: none !important; min-width: 0 !important; font: 500 var(--clock)/1.15 var(--font-inter), system-ui, sans-serif !important; letter-spacing: -.04em !important; color: var(--t1) !important; }
+  :root .rd-console.rd-easy .rd-top .pill { min-height: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; color: var(--t2) !important; font: 400 var(--s)/1.3 var(--font-inter), system-ui, sans-serif !important; letter-spacing: -.011em !important; text-transform: none !important; }
+  :root .rd-console.rd-easy .rd-top .cs-chip { min-height: 44px !important; margin: 0 0 0 auto !important; padding: 0 !important; gap: calc(var(--s) * .55) !important; border: 0 !important; background: none !important; align-self: center !important; }
+  :root .rd-console.rd-easy .rd-top .cs-chip :is(.cs-cg, .cs-cp, .cs-set, .cs-now) { font-family: var(--font-inter), system-ui, sans-serif !important; letter-spacing: -.03em !important; border: 0 !important; padding: 0 !important; }
+  :root .rd-console.rd-easy .rd-top .cs-chip :is(.cs-cg, .cs-set, .cs-now) { font-size: var(--s) !important; font-weight: 400 !important; color: var(--t2) !important; }
+  :root .rd-console.rd-easy .rd-top .cs-chip .cs-cp { min-width: 1.25em !important; font-size: calc(var(--clock) * .92) !important; font-weight: 500 !important; color: var(--t1) !important; }
+  :root .rd-console.rd-easy .rd-top .cs-chip.is-now .cs-cp { color: var(--t2) !important; }
+  :root .rd-console.rd-easy .rd-top .cs-chip .cs-dash { color: var(--t3) !important; }
+  :root .rd-console.rd-easy .rd-top .cs-chip .cs-bar { width: 3px !important; height: calc(var(--clock) * .7) !important; }
 
-/* the points before it */
-.ez-points {
-  display: grid;
-  gap: calc(6 * var(--k));
-  min-width: 0;
-}
-.ez-label {
-  font-size: calc(13 * var(--k));
-  color: var(--muted);
-}
-.ez-points > div {
-  display: flex;
-  gap: calc(8 * var(--k));
-  overflow-x: auto;
-  scroll-snap-type: x proximity;
-}
-.ez .ez-point {
-  flex: 1 0 auto;
-  display: grid;
-  justify-items: start;
-  gap: calc(3 * var(--k));
-  min-width: calc(84 * var(--k));
-  --h: calc(52 * var(--k));
-  padding: calc(8 * var(--k)) calc(12 * var(--k)) calc(7 * var(--k)) calc(15 * var(--k));
-  border: 1px solid var(--line);
-  border-radius: calc(12 * var(--k));
-  background: linear-gradient(90deg, var(--team, var(--muted)) calc(4 * var(--k)), transparent 0), var(--panel);
-  scroll-snap-align: start;
-  touch-action: manipulation;
-}
-.ez-point.is-a {
-  --team: var(--team-a);
-}
-.ez-point.is-b {
-  --team: var(--team-b);
-}
-.ez-point b {
-  font-size: calc(21 * var(--k));
-  font-weight: 400;
-  line-height: 0.95;
-  font-variant-numeric: tabular-nums;
-}
-.ez-point small {
-  font-size: calc(12.5 * var(--k));
-  line-height: 1;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.ez .ez-point[aria-pressed="true"] {
-  border-color: var(--accent);
-}
+  /* the pictures reach from edge to edge, their names lie on them */
+  :root .rd-console.rd-easy .tiles { padding: 0 !important; gap: 2px !important; }
+  :root .rd-console.rd-easy .tile { border-radius: 0 !important; background: none !important; }
+  :root .rd-console.rd-easy .tile-label { left: 10px !important; top: 10px !important; min-height: 0 !important; padding: .32em .8em !important; border: 0 !important; border-radius: 99px !important; background: rgba(8, 9, 10, .62) !important; color: var(--t1) !important; font: 500 calc(var(--s) * .93)/1.3 var(--font-inter), system-ui, sans-serif !important; letter-spacing: -.011em !important; }
+  :root .rd-console.rd-easy .tile-full { right: 8px !important; bottom: 8px !important; width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important; padding: 0 !important; border: 0 !important; border-radius: 50% !important; background: rgba(8, 9, 10, .5) !important; color: var(--t1) !important; }
+  :root .rd-console.rd-easy .tile-full svg { width: 19px !important; height: 19px !important; stroke-width: 1.7 !important; }
+  :root .rd-console.rd-easy .rd-controls { display: block !important; padding: calc(var(--gap) * .5) var(--pad) max(var(--gap), env(safe-area-inset-bottom)) !important; background: none !important; }
 
-/* the whole deck, one touch away */
-.ez .ez-more {
-  display: flex;
-  align-items: center;
-  gap: calc(9 * var(--k, 1px));
-  min-width: 0;
-  --h: calc(44 * var(--k, 1px));
-  padding: 0 calc(6 * var(--k, 1px));
-  border: 0;
-  background: none;
-  color: var(--text);
-  text-align: left;
-  --fs: calc(15 * var(--k, 1px));
+  /* what has to be said: a dot and the words */
+  :root .rd-console.rd-easy .rd-note { min-height: 44px !important; padding: 0 var(--pad) !important; border: 0 !important; background: none !important; font-size: var(--s) !important; color: var(--t2) !important; }
+  :root .rd-console.rd-easy .rd-note > svg { display: none !important; }
+  :root .rd-console.rd-easy .rd-note::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--t3); }
+  :root .rd-console.rd-easy .rd-note.is-bad { color: var(--t1) !important; } :root .rd-console.rd-easy .rd-note.is-bad::before { background: #ff5a64; }
+  :root .rd-console.rd-easy .rd-note b { font: inherit !important; font-weight: 500 !important; color: var(--t1) !important; letter-spacing: inherit !important; }
 }
-.ez-more svg {
-  flex: none;
-  width: 1.25em;
-  height: 1.25em;
-  color: var(--accent);
-}
-/* the way back from the whole deck: the first of the row over the timeline. On a phone the score beside it leaves room for the sign alone */
-.rd-console .rd-actions .ez-less {
-  flex: none;
-  color: var(--text);
-}
-.rd-console .rd-actions .ez-less.ez-less svg {
-  display: block;
-  color: var(--accent);
-}
-@media (max-width: 650px) {
-  .rd-console .rd-actions:has(.cs-chip) .ez-less span,
-  .rd-console .rd-controls .rd-actions:has(.ez-less):has(.cs-chip) button:not(.ez-less, .cs-chip) svg {
-    display: none;
-  }
-}
-.ez-more b {
-  font-weight: 600;
-  white-space: nowrap;
-}
-.ez-more span {
-  flex: 1;
-  min-width: 0;
-  font-size: 0.86em;
-  line-height: 1.2;
-  text-wrap: balance;
-  color: var(--muted);
-}
-.ez :is(button):focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
+.rd-console.rd-easy :is(.rd-tabs, .rd-extras, .zoom-ctl) { display: none; }
+.rd-easy .rd-top .dot.live { width: 7px; height: 7px; }
 
 /* the word over the picture: touch where you want to look */
-.ez-where {
-  position: absolute;
-  z-index: 14;
-  left: 50%;
-  bottom: 14px;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 9px 16px;
-  border-radius: 999px;
-  background: rgba(8, 9, 8, 0.86);
-  border: 1px solid var(--accent);
-  font-size: 15px;
-  line-height: 1.2;
-  text-align: center;
-  pointer-events: none;
+.ez-where { position: absolute; z-index: 14; left: 50%; bottom: 14px; width: max-content; max-width: calc(100% - 24px); padding: .7em 1.2em; border-radius: 99px; background: rgba(8, 9, 10, .82); color: #f4f4f1; font-size: 15px; font-weight: 500; line-height: 1.2; text-align: center; pointer-events: none; transform: translateX(-50%); }
+
+/* the way back from the whole deck: the first of the row over the timeline. On a phone the score beside it leaves room for the sign alone */
+.rd-console .rd-actions .ez-less { flex: none; color: var(--text); }
+.rd-console .rd-actions .ez-less.ez-less svg { display: block; color: var(--accent); }
+@media (max-width: 650px) {
+  .rd-console .rd-actions:has(.cs-chip) .ez-less span, .rd-console .rd-controls .rd-actions:has(.ez-less):has(.cs-chip) button:not(.ez-less, .cs-chip) svg { display: none; }
 }
 
-/* the console round it: the picture as large as it can be, no row of views, and the page's own clock small */
-.rd-console.rd-easy .rd-tabs,
-.rd-console.rd-easy .rd-extras {
-  display: none;
-}
-.rd-console.rd-easy .rd-top {
-  min-height: 44px;
-  flex-wrap: nowrap;
-}
-.rd-console.rd-easy [data-clock] {
-  flex: none;
-  color: var(--muted);
-}
+/* ── a phone: its court's name stands in the line, the time is on the line under the picture ── */
 @media (max-width: 639px), (max-height: 520px) {
-  .rd-console.rd-easy [data-clock] {
-    display: none;
-  }
+  @layer base { :root .rd-console.rd-easy .rd-top { align-items: center !important; padding-block: 0 !important; min-height: 48px !important; } :root .rd-console.rd-easy .rd-top [data-clock] { display: none !important; } }
+  .rd-easy .rd-top .display { font: 500 17px/1.2 var(--font-inter), system-ui, sans-serif; letter-spacing: -.02em; text-transform: none; padding: 0; }
+  .rd-easy .rd-top .pill { margin-left: auto; } .rd-easy .rd-top .pill + .cs-chip { margin-left: 4px !important; }
+  /* (two sets are over, or the score says "now": that needs the room of "32 s ago", which the line under the picture says too) */
+  .rd-easy .rd-top:has(.cs-chip) .pill:not(.pill-live) { display: none; }
+  /* (two pictures touch each other, whatever room is left over) */
+  @layer base { :root .rd-console.rd-easy[data-panes="2"] .tiles { grid-template-rows: repeat(2, minmax(0, 56.25vw)) !important; align-content: center !important; } }
+  .ez-where { left: 12px; max-width: calc(100% - 76px); border-radius: 18px; text-align: left; transform: none; }
 }
-.rd-console.rd-easy .rd-top .pill {
-  margin-left: auto;
-}
-.rd-console.rd-easy .zoom-ctl {
-  display: none;
-}
-
-/* two sets are over, or the score says "now": on a phone that needs the room of "32 s ago", which the line under the picture says too */
-@media (max-width: 639px) {
-  .rd-console.rd-easy .rd-top:has(.cs-set + .cs-set, .cs-now) .pill {
-    display: none;
-  }
-  .rd-console.rd-easy .rd-top .cs-chip {
-    margin-left: auto;
-  }
-  .ez-where {
-    left: 12px;
-    max-width: calc(100% - 76px);
-    border-radius: 18px;
-    text-align: left;
-    transform: none;
-  }
-  .rd-console.rd-easy .rd-top .cs-chip {
-    gap: 5px;
-    padding: 0 8px;
-  }
-  :root:is(:lang(az), :lang(ru)) .ez-key:is(.ez-play, .ez-slow, .ez-closer) {
-    --fs: 18px;
-    gap: 7px;
-    padding-inline: 6px;
-  }
-}
-@media (max-width: 399px) {
-  :root:lang(ru) .ez-key:is(.ez-play, .ez-slow, .ez-closer) {
-    --fs: 17px;
-    gap: 5px;
-    padding-inline: 3px;
-  }
-  :root:lang(ru) .ez-key:is(.ez-play, .ez-slow, .ez-closer) svg {
-    width: 19px;
-    height: 19px;
-  }
-}
+@media (max-width: 379px) { .rd-easy { --go: 50px; --round: 44px; --word: 11.5px; --pts: 21px; --gap: 5px; } }
 
 /* a phone on its side: the picture, and one row of keys */
 @media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
-  .ez {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 6px;
-    padding: 2px 0 0;
-  }
-  .ez-keys {
-    grid-template-columns: 1.5fr repeat(3, minmax(0, 1fr)) 1.4fr;
-    gap: 6px;
-  }
-  .ez .ez-key,
-  .ez .ez-again,
-  .ez .ez-save {
-    grid-column: auto;
-    --h: 46px;
-    padding: 0 6px;
-    gap: 6px;
-    --fs: 16px;
-  }
-  .ez .ez-key svg {
-    width: 19px;
-    height: 19px;
-  }
-  .ez-line,
-  .ez-points,
-  .ez-more b,
-  .ez-more span {
-    display: none;
-  }
-  .ez .ez-more {
-    min-width: 46px;
-    justify-content: center;
-    --fs: 17px;
-  }
+  .rd-easy { --go: 46px; --round: 44px; --pad: 14px; }
+  .ez { flex-direction: row; align-items: center; } .ez-line, .ez-points, .ez-key span { display: none; }
+  .ez .ez-again { flex: 1 1 auto; width: auto; } .ez-keys { flex: none; gap: 10px; }
+  @layer base { :root .rd-console.rd-easy[data-panes="2"] .tiles { grid-template-rows: minmax(0, 28.125vw) !important; } }
 }
 
-/* a court's tablet: one row of keys, the points and the way to the whole deck beside each other */
+/* ── a tablet: the last rally again, and the five keys beside it ── */
 @media (min-width: 640px) and (min-height: 521px) {
-  .ez {
-    --k: 1.12px;
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding-inline: 8px;
-  }
-  .ez-line,
-  .ez-keys {
-    grid-column: 1 / -1;
-  }
-  .ez-keys {
-    grid-template-columns: 1.55fr repeat(3, minmax(0, 1fr)) 1.5fr;
-  }
-  .ez .ez-key,
-  .ez .ez-again,
-  .ez .ez-save {
-    grid-column: auto;
-    --h: 74px;
-    --fs: 23px;
-  }
-  .ez .ez-again {
-    --fs: 26px;
-  }
-  .ez-points {
-    grid-template-columns: auto minmax(0, 1fr);
-    align-items: center;
-    gap: 12px;
-  }
-  .ez .ez-point {
-    flex: 0 0 auto;
-  }
-  .ez .ez-more {
-    grid-column: 2;
-    justify-self: end;
-  }
-  .ez-more span {
-    display: none;
-  }
+  .rd-easy { --pad: 24px; --clock: 34px; --s: 16px; --pts: 32px; --go: 72px; --round: 60px; --word: 14.5px; --gap: 14px; --head: 18px; }
+  .ez { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; column-gap: 28px; } .ez-line, .ez-points { grid-column: 1 / -1; } .ez-points { justify-content: flex-start; gap: 34px; }
+  .rd-easy .rd-top > .display { display: none; }
 }
 
-/* the court's own standing screen, looked at and touched from a step away: nothing under 17 of its 720 */
+/* ── the court's own standing screen (720 x 1280, --u: a 720th of its width), touched from a step away ── */
 @media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
-  .ez {
-    --k: calc(100vw / 720);
-    grid-template-columns: minmax(0, 1fr);
-    gap: calc(16 * var(--k));
-    padding: calc(10 * var(--k)) calc(12 * var(--k)) calc(6 * var(--k));
+  .rd-easy { --u: calc(100vw / 720); --pad: calc(36 * var(--u)); --clock: calc(42 * var(--u)); --s: calc(18 * var(--u)); --pts: calc(40 * var(--u)); --go: calc(86 * var(--u)); --round: calc(68 * var(--u)); --word: calc(17 * var(--u)); --gap: calc(10 * var(--u)); --head: calc(24 * var(--u)); }
+  .ez { display: flex; flex: 1 1 auto; justify-content: space-between; align-items: stretch; } .ez-points { justify-content: space-between; }
+  .ez-line { min-height: calc(48 * var(--u)); } .ez-rail::before, .ez-rail i:not(.ez-head) { height: calc(4 * var(--u)); margin-top: calc(-2 * var(--u)); }
+  .ez-points { margin-top: calc(-6 * var(--u)); } .ez .ez-again { margin-bottom: calc(6 * var(--u)); }
+  /* a court with one camera: the rest of the glass is theirs, and they are as large as START */
+  .rd-easy[data-cams="1"] { --clock: calc(46 * var(--u)); --go: calc(108 * var(--u)); --round: calc(96 * var(--u)); --word: calc(19 * var(--u)); --gap: calc(30 * var(--u)); --pts: calc(50 * var(--u)); }
+  /* (one picture of two: the keys stay where they were, at the lower edge) */
+  .rd-easy[data-panes="1"] .ez { justify-content: flex-end; } .rd-easy[data-panes="1"] .ez-line { margin-bottom: auto; }
+  @layer base {
+    :root .rd-console.rd-easy.rd-easy[data-panes] .tiles { flex: 0 1 auto !important; min-height: 0 !important; height: 56.25vw !important; }
+    :root .rd-console.rd-easy.rd-easy:is([data-panes="2"], [data-closer]) .tiles { height: calc(112.5vw + 2px) !important; }
+    :root .rd-console.rd-easy.rd-easy:not([data-panes="1"], [data-panes="2"]) .tiles { flex: 1 1 0 !important; height: auto !important; }
+    :root .rd-console.rd-easy.rd-easy[data-panes] > .rd-controls { flex: 1 0 auto !important; display: flex !important; flex-direction: column !important; padding: calc(3 * var(--u)) var(--pad) calc(14 * var(--u)) !important; }
+    :root .rd-console.rd-easy.rd-easy .rd-controls > .ez { flex: 1 1 auto !important; }
+    :root .rd-console.rd-easy.rd-easy .rd-top { padding: 0 var(--pad) calc(10 * var(--u)) !important; }
+    :root .rd-console.rd-easy.rd-easy .tile-label { left: calc(14 * var(--u)) !important; top: calc(14 * var(--u)) !important; }
+    :root .rd-console.rd-easy.rd-easy .tile-full { right: calc(12 * var(--u)) !important; bottom: calc(12 * var(--u)) !important; width: calc(56 * var(--u)) !important; height: calc(56 * var(--u)) !important; }
+    :root .rd-console.rd-easy.rd-easy .tile-full svg { width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; }
   }
-  .ez-keys {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: calc(12 * var(--k));
-  }
-  .ez .ez-key {
-    grid-column: span 2;
-    --h: calc(104 * var(--k));
-    gap: calc(13 * var(--k));
-    border-radius: calc(20 * var(--k));
-    --fs: calc(33 * var(--k));
-  }
-  .ez .ez-key svg {
-    width: calc(36 * var(--k));
-    height: calc(36 * var(--k));
-  }
-  .ez .ez-again {
-    grid-column: 1 / -1;
-    --h: calc(122 * var(--k));
-    --fs: calc(54 * var(--k));
-  }
-  :root:lang(ru) .ez .ez-again {
-    --fs: calc(46 * var(--k));
-  }
-  .ez .ez-again svg {
-    width: calc(48 * var(--k));
-    height: calc(48 * var(--k));
-  }
-  .ez .ez-save {
-    grid-column: 1 / -1;
-    --h: calc(94 * var(--k));
-    --fs: calc(38 * var(--k));
-  }
-  .ez-line {
-    min-height: calc(84 * var(--k));
-  }
-  .ez-rail {
-    height: calc(56 * var(--k));
-  }
-  .ez-rail::before,
-  .ez-rail .ez-rally,
-  .ez-rail .ez-played {
-    height: calc(14 * var(--k));
-    margin-top: calc(-7 * var(--k));
-  }
-  .ez-rail .ez-head {
-    width: calc(36 * var(--k));
-    height: calc(36 * var(--k));
-    margin: calc(-18 * var(--k)) 0 0 calc(-18 * var(--k));
-    border-width: calc(6 * var(--k));
-  }
-  .ez-ends,
-  .ez-label {
-    font-size: calc(20 * var(--k));
-  }
-  .ez-points {
-    grid-template-columns: minmax(0, 1fr);
-    gap: calc(10 * var(--k));
-  }
-  .ez-points > div {
-    gap: calc(10 * var(--k));
-  }
-  .ez .ez-point {
-    flex: 1 1 0;
-    --h: calc(82 * var(--k));
-    gap: calc(7 * var(--k));
-    padding: calc(14 * var(--k)) calc(14 * var(--k)) calc(12 * var(--k)) calc(22 * var(--k));
-    border-radius: calc(16 * var(--k));
-    background: linear-gradient(90deg, var(--team, var(--muted)) calc(6 * var(--k)), transparent 0), var(--panel);
-  }
-  .ez-point b {
-    font-size: calc(36 * var(--k));
-  }
-  .ez-point small {
-    font-size: calc(18 * var(--k));
-  }
-  .ez .ez-more {
-    grid-column: auto;
-    justify-self: stretch;
-    --h: calc(60 * var(--k));
-    --fs: calc(23 * var(--k));
-    gap: calc(14 * var(--k));
-  }
-  .ez-more span {
-    display: block;
-  }
+  .ez-where { padding: .7em 1.3em; font-size: calc(22 * 100vw / 720); }
   /* (the score, the calls, the drawings and the pen beside it: the sign alone) */
-  .rd-console .rd-actions:has(.cs-chip):has(> :nth-child(5)) .ez-less span {
-    display: none;
-  }
-  .ez-where {
-    padding: 14px 24px;
-    font-size: calc(24 * 100vw / 720);
-  }
-  .rd-console.rd-easy .rd-top {
-    min-height: calc(66 * 100vw / 720);
-  }
+  .rd-console .rd-actions:has(.cs-chip):has(> :nth-child(5)) .ez-less span { display: none; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .ez .ez-key {
-    transition: none;
-  }
+@media (prefers-reduced-motion: reduce) { .rd-easy *, .screen-bar * { transition: none !important; animation: none !important; } }
+
+/* ── the bar of the court's own screen (components/screen-bar.tsx): the way back, as on START's own sheets ── */
+.screen-frame .screen-bar { background: #08090a; border-bottom: 0; }
+.screen-frame .screen-back { padding: 0; gap: .7em; border-radius: 99px; background: none; color: var(--t1); font-family: var(--font-inter), system-ui, sans-serif; font-weight: 500; font-size: 18px; letter-spacing: -.015em; text-transform: none; }
+.screen-frame .screen-back svg { box-sizing: border-box; width: 2.6em; height: 2.6em; padding: .72em; border-radius: 50%; background: rgba(244, 244, 241, .1); stroke-width: 2; transition: background .15s; }
+.screen-frame .screen-back:active svg { background: rgba(244, 244, 241, .22); } .screen-frame .screen-back span { padding: 0; }
+.screen-frame .screen-left { height: 2px; background: var(--t1); }
+@media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
+  .screen-frame { --app-header: calc(80 * 100vw / 720); } .screen-frame .screen-bar { padding-inline: calc(36 * 100vw / 720); }
+  .screen-frame .screen-back { min-height: calc(64 * 100vw / 720); font-size: calc(22 * 100vw / 720); }
+}
+
+/* the clip as a code for the players' phones (components/qr-sheet.tsx): a screen of its own, as START's */
+.screen-frame .qr-over.sheet-backdrop { padding: 0; background: #08090a; backdrop-filter: none; animation: ez-in .22s ease both; }
+@keyframes ez-in { from { opacity: 0; } }
+.screen-frame .qr-sheet.sheet { --t1: #f4f4f1; --t2: rgba(244, 244, 241, .6); --p: 24px; --h: 34px; --m: 17px; display: grid; align-content: center; gap: calc(var(--m) * .9) calc(var(--p) * 2); width: 100%; height: 100%; padding: var(--p); border: 0; border-radius: 0; background: none; box-shadow: none; animation: none; color: var(--t1); font: 400 var(--m)/1.4 var(--font-inter), system-ui, sans-serif; letter-spacing: -.011em; }
+.screen-frame .qr-words h2 { margin: 0; font: 500 var(--h)/1.06 var(--font-inter), system-ui, sans-serif; letter-spacing: -.036em; text-transform: none; }
+.screen-frame .qr-words { font-size: inherit; } .screen-frame .qr-words p { color: var(--t2); }
+.screen-frame .qr-saved { font-weight: 400; color: var(--t2); } .screen-frame .qr-saved svg { width: 1.15em; height: 1.15em; padding: 0; background: none; color: inherit; }
+.screen-frame .qr-code { border-radius: calc(var(--p) * .6); }
+@layer base { :root .screen-frame .qr-sheet .qr-words .btn { width: min(100%, 24rem) !important; height: auto !important; min-height: calc(var(--m) * 4) !important; border: 0 !important; border-radius: 99px !important; background: #f4f4f1 !important; color: #08090a !important; font: 600 calc(var(--m) * 1.2)/1 var(--font-inter), system-ui, sans-serif !important; letter-spacing: -.01em !important; text-transform: none !important; } }
+@media (orientation: portrait) {
+  .screen-frame .qr-sheet.sheet { justify-items: stretch; align-content: stretch; grid-template-rows: auto auto minmax(0, 1fr) auto auto; }
+  .screen-frame .qr-words { display: contents; } .screen-frame .qr-saved { order: 1; } .screen-frame .qr-words h2 { order: 2; text-align: left; } .screen-frame .qr-code { order: 3; align-self: center; } .screen-frame .qr-words p { order: 4; text-align: left; }
+  .screen-frame .qr-sheet .qr-words .btn { order: 5; margin-top: calc(var(--m) * .7); }
+  @layer base { :root .screen-frame .qr-sheet .qr-words .btn { width: 100% !important; } }
+}
+@media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
+  .screen-frame .qr-sheet.sheet { --p: calc(36 * 100vw / 720); --h: calc(62 * 100vw / 720); --m: calc(21 * 100vw / 720); padding-top: calc(28 * 100vw / 720); }
+  .screen-frame .qr-code { width: calc(560 * 100vw / 720); }
+  @layer base { :root .screen-frame .qr-sheet .qr-words .btn { min-height: calc(108 * 100vw / 720) !important; font-size: calc(30 * 100vw / 720) !important; } }
 }
 
 /* a phone's clip is saved: its video for the phone (components/keep-sheet.tsx) */
@@ -645,4 +290,19 @@
 @keyframes ez-turn {
   0%, 100% { opacity: 0; }
   6%, 92% { opacity: 1; }
+}
+
+/* (both in the look of the keys they come from) */
+.keep-sheet { border: 0; border-radius: 28px; padding: 14px 18px 18px; background: #15171a; color: #f4f4f1; letter-spacing: -.011em; }
+.keep-head h2 { padding: 0; font: 500 24px/1.1 var(--font-inter), system-ui, sans-serif; letter-spacing: -.03em; text-transform: none; }
+.keep-head > svg { background: rgba(244, 244, 241, .12); color: #f4f4f1; } .keep-head span, .keep-sheet p { color: rgba(244, 244, 241, .6); } .keep-sheet p a { color: #f4f4f1; }
+.keep-acts .btn { border: 0; border-radius: 99px; font: 600 16px/1.1 var(--font-inter), system-ui, sans-serif; letter-spacing: -.011em; text-transform: none; } .keep-acts .btn:not(.btn-accent) { background: rgba(244, 244, 241, .1); color: #f4f4f1; } .keep-acts .btn-accent { background: #d2ff4a; color: #0b0d06; }
+.ez-turn { border: 0; font-weight: 500; } .ez-turn svg { color: inherit; }
+
+/* a phone's menu over it: as quiet, and the page one is on is white (known before the scripts run, so it does not change under the eyes) */
+@media (max-width: 639px), (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
+  body:has(.rd-console:not([data-deck="all"])) .app-header { background: #08090a; border-bottom-color: transparent; }
+  body:has(.rd-console:not([data-deck="all"])) .app-header .nav-pill { display: none; }
+  body:has(.rd-console:not([data-deck="all"])) .app-header :is(nav a, .nav-more, label, button) { border-color: transparent; background: none; color: rgba(244, 244, 241, .58); font-family: var(--font-inter), system-ui, sans-serif; font-weight: 500; letter-spacing: -.01em; text-transform: none; }
+  body:has(.rd-console:not([data-deck="all"])) .app-header nav a[aria-current] { color: #f4f4f1; }
 }

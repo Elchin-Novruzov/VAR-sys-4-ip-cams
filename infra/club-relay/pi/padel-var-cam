@@ -41,6 +41,8 @@ done
 # Dahua main stream (subtype=0; the sub stream is too small for a replay)
 src="rtsp://${cfg[NVR_USER]}:${cfg[NVR_PASS]}@${cfg[NVR_IP]}:554/cam/realmonitor?channel=${ch}&subtype=0"
 dst="rtmp://${cfg[SERVER]}:1935/${path}?user=cam&pass=${cfg[PUBLISH_PASS]}"
+# SOUND=off: only the picture leaves the club (2026-12-28)
+quiet=; if [ "${cfg[SOUND]:-}" = off ]; then quiet=1; echo "picture only, no sound"; fi
 echo "NVR ${cfg[NVR_IP]} channel $ch -> rtmp://${cfg[SERVER]}:1935/$path"
 
 # ffmpeg reports its progress every 5 s on fd 3. A push that stalls (the club's
@@ -49,7 +51,7 @@ echo "NVR ${cfg[NVR_IP]} channel $ch -> rtmp://${cfg[SERVER]}:1935/$path"
 # -timeout = the RTSP socket's own I/O timeout (microseconds).
 exec 3< <(exec ffmpeg -hide_banner -loglevel warning -nostdin -nostats \
   -rtsp_transport tcp -timeout 15000000 -i "$src" \
-  -c copy -f flv -progress pipe:1 -stats_period 5 "$dst")
+  -c copy ${quiet:+-an} -f flv -progress pipe:1 -stats_period 5 "$dst")
 ff=$!
 stall="${PADEL_VAR_STALL_S:-60}"
 trap 'kill "$ff" 2>/dev/null; exit 0' TERM INT
