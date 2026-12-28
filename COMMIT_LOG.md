@@ -2,10 +2,28 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
+## 2026-12-28, 23:45 — Every page in the look of the START page (branch `new-look`, NOT live)
 
-## 2026-12-28 — The players' five keys in the look of the START page (NOT deployed)
+The founder: "Did you make every page in the new design? If not, do it." This is the replay site's half; the court website's is in `padel_analytics/inout/COMMIT_LOG.md`, entry 69.
 
-The founder: the simple control panel should be minimalistic, modern and expensive, like the court website's START page. On the branch `mirror-and-deck`.
+- **One set of values** (`app/globals.css :root`, the same as the court website's `app.css`): near-black ground, three strengths of white, white is what is chosen or best, lime is only what one came for (START, the replay on Live, the last rally again), red and blue
+  are the two teams. Inter everywhere: Bebas and Fira are no longer loaded. No cards, frames or gradients: room and hairlines.
+- **The menu** is words, on both websites; the globe beside the language is gone. **The front door**: one picture (the court), "I play here" large, who works here signs in beside it. **The courts, the choice of a camera, the clips, a game's videos, the accounts** are lists.
+- **Live and the whole replay desk**: pictures from edge to edge, the views as words, one white play key, one lime key, speeds as words. On the court's upright screen and on a tablet on its side the views and the list of cameras stand in one line in all three languages.
+- **The waiting picture of the 3D** has the drawn court's colours (`court-flight.svg`, the same file on both websites).
+- Repaired on the way: a clip's bin lay on the court's name on phones; "VAR" beside the club's name on a shared clip; the last view cut on a phone 320 px wide. `proxy.ts` lets `.webp` files of the site through without a login, as it does the other pictures.
+- Checks: type check, lint; `tablet-check` (8 tablets), `responsive-audit` (15 devices, every page), `fullscreen-check`, `review-check`: all pass. (With video on the graphics card the hidden test browser dies now and then on a clip's page; it does on the live version too, and not with `--disable-gpu`.)
+- **What `club-mode-check` found in it, repaired the same night** (the first run had been started without the page scripts beside the build, so its browser parts said nothing; `scripts/checks/README.md` has the right way): on the court's standing screen in Russian and Azerbaijani the views and the list of cameras
+  needed two rows and pushed the picture down (the key that changes the camera is hidden there: the list beside it does the same); the title of the list of calls was 12 px there; the menu's last word was cut at 360, 375 and 701 px; a clip of one camera was 2 px too small on a laptop. On a phone 320 px wide the full-screen key
+  hung over the edge of its picture.
+- `club-mode-check`: all of its parts pass, none failed. One step looked for a lime line where the time has played; it looks for the white one now, and that what has not played is not white.
+
+
+## 2026-12-28, 14:42 — DEPLOYED: the players' five keys in the look of the START page
+
+Public `1130c64` = padel-full `fc65db5`, build `rzwWK4htjhY2aTX7zP7H4`; only `web` was replaced (82 s); the way back on the server: the image `infra-web:before-20261228c`.
+
+The founder: the simple control panel should be minimalistic, modern and expensive, like the court website's START page.
 
 - **One accent:** "Last rally again" is the only lime thing. Under it five round keys with a word each: Pause, Slow, Closer, To my phone (on a phone: Save), More. What is on is white.
 - **The touched points are plain figures**, in the order they were played (before: boxes, the newest first); the one that is shown is white. The time line is one thin line with "2 min ago" and "now" at its ends.

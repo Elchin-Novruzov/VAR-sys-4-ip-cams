@@ -296,7 +296,7 @@ export function Scrubber({
                   draggable={false}
                   decoding="async"
                   className="block w-40 h-auto rounded-md bg-black"
-                  style={{ border: "1px solid var(--accent)" }}
+                  
                   onError={() => {
                     setBadThumb(thumb.url);
                     onThumbError?.(thumb.url);
@@ -308,7 +308,7 @@ export function Scrubber({
               </div>
             )}
             <div
-              className="px-2 py-0.5 rounded text-xs font-semibold tabular-nums whitespace-nowrap"
+              className="px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums whitespace-nowrap"
               style={{ background: "var(--accent)", color: "var(--on-accent)" }}
             >
               {fmtClock(shown)}
@@ -324,7 +324,7 @@ export function Scrubber({
           aria-valuenow={head ?? undefined}
           aria-valuetext={head !== null ? fmtClock(head) : undefined}
           className="relative h-11 sm:h-12 short:!h-9 rounded-lg overflow-hidden touch-none cursor-pointer"
-          style={{ background: "var(--panel-2)", border: "1px solid var(--line)" }}
+          style={{ background: "rgba(244, 244, 241, 0.06)" }}
           onPointerDown={down}
           onPointerMove={move}
           onPointerUp={end}
@@ -338,9 +338,9 @@ export function Scrubber({
                 onError={e=>{e.currentTarget.hidden=true;onThumbError?.(url);}}/>}
             </div>)}
           </div>}
-          {/* recorded: the club's green; downloaded: lime over it */}
-          {bars(ranges, "r", "#2f7a47", 0.75)}
-          {bars(buffered, "b", "var(--accent)", 0.35)}
+          {/* recorded: grey; downloaded: lighter over it */}
+          {bars(ranges, "r", "var(--accent)", 0.16)}
+          {bars(buffered, "b", "var(--accent)", 0.22)}
           {reviewWindow && (() => {
             const [a, b] = clip(reviewWindow);
             return b > a ? (
@@ -361,7 +361,7 @@ export function Scrubber({
               <div className="absolute top-0 bottom-0 left-0 w-0.5 -ml-px" style={{ background: "var(--accent)" }} />
               <div
                 className="absolute top-1/2 left-0 rounded-full"
-                style={{ width: "var(--head,14px)", height: "var(--head,14px)", margin: "calc(var(--head,14px) / -2)", background: "var(--accent)", boxShadow: "0 0 0 2px var(--bg), 0 0 12px rgba(206, 255, 101, 0.7)" }}
+                style={{ width: "var(--head,14px)", height: "var(--head,14px)", margin: "calc(var(--head,14px) / -2)", background: "var(--accent)", boxShadow: "0 0 0 2px var(--bg)" }}
               />
             </div>
           )}

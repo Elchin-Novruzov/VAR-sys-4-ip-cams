@@ -6,44 +6,48 @@
    keyboard hints only make sense there */
 @custom-variant desk (@media (any-pointer: fine));
 
-/* Padel Center Baku brand (padelcenter.az, studied 2026-10-28): near-black,
-   the lime of their buttons, the deep green of their wordmark and the ball's
-   yellow; Bebas Neue for headings, Inter for text (both in the club's own
-   font stack). Dark, because the pictures are the point. */
+/* The look of the court website's START page, on every page of both websites (28 December 2026): near-black, one
+   family of letters (Inter), three strengths of white. What is chosen, or matters, is white; the rest is grey. No
+   boxes, borders, glows or gradients: room, and a hairline where two things must be told apart. Lime is the one key a
+   page is there for (START; the last rally again). The two teams are blue and red, amber warns, red is a fault.
+   The same values stand in padel_analytics inout/court_web/static/app.css :root: change both. */
 :root {
-  --bg: #080908;
-  --panel: #101411;
-  --panel-2: #182119;
-  --line: #253128;
-  --line-strong: #3a4a3e;
-  --text: #f3f5ec;
-  --muted: #97a59a;
-  /* lime has one job (2026-12-22): a lime FILL is the one main action of a screen (and the menu's open page);
-     a selected option is the soft tint with a lime outline (.seg); labels and small headings are never lime */
-  --accent: #ceff65;
-  --accent-hover: #d9ff85;
-  --accent-soft: rgba(206, 255, 101, 0.12);
-  --on-accent: #0b1400;
-  /* warnings only */
-  --warn: #f5c04a;
-  /* three corners: badges and tile labels, fields and menu rows, cards and sheets; full only for status pills.
-     Buttons (.btn) stay pill-shaped on both sites */
-  --r-sm: 6px;
-  --r-md: 10px;
-  --r-lg: 16px;
+  --bg: #08090a;
+  --panel: #141619;
+  --panel-2: #1e2124;
+  --fill: rgba(244, 244, 241, 0.1);
+  --fill-hover: rgba(244, 244, 241, 0.16);
+  --line: rgba(244, 244, 241, 0.12);
+  --line-strong: rgba(244, 244, 241, 0.28);
+  --text: #f4f4f1;
+  --muted: rgba(244, 244, 241, 0.6);
+  --faint: rgba(244, 244, 241, 0.42);
+  /* white is what is chosen, and the one key of an ordinary page */
+  --accent: #f4f4f1;
+  --accent-hover: #fff;
+  --accent-soft: rgba(244, 244, 241, 0.1);
+  --on-accent: #08090a;
+  --accent-2: rgba(244, 244, 241, 0.2);
+  --on-accent-2: #f4f4f1;
+  --lime: #d2ff4a;
+  --on-lime: #0b0d06;
+  --warn: #ffc24a;
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 24px;
   --r-full: 999px;
   /* the one shadow, for what floats: menus, sheets, toasts */
-  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.5);
-  /* the club's green: saving and other "keep this" actions */
-  --accent-2: #235834;
-  --on-accent-2: #ceff65;
+  --shadow-float: 0 24px 60px rgba(0, 0, 0, 0.6);
   --ball: #f3ea5d;
-  --live: #ff3b3b;
-  --danger: #ff5a5f;
-  --danger-bg: #3a1214;
-  --danger-text: #ffb3b5;
-  --ok-bg: #16301d;
-  --ok-text: #c9f47a;
+  --live: #ff5a64;
+  --danger: #ff5a64;
+  --danger-bg: rgba(255, 90, 100, 0.13);
+  --danger-text: #ff8b92;
+  --ok: #6fdc8c;
+  --ok-bg: rgba(111, 220, 140, 0.12);
+  --ok-text: #6fdc8c;
+  /* what lies on a playing picture: dark, never a blur (it is drawn again with every picture of the video) */
+  --over: rgba(8, 9, 10, 0.68);
   /* the court PC's drawings over the replay pictures (lib/overlay-draw.ts
      reads these): court lines, the glass wall, the box, the two teams'
      boxes, IN / OUT calls, the dark cards under the analytics */
@@ -56,15 +60,15 @@
   --ov-in: #3ddc84;
   --ov-out: #ff3b3b;
   --ov-ink: #080908;
-  --ov-card: rgba(8, 9, 8, 0.74);
+  --ov-card: rgba(8, 9, 10, 0.74);
   --ov-card-line: rgba(255, 255, 255, 0.12);
   /* the two teams of a game kept by the court computer, in their watches' colours (team A blue, team B red:
      padel_analytics inout/court_web static/app.css .tc-a / .tc-b): components/court-score.tsx */
-  --team-a: #4c9eff;
-  --team-b: #ff5465;
-  --display: var(--font-bebas), Impact, "Arial Narrow", sans-serif;
+  --team-a: #5aa2ff;
+  --team-b: #ff5a64;
+  --display: var(--font-inter), system-ui, sans-serif;
   /* height of the app header; the replay and live pages fill the rest */
-  --app-header: 3.5rem;
+  --app-header: 3.75rem;
   /* the iPhone status bar when the site runs full screen from the home
      screen (0 in the browser); the header grows by it */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -73,13 +77,6 @@
      the controls leave) */
   --tiles-min: clamp(140px, 38dvh, 520px);
 }
-/* Bebas Neue has Latin letters only: Russian headings fell back to a wide Arial stand-in, and Azerbaijani's Ə was
-   drawn small. Both use Fira Sans Extra Condensed 600 (app/layout.tsx), like the court website. */
-:root:lang(ru),
-:root:lang(az) {
-  --display: var(--font-fira), "Arial Narrow", sans-serif;
-}
-
 /* phones upright, a folding phone that is open (673 px wide), an old iPad under Safari's bars: the pictures give way
    before the controls do, also while a marked moment and a line above the pictures take two more rows. It is only their
    least height: with room left they keep their size */
@@ -394,8 +391,8 @@ button {
   padding-left: 0.7rem;
   padding-right: 0.7rem;
   border-radius: 0.75rem;
-  border: 1px solid var(--line);
-  background: var(--panel);
+  border: 1px solid transparent; /* (some keys draw their own) */
+  background: var(--fill);
   touch-action: manipulation; /* no 300 ms tap delay, no double-tap zoom */
   transition:
     background-color 0.15s,
@@ -410,8 +407,9 @@ button:disabled {
   opacity: 0.45;
 }
 @media (hover: hover) {
-  button:not(:disabled):hover {
-    border-color: var(--line-strong);
+  /* (as weak as the rule above: a button with a ground of its own keeps it) */
+  button:where(:not(:disabled):hover) {
+    background: var(--fill-hover);
   }
 }
 :focus-visible {
@@ -425,30 +423,63 @@ button:disabled {
     font-size: 16px !important; /* iOS zooms into anything smaller */
   }
 }
+select option {
+  background: var(--panel);
+  color: var(--text);
+}
 select {
-  background-color: var(--panel);
-  border: 1px solid var(--line);
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 2.1rem;
+  border: 1px solid transparent;
   border-radius: var(--r-md);
+  background: rgba(244, 244, 241, 0.07) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%239b9c9a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6.5 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 0.7rem center / 1rem;
 }
 input[type="checkbox"] {
-  accent-color: var(--accent);
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: 14px;
+  background: rgba(244, 244, 241, 0.18);
+  cursor: pointer;
+  transition: background 0.2s;
 }
 
+input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  inset: 11% auto 11% 3px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #f4f4f1;
+  transition: translate 0.2s;
+}
+input[type="checkbox"]:checked {
+  background: #f4f4f1;
+}
+input[type="checkbox"]:checked::after {
+  background: #08090a;
+  translate: calc(100% - 4px) 0;
+}
 /* ---------- type ---------- */
 
-/* Bebas Neue (Fira for RU / AZ), the club's heading face: always upper case, a little air. */
+/* a heading, a name, a number that matters: large, close, not bold, written as a sentence is */
 .display {
   font-family: var(--display);
-  font-weight: 400;
-  text-transform: uppercase;
-  letter-spacing: 0.01em;
-  line-height: 0.95;
+  font-weight: 500;
+  letter-spacing: -0.036em;
+  line-height: 1.06;
 }
 /* a line of context over or beside a heading, only where it adds something: grey, sentence case, no tracking
    (it was lime spaced capitals repeating the heading under it) */
 .eyebrow {
-  font-size: 0.75rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
   color: var(--muted);
 }
 .muted {
@@ -465,9 +496,10 @@ input[type="checkbox"] {
   min-height: 44px;
   padding: 0 1rem;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  font-weight: 600;
+  border: 1px solid transparent;
+  background: var(--fill);
+  font-weight: 500;
+  letter-spacing: -0.011em;
   white-space: nowrap;
   transition:
     background-color 0.15s,
@@ -478,27 +510,26 @@ input[type="checkbox"] {
 .btn:active {
   transform: scale(0.97);
 }
-/* lime, the club's call to action: one per screen */
+/* the one key of the page: white */
 .btn-accent {
   background: var(--accent) !important;
   color: var(--on-accent) !important;
   border-color: transparent !important;
-  font-weight: 700;
+  font-weight: 600;
 }
 @media (hover: hover) {
   .btn-accent:not(:disabled):hover {
     background: var(--accent-hover) !important;
   }
   .btn-ghost:hover {
-    border-color: var(--line-strong);
-    background: var(--panel-2);
+    background: var(--fill-hover);
   }
 }
 .btn-brand {
-  background: var(--accent-2) !important;
-  color: var(--on-accent-2) !important;
-  border-color: rgba(206, 255, 101, 0.28) !important;
-  font-weight: 700;
+  background: var(--accent) !important;
+  color: var(--on-accent) !important;
+  border-color: transparent !important;
+  font-weight: 600;
 }
 .btn-live {
   background: var(--live) !important;
@@ -506,7 +537,7 @@ input[type="checkbox"] {
   border-color: transparent !important;
 }
 .btn-ghost {
-  background: transparent;
+  background: var(--fill);
 }
 .icon {
   width: 1.05em;
@@ -514,25 +545,30 @@ input[type="checkbox"] {
   flex-shrink: 0;
 }
 
+/* START, and the replay's "last rally again": the only lime there is */
+.btn-lime {
+  background: var(--lime) !important;
+  color: var(--on-lime) !important;
+  border-color: transparent !important;
+  font-weight: 600;
+}
 /* taking something away for good: quiet until it is meant, then the one red button of the question */
 .btn-danger {
   color: var(--danger-text);
 }
 @media (hover: hover) {
   .btn-danger:not(:disabled):hover {
-    border-color: var(--danger);
     background: var(--danger-bg);
   }
 }
 .btn-danger.is-full {
-  background: #b3262c;
+  background: var(--danger);
   color: #fff;
-  border-color: transparent;
+  font-weight: 600;
 }
 @media (hover: hover) {
   .btn-danger.is-full:not(:disabled):hover {
-    background: #c9333a;
-    border-color: transparent;
+    background: #ff737b;
   }
 }
 /* the bin on a card of the clips page */
@@ -552,8 +588,7 @@ input[type="checkbox"] {
 }
 @media (hover: hover) {
   .clip-bin:not(:disabled):hover {
-    border-color: var(--danger);
-    background: var(--danger-bg);
+    background: var(--fill);
     color: var(--danger-text);
   }
 }
@@ -561,7 +596,7 @@ input[type="checkbox"] {
    seen at once; on a phone on its side nothing else has to fit beside it */
 .clip-one {
   width: 100%;
-  max-width: calc((100dvh - var(--chrome-top) - 6rem) * 16 / 9);
+  max-width: calc((100dvh - var(--chrome-top) - 5.75rem) * 16 / 9);
   margin-inline: auto;
 }
 @media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
@@ -570,6 +605,23 @@ input[type="checkbox"] {
   }
 }
 /* a clip of many cameras (components/clip-players.tsx): what plays them all, always in sight at the lower edge */
+/* a clip's own page: one white key; the speeds are words, the chosen one white; the rest are quiet keys */
+.fade:has(> div video) .seg {
+  background: none;
+  color: var(--faint);
+}
+.fade:has(> div video) .seg[aria-pressed="true"] {
+  background: none;
+  color: var(--text);
+}
+.fade:has(> div video) > div > button {
+  border-radius: 99px;
+  padding-inline: 1.1rem;
+}
+.fade:has(> div video) .btn-brand {
+  background: var(--fill) !important;
+  color: var(--text) !important;
+}
 .clip-deck {
   position: sticky;
   bottom: 0;
@@ -580,7 +632,6 @@ input[type="checkbox"] {
   gap: 0.5rem;
   margin-inline: -0.5rem;
   padding: 0.6rem 0.5rem max(0.6rem, env(safe-area-inset-bottom));
-  border-top: 1px solid var(--line);
   background: var(--bg);
 }
 .clip-deck .seg {
@@ -605,7 +656,7 @@ input[type="checkbox"] {
   max-height: calc(100dvh - 0.5rem);
   margin: auto;
   padding: 0;
-  border: 1px solid var(--line-strong);
+  border: 0;
   border-radius: 1.75rem;
   background: var(--panel);
   color: var(--text);
@@ -623,10 +674,9 @@ input[type="checkbox"] {
   padding: 1.5rem;
 }
 .ask h2 {
-  font-size: 2rem;
+  font-size: 1.6rem;
 }
 .ask-what {
-  font-weight: 600;
   overflow-wrap: anywhere;
 }
 .ask .btn {
@@ -635,7 +685,6 @@ input[type="checkbox"] {
 @media (max-width: 639px) {
   .ask {
     margin: auto auto 0;
-    border-bottom: 0;
     border-radius: 1.75rem 1.75rem 0 0;
   }
   .ask-in {
@@ -645,15 +694,14 @@ input[type="checkbox"] {
 
 /* a set of options with one chosen (speeds, camera focus, timeline zoom) */
 .seg {
-  background: transparent;
-  border: 1px solid var(--line);
+  background: var(--fill);
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-weight: 500;
 }
-/* chosen: the soft tint with a lime outline, so it does not compete with a lime action beside it */
 .seg[aria-pressed="true"] {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-color: var(--accent);
-  font-weight: 600;
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* ---------- small status things ---------- */
@@ -661,39 +709,47 @@ input[type="checkbox"] {
 .pill {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 600;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: var(--muted);
   white-space: nowrap;
-  border: 1px solid transparent;
 }
 .pill-ok {
-  background: var(--ok-bg);
-  color: var(--ok-text);
-  border-color: rgba(206, 255, 101, 0.18);
+  color: var(--muted);
 }
 .pill-bad {
-  background: var(--danger-bg);
-  color: var(--danger-text);
+  color: var(--text);
 }
 .pill-live {
-  background: rgba(255, 59, 59, 0.14);
-  color: #ff8a8a;
-  border-color: rgba(255, 59, 59, 0.35);
+  color: var(--text);
+}
+.pill-bad:not(:has(.dot))::before,
+.pill-live:not(:has(.dot))::before {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+}
+/* (on a picture it stands on a ground of its own) */
+.pill.absolute {
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  background: var(--over);
+  color: var(--text);
 }
 .pill-quiet {
-  background: rgba(255, 255, 255, 0.05);
   color: var(--muted);
-  border-color: var(--line);
 }
 .alert {
   background: var(--danger-bg);
   color: var(--danger-text);
 }
 
-/* a status dot: lime = on, red = live. Still: the only thing that keeps moving is a REC dot (.rec), as on the
+/* a status dot: green = it works, red = live. Still: the only thing that keeps moving is a REC dot (.rec), as on the
    court website (2026-12-22: a ring pulsed round every live camera's dot, a dozen at once) */
 .dot {
   position: relative;
@@ -705,7 +761,7 @@ input[type="checkbox"] {
   flex-shrink: 0;
 }
 .dot.on {
-  background: var(--accent);
+  background: var(--ok);
 }
 .dot.live {
   background: var(--live);
@@ -738,10 +794,10 @@ input[type="checkbox"] {
   scale: 0.75;
 }
 .tile-loading > .eyebrow {
-  padding: 0.2rem 0.6rem;
-  border-radius: var(--r-sm);
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
   color: var(--text);
-  background: rgba(8, 9, 8, 0.82);
+  background: var(--over);
 }
 
 /* the camera name over a picture.
@@ -756,12 +812,13 @@ input[type="checkbox"] {
   /* a block, not a flex box: text-overflow cuts plain text only */
   display: inline-block;
   line-height: 1.35;
-  padding: 0.2rem 0.55rem;
-  border-radius: var(--r-sm);
-  font-size: 0.75rem;
-  font-weight: 600;
-  background: rgba(8, 9, 8, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  background: var(--over);
+  border: 0;
 }
 
 /* Compare with more than two security cameras: a half's name is the list it is chosen from (replay-console.tsx) */
@@ -774,7 +831,6 @@ input[type="checkbox"] {
   align-items: center;
   gap: 0.15rem;
   padding: 0;
-  border-color: rgba(255, 255, 255, 0.28);
   color: var(--text);
 }
 .tile-pick select {
@@ -826,12 +882,12 @@ button.tile-pick > span {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--line-strong);
-  border-radius: 12px;
+  border: 0;
+  border-radius: var(--r-lg);
   background: var(--panel);
   color: var(--text);
   text-align: left;
-  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-float);
   animation: cam-sheet-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) both;
 }
 .cam-sheet:focus {
@@ -849,15 +905,14 @@ button.tile-pick > span {
   flex-wrap: wrap;
   align-items: center;
   column-gap: 0.6rem;
-  padding-left: 0.8rem;
+  padding: 0.35rem 0.4rem 0 1.1rem;
 }
 .cam-sheet-head b {
-  font-size: 1.35rem;
-  padding-top: 0.12em; /* Bebas sits high in its line */
+  font-size: 1.25rem;
 }
 .cam-sheet-head span {
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 400;
   color: var(--muted);
 }
 .cam-sheet .cam-sheet-head button {
@@ -888,8 +943,8 @@ button.tile-pick > span {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(clamp(104px, 22%, 220px), 1fr));
   grid-auto-rows: max-content; /* (too many for the height: it scrolls, no picture gives way) */
-  gap: 3px;
-  padding: 0 3px 3px;
+  gap: 6px;
+  padding: 0 10px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -902,8 +957,8 @@ button.tile-pick > span {
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 8px;
-  background: #0c120e;
+  border-radius: 12px;
+  background: var(--panel-2);
   color: var(--text);
 }
 .cam-still img {
@@ -940,12 +995,12 @@ button.tile-pick > span {
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: left;
-  font-size: 0.78rem;
-  font-weight: 650;
+  font-size: 0.8125rem;
+  font-weight: 500;
   line-height: 1.25;
-  background: linear-gradient(transparent, rgba(8, 9, 8, 0.86) 62%);
+  background: linear-gradient(transparent, rgba(8, 9, 10, 0.86) 62%);
 }
-/* the one or two on screen: a lime frame and a check */
+/* the one or two on screen: a white frame and a check */
 .cam-still[aria-pressed="true"]::after {
   content: "";
   position: absolute;
@@ -962,7 +1017,7 @@ button.tile-pick > span {
   height: 26px;
   padding: 5px;
   stroke-width: 3.5;
-  border-radius: 0 8px 0 10px;
+  border-radius: 0 12px 0 10px;
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -974,7 +1029,7 @@ button.tile-pick > span {
     content: "";
     position: absolute;
     inset: 0;
-    border: 2px solid rgba(243, 245, 236, 0.7);
+    border: 2px solid rgba(244, 244, 241, 0.6);
     border-radius: inherit;
   }
 }
@@ -1067,10 +1122,7 @@ button.tile-pick > span {
   align-items: center;
   gap: 0.5rem;
   margin-top: 0.5rem;
-  padding: 0.4rem 0.4rem 0.4rem 0.85rem;
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  background: var(--panel);
+  padding: 0.4rem 0;
   font-size: 0.875rem;
   line-height: 1.35;
 }
@@ -1107,47 +1159,108 @@ button.tile-pick > span {
 
 /* ---------- surfaces ---------- */
 
-/* Header: solid, one line under it (it was see-through, and the page's big title read through the menu) */
+/* the bar on top, one and the same on both websites (padel_analytics inout/court_web/static/app.css, ".top"): words, no
+   pictures; where one is stands in white */
 .app-header {
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
 }
-/* the open tab's lime pill (components/nav-links.tsx): it pops in where you land, transform and opacity only.
-   CSS since 2026-12-10: the motion library's sliding pill loaded 44 KB with every replay and live open. */
-.nav-pill {
-  background: var(--accent);
-  animation: nav-pill-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+.app-header .nav-a,
+.app-header .nav-more {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 9px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  transition: color 0.2s;
 }
-@keyframes nav-pill-in {
-  from {
-    opacity: 0.35;
-    transform: scale(0.88);
-  }
-}
-
-/* ---------- the one menu (2026-12-22; the court website's bar is built to the same order and look) ---------- */
-
-.brand-tag {
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
+.app-header :is(.nav-a, .nav-more, .nav-profile, .lang-btn):hover,
+.app-header .nav-a[aria-current="page"],
+.app-header :is(.nav-more, .nav-profile).is-on {
   color: var(--text);
 }
-/* EN / RU / AZ: the chosen one marked, never lime */
+.app-header .nav-profile {
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 0.7rem;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+}
+/* (a clip behind its link: what the page is, beside the club) */
+.brand-tag {
+  color: var(--muted);
+  font-size: 15px;
+}
+/* EN / RU / AZ: the chosen one is white. Narrower than 1024 px it is one small button */
 .lang-btn {
   min-width: 40px;
   min-height: 40px;
   padding: 0;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: transparent;
+  border: 0;
+  background: none;
   color: var(--muted);
-  font-size: 0.75rem;
-  font-weight: 600;
+  font-size: 14px;
+  font-weight: 500;
 }
 .lang-btn[aria-pressed="true"] {
-  background: var(--panel-2);
-  border-color: rgba(243, 245, 236, 0.55);
   color: var(--text);
+}
+label.lang-pick {
+  position: relative;
+  min-height: 40px;
+  min-width: 44px;
+  gap: 4px;
+  padding: 0 9px;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+}
+@media (min-width: 1280px) {
+  .app-header .nav-a {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 699px) {
+  .app-header :is(.nav-a, .nav-more) {
+    padding-inline: 6px;
+    font-size: 14px;
+  }
+  .app-header .nav-a.is-more,
+  .app-header .nav-profile {
+    display: none;
+  }
+  .app-header label.lang-pick {
+    gap: 3px;
+    padding: 0 6px;
+  }
+}
+@media (min-width: 700px) {
+  .app-header .nav-more {
+    display: none;
+  }
+}
+@media (min-width: 700px) and (max-width: 799px) {
+  .app-header .nav-a {
+    padding-inline: 5px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 389px) {
+  .app-header :is(.nav-a, .nav-more) {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
 }
 /* ---------- the court's own touch screen (components/screen-bar.tsx): one large way back to the game ---------- */
 
@@ -1178,32 +1291,32 @@ html:has(.screen-frame) {
   padding: var(--safe-top) clamp(0.6rem, 1.6vw, 1.25rem) 0;
   overflow: hidden;
   background: var(--bg);
-  border-bottom: 1px solid var(--line);
 }
 .screen-back {
   display: inline-flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.7em;
   min-height: 3.75rem;
-  padding: 0 1.75rem 0 1.15rem;
   border-radius: var(--r-full);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 1.9rem;
+  color: var(--text);
+  font-size: 18px;
+  letter-spacing: -0.015em;
   line-height: 1;
   white-space: nowrap;
-  transition: transform 0.12s;
-}
-.screen-back span {
-  padding-top: 0.12em; /* Bebas sits high in its line */
 }
 .screen-back svg {
-  width: 1.75rem;
-  height: 1.75rem;
+  box-sizing: border-box;
   flex: none;
+  width: 2.6em;
+  height: 2.6em;
+  padding: 0.72em;
+  border-radius: 50%;
+  background: var(--fill);
+  stroke-width: 2;
+  transition: background 0.15s;
 }
-.screen-back:active {
-  transform: scale(0.97);
+.screen-back:active svg {
+  background: rgba(244, 244, 241, 0.22);
 }
 .screen-brand {
   flex-shrink: 0;
@@ -1218,8 +1331,8 @@ html:has(.screen-frame) {
 .screen-left {
   position: absolute;
   inset: auto 0 0 0;
-  height: 4px;
-  background: var(--accent);
+  height: 2px;
+  background: var(--text);
   transform-origin: 0 50%;
   transition: transform 1s linear;
 }
@@ -1229,13 +1342,6 @@ html:has(.screen-frame) {
   }
   .screen-back {
     min-height: 3rem;
-    gap: 0.5rem;
-    padding: 0 1.15rem 0 0.8rem;
-    font-size: 1.45rem;
-  }
-  .screen-back svg {
-    width: 1.4rem;
-    height: 1.4rem;
   }
   .screen-brand img {
     height: 24px;
@@ -1276,13 +1382,6 @@ html:has(.screen-frame) {
   .club-site .controls-row.control-deck button {
     padding-inline: 0.35rem;
   }
-  /* (the menu there: "OYUNÇULAR" ran 18 px under the language button) */
-  .club-site:lang(az) header nav a {
-    font-size: 13px;
-  }
-  .club-site:lang(az) header .lang-globe {
-    display: none;
-  }
 }
 @media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
   .screen-frame {
@@ -1290,7 +1389,7 @@ html:has(.screen-frame) {
   }
   .screen-back {
     min-height: 2.5rem;
-    font-size: 1.3rem;
+    font-size: 16px;
   }
 }
 
@@ -1309,7 +1408,6 @@ html:has(.screen-frame) {
   width: min(100%, 44rem);
   max-height: 100%;
   padding: clamp(1rem, 4vmin, 2.75rem);
-  border: 1px solid var(--line-strong);
   border-radius: 1.75rem;
   background: var(--panel);
   box-shadow: var(--shadow-float);
@@ -1336,8 +1434,8 @@ html:has(.screen-frame) {
   font-size: clamp(1rem, 2.2vmin, 1.35rem);
 }
 .qr-words h2 {
-  font-size: clamp(2.25rem, 6.5vmin, 4rem);
-  line-height: 0.95;
+  font-size: clamp(1.75rem, 5vmin, 3rem);
+  line-height: 1.06;
   text-wrap: balance;
 }
 .qr-words p {
@@ -1351,16 +1449,11 @@ html:has(.screen-frame) {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  color: var(--text);
-  font-weight: 600;
+  color: var(--muted);
 }
 .qr-saved svg {
-  width: 1.5em;
-  height: 1.5em;
-  padding: 0.3em;
-  border-radius: var(--r-full);
-  background: var(--accent-2);
-  color: var(--accent);
+  width: 1.15em;
+  height: 1.15em;
 }
 /* (in the line of the text: beside a text of two lines it stood far off to the left) */
 .qr-wifi svg {
@@ -1416,43 +1509,7 @@ html:has(.screen-frame) {
   }
 }
 
-/* "More" on a phone (below 700 px the menu keeps three items and More); the profile button from there up */
-.app-header .nav-more {
-  display: none;
-  min-height: 44px;
-  min-width: 48px;
-  padding: 0 0.5rem;
-  border: 0;
-  border-radius: 16px;
-  background: transparent;
-}
-.app-header .nav-profile {
-  min-width: 44px;
-  padding: 0 0.7rem;
-}
-/* (an open folding phone, 701 px: the last of the longer Azerbaijani words ran under the language button) */
-@media (min-width: 700px) and (max-width: 739px) {
-  :root:lang(az) .app-header nav a {
-    padding-inline: 4px;
-  }
-}
-/* (a phone of 390 px: the end of "Oyunçular" was cut) */
-@media (min-width: 380px) and (max-width: 411px) {
-  :root:lang(az) .app-header .lang-globe {
-    display: none;
-  }
-  :root:lang(az) .app-header nav a {
-    font-size: 0.82rem;
-  }
-}
-@media (max-width: 699px) {
-  .app-header .nav-more {
-    display: flex;
-  }
-  .app-header .nav-profile {
-    display: none;
-  }
-}
+/* what "More" and the person open */
 .header-menu {
   position: absolute;
   top: calc(100% + 6px);
@@ -1462,8 +1519,7 @@ html:has(.screen-frame) {
   max-height: calc(100dvh - var(--chrome-top) - 16px);
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px;
-  border: 1px solid var(--line-strong);
+  padding: 10px;
   border-radius: var(--r-lg);
   background: var(--panel);
   box-shadow: var(--shadow-float);
@@ -1483,12 +1539,18 @@ html:has(.screen-frame) {
   font-size: 0.95rem;
   font-weight: 500;
 }
+.header-menu .hm-row.display svg {
+  display: none;
+}
+.header-menu .hm-row svg {
+  color: var(--muted);
+}
 .header-menu .hm-row.display {
-  font-size: 1.25rem;
+  font-size: 18px;
+  letter-spacing: -0.02em;
 }
 .header-menu .hm-row[aria-current="page"] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--panel-2);
 }
 @media (hover: hover) {
   .header-menu .hm-row:not([aria-current="page"]):hover {
@@ -1536,70 +1598,79 @@ html:has(.screen-frame) {
   background: var(--bg);
 }
 
-/* one flat surface: a hover only brightens its border */
+/* no boxes: what belongs together stands together */
 .card {
   position: relative;
-  border-radius: var(--r-lg);
-  background: var(--panel);
-  border: 1px solid var(--line);
-  transition: border-color 0.25s;
 }
-@media (hover: hover) {
-  .card-hover:hover {
-    border-color: var(--line-strong);
-  }
-}
+/* (only what floats over a page or a picture has a ground) */
 .glass {
   background: var(--panel);
-  border: 1px solid var(--line);
+}
+/* the accounts: a form, then one after the other */
+.acc-add {
+  padding-bottom: 2rem;
+}
+.acc-one {
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--line);
+}
+.acc-name {
+  font-size: 1.125rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
 /* a court to choose (the Cameras and Replay choosers): the drawn court is the button */
 .court-pick {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  padding: 0.75rem;
+  gap: 1.25rem;
   height: 100%;
+  padding: 1.1rem 0;
+  border-top: 1px solid var(--line);
 }
 .court-pick-art {
-  width: 7.5rem;
+  width: 8.5rem;
   flex-shrink: 0;
-  border-radius: var(--r-md);
-  overflow: hidden;
-  background: #0c1a10;
 }
-@media (min-width: 640px) {
-  .court-pick {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0.75rem;
-  }
-  .court-pick-art {
-    width: auto;
+li:last-child > .court-pick {
+  border-bottom: 1px solid var(--line);
+}
+.court-pick .display {
+  font-size: clamp(1.375rem, 2.4vw, 1.875rem);
+}
+.court-pick .go {
+  width: 1.1rem;
+  height: 1.1rem;
+  flex: none;
+  margin-left: auto;
+  color: var(--faint);
+}
+@media (hover: hover) {
+  .court-pick:hover .go {
+    color: var(--text);
   }
 }
 /* glass over the pictures (each tile's full-screen button, the 120 fps switch, the "Moment saved" toast) is
    solid, the save sheet's panel colour: no blur over a playing picture (see .tile-label) */
 .tiles .glass {
-  background: rgba(16, 20, 17, 0.94);
+  background: rgba(20, 22, 25, 0.96);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
 
 .field {
   width: 100%;
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 0;
   border-radius: var(--r-md);
-  padding: 0 0.9rem;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid var(--line);
-  transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+  background: rgba(244, 244, 241, 0.07);
+  box-shadow: inset 0 0 0 1.5px transparent;
+  transition: box-shadow 0.2s;
 }
 .field:focus {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 4px rgba(206, 255, 101, 0.14);
+  box-shadow: inset 0 0 0 1.5px var(--text);
 }
 
 /* ---------- motion (CSS only: no script on the critical path) ---------- */
@@ -1657,7 +1728,7 @@ html:has(.screen-frame) {
 }
 .outline-text {
   color: transparent;
-  -webkit-text-stroke: 1px rgba(243, 245, 236, 0.38);
+  -webkit-text-stroke: 1px rgba(244, 244, 241, 0.38);
 }
 
 /* the loading ball: drops, squashes on the floor, rises again */
@@ -1697,8 +1768,8 @@ html:has(.screen-frame) {
 
 /* ---------- the replay console's broadcast touches ---------- */
 
-/* "REPLAY" banner: a green then a lime band wipe across the pictures, the
-   word holds, the bands leave the other side. Transform and opacity only. */
+/* "Replay": a dark band crosses the pictures, the word stands on it for a moment, the band leaves on the other side.
+   Transform and opacity only. */
 .stinger {
   position: absolute;
   inset: 0;
@@ -1715,14 +1786,12 @@ html:has(.screen-frame) {
   top: 50%;
   height: clamp(4.5rem, 22%, 8rem);
   margin-top: calc(clamp(4.5rem, 22%, 8rem) / -2);
-  background: var(--accent);
+  background: rgba(8, 9, 10, 0.84);
   transform: skewX(-14deg) translateX(-125%);
   animation: stinger-band 0.95s cubic-bezier(0.7, 0, 0.2, 1) forwards;
 }
 .stinger-band-2 {
-  background: var(--accent-2);
-  animation-delay: 0.05s;
-  top: calc(50% + 0.5rem);
+  display: none;
 }
 @keyframes stinger-band {
   0% {
@@ -1740,14 +1809,13 @@ html:has(.screen-frame) {
   position: relative;
   display: grid;
   justify-items: center;
-  color: var(--on-accent);
+  gap: 0.3rem;
+  color: var(--text);
   animation: stinger-text 0.95s ease forwards;
 }
 .stinger-sub {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 0.9375rem;
+  color: var(--muted);
 }
 @keyframes stinger-text {
   0%,
@@ -1813,8 +1881,8 @@ html:has(.screen-frame) {
   height: 2rem;
   flex-shrink: 0;
   border-radius: 999px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--fill);
+  color: var(--text);
   animation: pop 0.5s 0.1s cubic-bezier(0.2, 0.9, 0.3, 1.5) both;
 }
 /* something that did not work, said over the pictures (the court's own screen) */
@@ -1830,10 +1898,10 @@ html:has(.screen-frame) {
 
 /* "Camera that called it": the picture the in/out call on screen came from (replay, UX C040) */
 .called-tag {
-  padding: 0.15rem 0.5rem;
-  border-radius: var(--r-sm);
-  font-size: 0.72rem;
-  font-weight: 700;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
   line-height: 1.35;
   white-space: nowrap;
   color: var(--on-accent);
@@ -1858,21 +1926,18 @@ html:has(.screen-frame) {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.18rem 0.5rem;
-  border-radius: 0.4rem;
-  font-family: var(--display);
-  font-size: 0.95rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  line-height: 1.1;
-  background: rgba(8, 9, 8, 0.7);
-  color: var(--accent);
-  border: 1px solid rgba(206, 255, 101, 0.3);
+  padding: 0.28rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  background: var(--over);
+  color: var(--text);
   pointer-events: none;
 }
 .tile-badge.is-live {
   color: #fff;
-  border-color: rgba(255, 59, 59, 0.5);
 }
 /* the replay's maximized tile: only where the top strip (with its LIVE pill) is hidden, a phone on its side */
 .tile-badge.tile-badge-full {
@@ -1886,9 +1951,8 @@ html:has(.screen-frame) {
 .tile-badge.is-review {
   background: var(--accent);
   color: var(--on-accent);
-  border-color: transparent;
 }
-/* the review's pulse: the same lime ring breathing, drawn once on a layer of its own whose opacity is animated
+/* the review's pulse: a ring breathing, drawn once on a layer of its own whose opacity is animated
    (2026-12-10). It animated box-shadow, a repaint of every tile's badge on every frame during a VAR review, the
    moment the tablet is busiest seeking; the console animates transform and opacity only. */
 .tile-badge.is-review::after {
@@ -1896,7 +1960,7 @@ html:has(.screen-frame) {
   position: absolute;
   inset: -1px;
   border-radius: inherit;
-  box-shadow: 0 0 0 4px rgba(206, 255, 101, 0.25);
+  box-shadow: 0 0 0 4px rgba(244, 244, 241, 0.25);
   opacity: 0;
   pointer-events: none;
   animation: badge-pulse 1.4s ease-in-out infinite;
@@ -1952,17 +2016,13 @@ html:has(.screen-frame) {
   display: grid;
   gap: 2px;
   max-width: calc(100% - 16px);
-  padding: 8px 14px 10px;
-  border-radius: 12px;
-  background: var(--ov-card);
-  border: 1px solid var(--ov-card-line);
+  padding: 10px 18px 12px;
+  border-radius: 20px;
+  background: rgba(8, 9, 10, 0.8);
   pointer-events: none;
-  backdrop-filter: blur(6px);
 }
 .verdict-label {
-  font-size: 0.7rem;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  font-size: 0.8125rem;
   color: var(--muted);
 }
 .verdict-row {
@@ -1972,9 +2032,10 @@ html:has(.screen-frame) {
   min-width: 0;
 }
 .verdict-call {
-  font-size: 2.6rem;
-  line-height: 0.9;
-  letter-spacing: 0.04em;
+  font-size: 2.4rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.04em;
 }
 .verdict-call.is-in {
   color: var(--ov-in);
@@ -2020,9 +2081,7 @@ html:has(.screen-frame) {
   border-color: var(--ov-out) !important;
 }
 .verdict-docked .call-chip {
-  font-family: var(--display);
-  font-size: 1.15rem;
-  font-weight: 400;
+  font-size: 1rem;
   padding: 0 8px;
 }
 /* where the point strip makes way for the incident strip (a short screen), the card over the pictures is the only
@@ -2048,8 +2107,7 @@ html:has(.screen-frame) {
 .call-chip {
   font-weight: 700;
   font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  padding: 1px 6px;
+  padding: 1px 7px;
   border-radius: 6px;
   color: var(--ov-ink);
 }
@@ -2085,7 +2143,7 @@ html:has(.screen-frame) {
   width: 3px;
 }
 .review-window {
-  background: repeating-linear-gradient(135deg, rgba(206, 255, 101, 0.28) 0 6px, rgba(206, 255, 101, 0.12) 6px 12px);
+  background: rgba(244, 244, 241, 0.24);
   border-left: 1px solid var(--accent);
   border-right: 1px solid var(--accent);
   pointer-events: none;
@@ -2093,15 +2151,12 @@ html:has(.screen-frame) {
 
 /* the save sheet */
 .sheet-backdrop {
-  background: rgba(0, 0, 0, 0.55);
-  /* the -webkit- line first: the build kept only the last of the pair, and Chrome ignores -webkit- */
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
+  background: rgba(0, 0, 0, 0.72);
   animation: fade 0.2s ease both;
 }
 .sheet {
   animation: sheet-up 0.35s cubic-bezier(0.2, 0.9, 0.3, 1) both;
-  background: rgba(16, 20, 17, 0.94);
+  background: var(--panel);
   /* never taller than the screen: on a phone on its side it scrolls */
   max-height: calc(100dvh - 0.5rem);
   overflow-y: auto;
@@ -2184,10 +2239,9 @@ html:has(.screen-frame) {
   height: 2.1rem;
   padding: 0 0.5rem;
   border-radius: var(--r-sm);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.8rem;
-  background: var(--panel-2);
-  border: 1px solid var(--line-strong);
+  background: var(--fill);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2203,7 +2257,6 @@ html:has(.screen-frame) {
   .toast-check,
   .tile-badge,
   .tile-badge::after,
-  .nav-pill,
   .sheet,
   .sheet-backdrop,
   .ask,
@@ -2233,8 +2286,8 @@ html:has(.screen-frame) {
   padding: 0 0.6rem;
   font-size: 14px !important;
   border-radius: 999px;
-  background: rgba(8, 9, 8, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: var(--over);
+  border: 0;
   color: #fff;
 }
 @media (pointer: coarse) {
@@ -2316,7 +2369,7 @@ input[type="range"]::-moz-range-thumb {
   /* ---- the menu: the same order; at ratio 1 it does not turn into the computer's ---- */
   .app-header {
     gap: calc(6 * var(--u));
-    padding-inline: calc(10 * var(--u));
+    padding-inline: calc(28 * var(--u)) calc(14 * var(--u));
   }
   .app-header > a > img:first-child {
     display: block;
@@ -2352,18 +2405,8 @@ input[type="range"]::-moz-range-thumb {
     justify-content: space-between;
     gap: 0;
   }
-  .app-header > nav svg {
-    width: calc(24 * var(--u));
-    height: calc(24 * var(--u));
-  }
   .app-header .shrink-0:has(> label) {
     display: block;
-  }
-  .app-header .lang-globe {
-    display: none;
-  }
-  .app-header .nav-profile {
-    border-radius: calc(16 * var(--u));
   }
   .app-header .nav-profile svg {
     width: calc(26 * var(--u));
@@ -2400,20 +2443,14 @@ input[type="range"]::-moz-range-thumb {
 
   /* ---- the bar of the court's own screen ---- */
   .screen-frame {
-    --app-header: calc(88 * var(--u));
+    --app-header: calc(80 * var(--u));
   }
   .screen-bar {
-    padding-inline: calc(12 * var(--u));
+    padding-inline: calc(36 * var(--u));
   }
   .screen-back {
-    min-height: calc(68 * var(--u));
-    gap: calc(12 * var(--u));
-    padding: 0 calc(32 * var(--u)) 0 calc(22 * var(--u));
-    font-size: calc(34 * var(--u));
-  }
-  .screen-back svg {
-    width: calc(32 * var(--u));
-    height: calc(32 * var(--u));
+    min-height: calc(64 * var(--u));
+    font-size: calc(22 * var(--u));
   }
   .screen-brand img {
     width: auto;
@@ -2426,10 +2463,13 @@ input[type="range"]::-moz-range-thumb {
 
   /* ---- every ordinary page: what is read, what is touched ---- */
   .stage > .max-w-6xl {
-    padding: 1.5rem 1rem 2rem;
+    padding: 1.25rem 2.25rem 2.5rem;
   }
   .stage h1.display {
-    font-size: 3.75rem;
+    font-size: 3.5rem;
+  }
+  :root:is(:lang(ru), :lang(az)) .stage h1.display {
+    font-size: 3rem;
   }
   .stage :is(.text-xs, .text-sm, .eyebrow) {
     font-size: 1.0625rem;
@@ -2446,8 +2486,7 @@ input[type="range"]::-moz-range-thumb {
     height: 3.75rem; /* (every input's 44 px above is a stronger rule than the least height here) */
   }
   .stage .pill {
-    padding: 0.35rem 0.85rem;
-    font-size: 1rem;
+    font-size: 1.0625rem;
   }
   .stage .dot {
     width: 0.7rem;
@@ -2455,16 +2494,8 @@ input[type="range"]::-moz-range-thumb {
   }
 
   /* ---- signing in (the front door's own: app/(auth)/login/door.css) ---- */
-  .stage form.card:has([name="password"]) {
-    max-width: none;
-    padding: 2rem 2.25rem;
-  }
   .stage form.card:has([name="password"]) h2 {
-    font-size: 3rem;
-    line-height: 1;
-  }
-  .stage form.card:has([name="password"]) h2 + p {
-    margin-top: 0.6rem;
+    font-size: 2rem;
   }
   .stage form.card:has([name="password"]) label {
     font-size: 1.25rem;
@@ -2487,10 +2518,10 @@ input[type="range"]::-moz-range-thumb {
     width: 1.75rem;
     height: 1.75rem;
   }
-  .stage form.card input[type="checkbox"] {
-    width: 2.25rem;
-    height: 2.25rem;
-    flex: none;
+  .stage input[type="checkbox"] {
+    width: 4.1rem;
+    height: 2.5rem;
+    border-radius: 2rem;
   }
   .stage form.card label:has([type="checkbox"]) {
     gap: 1.1rem;
@@ -2500,38 +2531,32 @@ input[type="range"]::-moz-range-thumb {
     font-size: 1.0625rem;
   }
   .stage form.card button[type="submit"] {
-    height: 5.5rem; /* (its least height is an !important of the markup) */
-    font-size: 1.75rem !important;
+    height: 5.25rem; /* (its least height is an !important of the markup) */
+    font-size: 1.5rem !important;
   }
 
   /* ---- "which court?" ---- */
-  .stage :has(~ ul > li > .court-pick) > .muted {
-    font-size: 1.5rem;
-  }
-  .stage ul:has(> li > .court-pick) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.9rem;
-  }
   .stage .court-pick {
-    flex-direction: row;
-    align-items: center;
-    gap: 1.5rem;
-    padding: 1rem;
+    gap: 1.75rem;
+    padding: 1.5rem 0;
   }
   .stage .court-pick-art {
-    width: 18rem;
+    width: 13rem;
   }
   .stage .court-pick .display {
-    margin-bottom: 0.6rem;
+    margin-bottom: 0.4rem;
     overflow: visible;
     white-space: normal;
     overflow-wrap: anywhere;
     text-wrap: balance;
-    font-size: 3.25rem;
-    line-height: 1;
+    font-size: 2.25rem;
   }
   .stage .court-pick .text-sm {
     font-size: 1.1875rem;
+  }
+  .court-pick .go {
+    width: 1.6rem;
+    height: 1.6rem;
   }
 
   /* ---- the saved clips ---- */
@@ -2553,8 +2578,6 @@ input[type="range"]::-moz-range-thumb {
     gap: 1.25rem;
     min-height: calc(100dvh - var(--chrome-top) - 15rem);
     padding: 1rem;
-    border: 0;
-    background: none;
   }
   .stage > .max-w-6xl > .card.text-center > * {
     margin-block: 0;
@@ -2564,8 +2587,7 @@ input[type="range"]::-moz-range-thumb {
     height: 9rem;
   }
   .stage > .max-w-6xl > .card.text-center h2 {
-    font-size: 3.5rem;
-    line-height: 1.05;
+    font-size: 2.75rem;
   }
   .stage > .max-w-6xl > .card.text-center p {
     max-width: 32rem;
@@ -2580,7 +2602,7 @@ input[type="range"]::-moz-range-thumb {
     padding: 2.25rem;
   }
   .ask h2 {
-    font-size: 3rem;
+    font-size: 2.25rem;
   }
   .ask .ask-what {
     font-size: 1.375rem;
@@ -2599,14 +2621,13 @@ input[type="range"]::-moz-range-thumb {
     padding: 0 0 1.5rem;
   }
   .fade:has(> div video) > * {
-    margin-inline: 1rem;
+    margin-inline: 2.25rem;
   }
   .fade:has(> div video) > :first-child {
     padding-top: 1rem;
   }
   .fade:has(> div video) h1 {
-    font-size: 3rem;
-    line-height: 1.05;
+    font-size: 2.5rem;
   }
   .fade:has(> div video) :is(.text-sm, .text-xs, .eyebrow) {
     font-size: 1.0625rem;
@@ -2738,35 +2759,35 @@ input[type="range"]::-moz-range-thumb {
   }
 
   /* ---- the accounts (the administrator's page): one field in a row, the three roles as wide as the card ---- */
-  .stage form.glass .grid {
+  .stage .acc-add .grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .stage .glass label > * + * {
+  .stage .acc-add label > * + * {
     margin-top: 0.5rem;
   }
-  .stage .glass [role="group"] {
+  .stage :is(.acc-add, .acc-one) [role="group"] {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.6rem;
   }
-  .stage form.glass > .btn {
+  .stage .acc-add > .btn {
     width: 100%;
     min-height: 4.5rem;
   }
-  .stage li.glass {
-    padding: 1.25rem;
+  .stage .acc-one {
+    padding: 1.5rem 0;
   }
-  .stage li.glass .font-semibold {
+  .stage .acc-one .acc-name {
     font-size: 1.5rem;
   }
-  .stage li.glass > .btn {
+  .stage .acc-one > .btn {
     width: 100%;
   }
-  .stage li.glass > div > .btn {
+  .stage .acc-one > div > .btn {
     flex: none;
     width: 3.75rem;
   }
-  .stage .glass .btn .icon {
+  .stage .acc-one .btn .icon {
     width: 1.5rem;
     height: 1.5rem;
   }
@@ -2815,7 +2836,7 @@ input[type="range"]::-moz-range-thumb {
     font-size: calc(21 * var(--u));
   }
   .qr-words h2 {
-    font-size: calc(54 * var(--u));
+    font-size: calc(48 * var(--u));
   }
   .qr-code {
     width: min(100%, calc(560 * var(--u)), 52dvh);
@@ -2842,14 +2863,14 @@ input[type="range"]::-moz-range-thumb {
 
   /* ---- a page that is missing, one that failed, a court without cameras ---- */
   .stage.place-items-center :is(.space-y-6, .space-y-1, .space-y-2) > .display:not(h1) {
-    font-size: 17rem;
+    font-size: 11rem;
   }
   .stage.place-items-center img.mx-auto {
     width: auto;
     height: 4rem;
   }
   .stage.place-items-center h1 {
-    font-size: 3.5rem;
+    font-size: 3rem;
   }
   .stage.place-items-center h1:not(.display) {
     font-size: 2rem;
@@ -2874,22 +2895,21 @@ input[type="range"]::-moz-range-thumb {
 @layer base {
   @media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
     :root .app-header > nav a {
-      flex-direction: column;
-      gap: calc(5 * var(--u));
       min-width: calc(56 * var(--u)) !important;
-      min-height: calc(66 * var(--u)) !important;
-      padding-inline: calc(5 * var(--u)) !important;
-      border-radius: calc(16 * var(--u));
-      font-size: calc(16 * var(--u)) !important;
+      min-height: calc(60 * var(--u)) !important;
+      padding-inline: calc(4 * var(--u)) !important;
+      font-size: calc(16.5 * var(--u)) !important;
     }
-    :root .app-header > nav a .nav-pill {
-      border-radius: calc(16 * var(--u));
+    :root:is(:lang(ru), :lang(az)) .app-header > nav:has(> :nth-child(7)) a {
+      min-width: calc(46 * var(--u)) !important;
+      padding-inline: calc(3 * var(--u)) !important;
+      font-size: calc(15.5 * var(--u)) !important;
     }
     /* a player has five of them: there is room for larger words */
     :root .app-header > nav:not(:has(> :nth-child(7))) a {
       min-width: calc(84 * var(--u)) !important;
-      padding-inline: calc(10 * var(--u)) !important;
-      font-size: calc(20 * var(--u)) !important;
+      padding-inline: calc(8 * var(--u)) !important;
+      font-size: calc(17.5 * var(--u)) !important;
     }
     :root .app-header > a {
       min-width: calc(56 * var(--u)) !important;
@@ -2907,7 +2927,7 @@ input[type="range"]::-moz-range-thumb {
       padding-inline: calc(16 * var(--u)) !important;
       font-size: calc(20 * var(--u)) !important;
     }
-    :root .stage li:is(.glass, :has(> a[href^="/clips/"])) .pill {
+    :root .stage li:is(.acc-one, :has(> a[href^="/clips/"])) .pill {
       font-size: 1rem !important;
     }
     :root .live-page :is(button, select, a.btn),

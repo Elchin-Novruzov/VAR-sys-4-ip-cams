@@ -5,30 +5,29 @@
 /* the chip (its team bars are spans: the replay console draws every <i> in its action row as a switch) */
 .cs-chip {
   display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 999px;
-  border: 1px solid var(--line-strong); background: var(--panel-2); color: var(--text); cursor: pointer;
-  font: 700 14px/1 var(--font-inter, Inter), system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none;
+  border: 0; background: var(--fill); color: var(--text); cursor: pointer; letter-spacing: -.02em;
+  font: 500 14px/1 var(--font-inter, Inter), system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none;
 }
-.cs-chip:hover, .cs-chip[aria-expanded="true"] { border-color: var(--accent); }
-/* scores are numbers: Bebas, like the clocks (words stay Inter) */
-.cs-chip .cs-cg, .cs-chip .cs-cp, .cs-sets, .cs-games, .cs-pts { font-family: var(--font-bebas), Impact, sans-serif; font-weight: 400; }
-.cs-chip .cs-cg { color: var(--muted); font-size: 17px; }
-.cs-chip .cs-cp { min-width: 1.6em; text-align: center; color: var(--accent); font-size: 20px; overflow: hidden; }
+.cs-chip:hover, .cs-chip[aria-expanded="true"] { background: var(--fill-hover); }
+.cs-sets, .cs-games, .cs-pts { font-weight: 500; letter-spacing: -.04em; }
+.cs-chip .cs-cg { color: var(--muted); font-size: 14px; }
+.cs-chip .cs-cp { min-width: 1.6em; text-align: center; color: var(--text); font-size: 17px; overflow: hidden; }
 .cs-chip .cs-dash { color: var(--line-strong); }
 /* the sets that are over, before the running one */
-.cs-chip .cs-set { font-family: var(--font-bebas), Impact, sans-serif; font-weight: 400; font-size: 16px; color: var(--text); }
+.cs-chip .cs-set { font-size: 14px; color: var(--muted); }
 .cs-chip .cs-set:has(+ .cs-bar) { padding-right: 8px; border-right: 1px solid var(--line-strong); }
 /* the replay stands at a moment of before: the word first, and the score without the light of the one on screen */
-.cs-chip .cs-now { padding-right: 9px; border-right: 1px solid var(--line-strong); color: var(--text); font-size: 13px; font-weight: 650; }
+.cs-chip .cs-now { padding-right: 9px; border-right: 1px solid var(--line-strong); color: var(--text); font-size: 14px; font-weight: 500; }
 .cs-chip.is-now .cs-cp { color: var(--muted); }
-.cs-bar { display: block; flex: none; width: 4px; height: 18px; border-radius: 2px; background: var(--team-a); }
+.cs-bar { display: block; flex: none; width: 3px; height: 16px; border-radius: 2px; background: var(--team-a); }
 .cs-bar.cs-B, .cs-B .cs-bar { background: var(--team-b); }
 /* beside Calls / Drawings in the replay console's row: the row's own heights and padding (they shrink on a phone
    on its side), the chip's look (the row's button rule is more specific than .cs-chip) */
 .rd-console .rd-actions button.cs-chip {
-  border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel2); color: var(--text);
-  font-size: 14px; font-weight: 700;
+  border: 0; border-radius: 999px; background: var(--fill); color: var(--text);
+  font-size: 14px; font-weight: 500;
 }
-.rd-console .rd-actions button.cs-chip:hover, .rd-console .rd-actions button.cs-chip[aria-expanded="true"] { border-color: var(--accent); }
+.rd-console .rd-actions button.cs-chip:hover, .rd-console .rd-actions button.cs-chip[aria-expanded="true"] { background: var(--fill-hover); }
 .live-station .ls-status .cs-chip { min-height: 44px; }
 
 /* a number that changes rolls in */
@@ -39,23 +38,23 @@
 .cs-layer { position: fixed; inset: 0; z-index: 80; pointer-events: none; }
 .cs-sheet {
   position: absolute; top: calc(var(--chrome-top) + 64px); right: 16px; width: min(400px, calc(100vw - 32px));
-  padding: 14px 16px 16px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--panel);
-  color: var(--text); box-shadow: 0 18px 50px rgba(0, 0, 0, .6); pointer-events: auto;
+  padding: 18px 22px 20px; border-radius: 24px; background: var(--panel); letter-spacing: -.011em;
+  color: var(--text); box-shadow: var(--shadow-float); pointer-events: auto;
   font-family: var(--font-inter, Inter), system-ui, sans-serif; font-variant-numeric: tabular-nums; animation: cs-in .22s cubic-bezier(.2, .8, .2, 1);
 }
 @keyframes cs-in { from { transform: translateY(-8px); opacity: 0; } }
 @media (max-width: 639px), (max-height: 520px) {
-  .cs-layer { pointer-events: auto; background: rgba(0, 0, 0, .45); }
-  .cs-sheet { top: auto; bottom: 0; right: 0; left: 0; width: auto; border-radius: 18px 18px 0 0;
+  .cs-layer { pointer-events: auto; background: rgba(0, 0, 0, .6); }
+  .cs-sheet { top: auto; bottom: 0; right: 0; left: 0; width: auto; border-radius: 24px 24px 0 0;
     max-height: 100%; overflow-y: auto; padding-bottom: max(16px, env(safe-area-inset-bottom)); animation-name: cs-up; }
   @keyframes cs-up { from { transform: translateY(40px); opacity: 0; } }
 }
 .cs-head { display: flex; align-items: center; gap: 8px; }
-.cs-title { font-family: var(--display); font-size: 22px; letter-spacing: .03em; margin-right: auto; }
-.cs-badge { padding: 3px 9px; border-radius: 999px; background: var(--panel-2); color: var(--accent); font-size: 12px; font-weight: 650; }
-.cs-close { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 10px;
+.cs-title { font-size: 21px; font-weight: 500; letter-spacing: -.03em; margin-right: auto; }
+.cs-badge { color: var(--muted); font-size: 13px; }
+.cs-close { display: grid; place-items: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 50%;
   background: transparent; color: var(--muted); cursor: pointer; }
-.cs-close:hover { background: var(--panel-2); color: var(--text); }
+.cs-close:hover { background: var(--fill); color: var(--text); }
 .cs-close svg { width: 18px; height: 18px; }
 .cs-board { margin-top: 8px; }
 .cs-row { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto 34px 62px 76px; gap: 10px; align-items: center; padding: 8px 0; }
@@ -65,35 +64,32 @@
 .cs-board.is-only .cs-row { grid-template-columns: 4px minmax(0, 1fr) auto 44px 62px; }
 .cs-row + .cs-row:not(.cs-words + .cs-row) { border-top: 1px solid var(--line); }
 .cs-row .cs-bar { align-self: stretch; height: auto; }
-.cs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 18px; font-weight: 700; }
+.cs-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 17px; font-weight: 500; letter-spacing: -.02em; }
 .cs-sets { display: flex; gap: 6px; color: var(--muted); font-size: 19px; }
-.cs-games { text-align: center; font-size: 32px; overflow: hidden; }
-.cs-pts { padding: 7px 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); text-align: center;
-  font-size: 36px; color: var(--accent); overflow: hidden; }
+.cs-games { text-align: center; font-size: 24px; color: var(--muted); overflow: hidden; }
+.cs-pts { text-align: center; font-size: 34px; line-height: 1.2; color: var(--text); overflow: hidden; }
 .cs-row .cs-plus { min-height: 52px; }      /* (stronger than the 40 and 36 px that a phone's other buttons get in globals.css: this one is pressed in the middle of a game) */
-.cs-plus { border-radius: 12px; font-size: 20px; font-weight: 800; cursor: pointer; color: var(--team-a);
-  border: 1px solid color-mix(in srgb, var(--team-a) 55%, transparent); background: color-mix(in srgb, var(--team-a) 12%, transparent); }
-.cs-plus.cs-B { color: var(--team-b); border-color: color-mix(in srgb, var(--team-b) 55%, transparent);
-  background: color-mix(in srgb, var(--team-b) 12%, transparent); }
-.cs-plus:hover:enabled:not([aria-disabled="true"]) { border-color: currentColor; }
+.cs-plus { border: 0; border-radius: 999px; font-size: 20px; font-weight: 600; cursor: pointer; color: var(--team-a); background: color-mix(in srgb, var(--team-a) 16%, transparent); }
+.cs-plus.cs-B { color: var(--team-b); background: color-mix(in srgb, var(--team-b) 16%, transparent); }
+.cs-plus:hover:enabled:not([aria-disabled="true"]) { background: color-mix(in srgb, currentColor 26%, transparent); }
 .cs-plus:active:enabled:not([aria-disabled="true"]) { transform: scale(.94); }
 .cs-plus:is(:disabled, [aria-disabled="true"]), .cs-undo:is(:disabled, [aria-disabled="true"]) { opacity: .45; cursor: default; }
 .cs-only { margin-top: 10px; color: var(--muted); font-size: 14px; line-height: 1.4; text-wrap: pretty; }
 .cs-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .cs-undo, .cs-game, .cs-note button {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border-radius: 10px;
-  border: 1px solid var(--line-strong); background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px; border-radius: 999px;
+  border: 0; background: var(--fill); color: var(--text); font-size: 14px; font-weight: 500; cursor: pointer;
 }
 .cs-game { margin-left: auto; text-decoration: none; }
-.cs-undo:hover:enabled:not([aria-disabled="true"]), .cs-game:hover { border-color: var(--accent); }
+.cs-undo:hover:enabled:not([aria-disabled="true"]), .cs-game:hover { background: var(--fill-hover); }
 .cs-undo svg, .cs-game svg, .cs-note svg { width: 16px; height: 16px; }
 /* What is said of the last point has one line of its own at all times: between the buttons a long name pushed "Game page" to another line, under the finger. (Only a phone held sideways has no height for it, but width) */
 .cs-last { order: 1; flex: 1 0 100%; min-width: 0; min-height: 1.3em; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 480px) and (max-height: 520px) { .cs-last { order: 0; flex: 1 1 0; min-height: 0; } }
 .cs-note, .cs-toast { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px;
-  padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--ok-bg); color: var(--ok-text); font-size: 14px; font-weight: 600;
+  padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--panel-2); color: var(--text); font-size: 14px; font-weight: 500;
   animation: cs-in .2s ease-out; }
-.cs-note.is-bad, .cs-toast.is-bad { background: var(--danger-bg); color: var(--danger-text); }
+.cs-note.is-bad, .cs-toast.is-bad { background: #3a1b1f; color: var(--danger-text); }
 .cs-note button { flex: none; white-space: nowrap; }      /* (the sentence beside it takes the lines) */
 /* At the bottom edge the sheet grows upwards: with the message at its end every row moved up under the finger, and the next tap on A's +1 gave B the point, on B's it left for the game's
    page (2026-12-25). So there the message stands above everything, on the sheet's upper edge (between the head and the rows its "Undo" came to lie where the X had been: "+1", X, and the point
@@ -119,25 +115,25 @@
    somebody needs who stands before it. The message on the upper edge, as on a phone, and for the same reason */
 @media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
   .cs-layer { --u: calc(100vw / 720); }
-  .cs-sheet { display: flex; flex-direction: column; top: auto; bottom: 0; right: 0; left: 0; width: auto; padding: calc(18 * var(--u)) calc(22 * var(--u)) calc(26 * var(--u));
-    border-width: 1px 0 0; border-radius: calc(24 * var(--u)) calc(24 * var(--u)) 0 0; box-shadow: 0 -18px 50px rgba(0, 0, 0, .6); animation-name: cs-rise; }
+  .cs-sheet { display: flex; flex-direction: column; top: auto; bottom: 0; right: 0; left: 0; width: auto; padding: calc(22 * var(--u)) calc(36 * var(--u)) calc(30 * var(--u));
+    border-radius: calc(24 * var(--u)) calc(24 * var(--u)) 0 0; box-shadow: 0 -18px 50px rgba(0, 0, 0, .6); animation-name: cs-rise; }
   @keyframes cs-rise { from { transform: translateY(40px); opacity: 0; } }
-  .cs-title { font-size: calc(34 * var(--u)); }
-  .cs-badge { font-size: calc(18 * var(--u)); padding: calc(6 * var(--u)) calc(14 * var(--u)); }
+  .cs-title { font-size: calc(32 * var(--u)); }
+  .cs-badge { font-size: calc(18 * var(--u)); }
   .cs-sheet .cs-close { min-width: calc(64 * var(--u)); min-height: calc(64 * var(--u)); }
   .cs-close svg { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
   .cs-row { grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr) auto calc(56 * var(--u)) calc(118 * var(--u)) calc(150 * var(--u)); gap: calc(16 * var(--u)); padding: calc(14 * var(--u)) 0; }
   .cs-board.is-only .cs-row { grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr) auto calc(76 * var(--u)) calc(130 * var(--u)); }
   .cs-row.cs-words { padding: 0; font-size: calc(17 * var(--u)); }
-  .cs-chip .cs-set { font-size: calc(22 * 100vw / 720); }
+  .cs-chip .cs-set { font-size: calc(18 * 100vw / 720); }
   .cs-only { font-size: calc(20 * var(--u)); }
   .cs-name { font-size: calc(28 * var(--u)); }
   .cs-sets { font-size: calc(30 * var(--u)); gap: calc(10 * var(--u)); }
-  .cs-games { font-size: calc(54 * var(--u)); }
-  .cs-pts { font-size: calc(68 * var(--u)); padding: calc(12 * var(--u)) 0 calc(6 * var(--u)); }
-  .cs-row .cs-plus { min-height: calc(104 * var(--u)); font-size: calc(38 * var(--u)); border-radius: calc(18 * var(--u)); }
+  .cs-games { font-size: calc(40 * var(--u)); }
+  .cs-pts { font-size: calc(60 * var(--u)); }
+  .cs-row .cs-plus { min-height: calc(104 * var(--u)); font-size: calc(34 * var(--u)); border-radius: calc(52 * var(--u)); }
   .cs-foot { gap: calc(12 * var(--u)); margin-top: calc(12 * var(--u)); padding-top: calc(16 * var(--u)); }
-  .cs-sheet :is(.cs-undo, .cs-game, .cs-note button) { min-height: calc(66 * var(--u)); padding: 0 calc(22 * var(--u)); font-size: calc(21 * var(--u)); gap: calc(9 * var(--u)); border-radius: calc(14 * var(--u)); }
+  .cs-sheet :is(.cs-undo, .cs-game, .cs-note button) { min-height: calc(66 * var(--u)); padding: 0 calc(22 * var(--u)); font-size: calc(21 * var(--u)); gap: calc(9 * var(--u)); }
   :is(.cs-undo, .cs-game, .cs-note) svg { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
   .cs-last { font-size: calc(18 * var(--u)); }
   .cs-note, .cs-toast { font-size: calc(20 * var(--u)); padding: calc(12 * var(--u)) calc(14 * var(--u)) calc(12 * var(--u)) calc(20 * var(--u)); }

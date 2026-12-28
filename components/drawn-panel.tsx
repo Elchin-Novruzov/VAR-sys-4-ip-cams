@@ -181,9 +181,9 @@ export function DrawnPanel({
     <div className="flex-1 min-h-0 flex flex-col gap-1 p-1" style={{ minHeight: "var(--tiles-min)" }}>
       <div
         className="shrink-0 flex flex-wrap items-center gap-1.5 px-2 py-1.5 rounded-lg text-sm"
-        style={{ background: "var(--panel)", border: "1px solid var(--line)" }}
+       
       >
-        <Pencil className="icon" aria-hidden style={{ color: "var(--accent)" }} />
+        <Pencil className="icon" aria-hidden />
         <span className="display text-lg leading-none pt-0.5">{t("drawn.title")}</span>
         <span className="text-xs muted min-w-44 flex-1" role="status">
           {status}

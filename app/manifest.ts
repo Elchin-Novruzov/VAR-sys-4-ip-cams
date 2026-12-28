@@ -15,8 +15,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/courts",
     display: "standalone",
     orientation: "any",
-    background_color: "#080908",
-    theme_color: "#080908",
+    background_color: "#08090a",
+    theme_color: "#08090a",
     icons: first
       ? [
           { src: "/icon-192.png", sizes: "192x192", type: "image/png" },

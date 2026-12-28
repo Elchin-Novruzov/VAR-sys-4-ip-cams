@@ -117,6 +117,6 @@ export const config = {
   // The court computers' own uploads (api/drawn/agent, api/overlay/agent) stay outside since 2026-12-24: what passes here is cut at 100 kB
   // (next.config.ts, proxyClientMaxBodySize) and they send megabytes. Each of them asks agentAuthorized first, before it reads anything.
   matcher: [
-    "/((?!api/auth|api/drawn/agent/|api/overlay/agent/|api/health|api/court-gate|court-login$|api/video/hls/[^/]+/|api/replay/[^/]+/(?:index\\.m3u8|init/[^/]+|seg/[^/]+/[^/]+|thumb/[^/]+/[^/]+)$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|ico)$).*)",
+    "/((?!api/auth|api/drawn/agent/|api/overlay/agent/|api/health|api/court-gate|court-login$|api/video/hls/[^/]+/|api/replay/[^/]+/(?:index\\.m3u8|init/[^/]+|seg/[^/]+/[^/]+|thumb/[^/]+/[^/]+)$|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)",
   ],
 };

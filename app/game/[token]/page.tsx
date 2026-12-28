@@ -37,7 +37,7 @@ export default async function GamePage({ params }: { params: Promise<{ token: st
           {!game && <p className="muted">{t("gm.goneWhy")}</p>}
         </div>
       )}
-      <footer className="px-4 py-5 text-sm muted border-t border-[var(--line)]">{t(own.first ? "share.footer" : "share.footerAny", { club: own.name })}</footer>
+      <footer className="px-4 py-5 text-sm muted">{t(own.first ? "share.footer" : "share.footerAny", { club: own.name })}</footer>
     </main>
   );
 }

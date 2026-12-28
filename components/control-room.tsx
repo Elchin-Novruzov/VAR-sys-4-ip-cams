@@ -3,7 +3,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Activity, CirclePlay, History, Radio } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { courtHeaders } from "@/lib/court-screen";
 import { courtNow, hhmm, type CourtNow, type PcSaid } from "@/lib/court-state";
@@ -113,7 +112,7 @@ function useNow({ court, all, fallback }: Of): { now: CourtNow | "asking" | "dow
   return { now: courtNow(s.said, court, all, fallback), score: s.score };
 }
 
-/** Free, or how long it is taken: over the drawing of the court. */
+/** Free, or how long it is taken: under the court's name. */
 export function CourtState(p: Of) {
   const t = useT();
   const { now } = useNow(p);
@@ -127,19 +126,18 @@ export function CourtState(p: Of) {
   );
 }
 
-/** What one comes to a court for: the game (start it, or go to it, on the court website), its live picture, the replay. Lime is START where a game
- *  can start, else the replay: a taken court's, or that of a court no court website serves. */
-export function CourtKeys({ replay, live, onAir, ...p }: Of & { replay: string | null; live: string | null; onAir: boolean }) {
+/** What one comes to a court for: the game (start it, or go to it, on the court website), its live picture, the replay. Lime is START, where a game
+ *  can start; a game that is on is the white key. */
+export function CourtKeys({ replay, live, ...p }: Of & { replay: string | null; live: string | null }) {
   const t = useT();
   const site = useCourtSite();
-  const { kiosk, screen } = useSiteMode();
+  const { kiosk } = useSiteMode();
   const { now, score } = useNow(p);
   const at = now && typeof now === "object" ? now : null;
   // a court's own screen starts, and goes to, the game of its own court only
   const to = at && at.kind !== "waits" ? (at.kind === "free" ? at.start : at.page) : null;
   const go = to !== null && (!kiosk || to === `court/${kiosk}`) ? `${site}/#/${to}` : null;
   const start = at?.kind === "free" && go;
-  const lime = now === "asking" || at?.kind === "waits" || start || (kiosk && screen !== p.court.slug) ? "btn-ghost" : "btn-accent";
   return (
     <>
       {at?.kind === "plays" && score && <ScoreLine score={score} />}
@@ -148,8 +146,7 @@ export function CourtKeys({ replay, live, onAir, ...p }: Of & { replay: string |
       {now === "down" && <p className="cc-wait">{t("cr.noPc")}</p>}
       {go && (
         // (a plain link: /court is the court computer's own site, not a page of this one)
-        <a href={go} className={`btn cc-go ${start ? "btn-accent" : "btn-ghost"}`}>
-          {start ? <CirclePlay className="icon" aria-hidden /> : <Activity className="icon" aria-hidden />}
+        <a href={go} className={`btn cc-go ${start ? "btn-lime" : "btn-accent"}`}>
           {t(start ? "cr.start" : "cr.openGame")}
         </a>
       )}
@@ -162,13 +159,11 @@ export function CourtKeys({ replay, live, onAir, ...p }: Of & { replay: string |
       <div className="cc-keys">
         {live && (
           <Link href={live} prefetch={false} className="btn btn-ghost">
-            <Radio className="icon" aria-hidden style={{ color: onAir ? "var(--accent)" : undefined }} />
             {t("courts.btnLive")}
           </Link>
         )}
         {replay && (
-          <Link href={replay} prefetch={false} className={`btn ${lime}`}>
-            <History className="icon" aria-hidden />
+          <Link href={replay} prefetch={false} className="btn btn-ghost">
             {t("courts.btnReplay")}
           </Link>
         )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, MonitorSmartphone, Trash2, UserPlus } from "lucide-react";
+import { KeyRound, MonitorSmartphone, Trash2 } from "lucide-react";
 import { useLang, useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import { clubLabel, translateKnown, type TFn } from "@/lib/i18n/translate";
@@ -59,7 +59,7 @@ function CourtPick({ courts, value, onChange, disabled }: { courts: Court[]; val
   const lang = useLang();
   const clubs = [...new Set(courts.map((c) => c.club))];
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--line)] p-3 sm:p-4">
+    <div className="space-y-3">
       <p className="flex items-center gap-2 text-sm">
         <MonitorSmartphone className="icon shrink-0" aria-hidden /> {t("acc.whichCourt")}
       </p>
@@ -149,7 +149,7 @@ export function AccountsAdmin() {
       )}
 
       <form
-        className="glass rounded-[1.5rem] p-5 sm:p-6 space-y-4"
+        className="acc-add space-y-4"
         onSubmit={async (e) => {
           e.preventDefault();
           const screen = add.role === "court";
@@ -159,8 +159,8 @@ export function AccountsAdmin() {
           if (ok) setAdd({ name: "", email: "", password: "", role: add.role, court: null });
         }}
       >
-        <h2 className="display text-3xl flex items-center gap-2">
-          <UserPlus className="h-6 w-6" aria-hidden /> {t("acc.addTitle")}
+        <h2 className="display text-2xl">
+          {t("acc.addTitle")}
         </h2>
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="block text-sm space-y-1.5">
@@ -189,18 +189,18 @@ export function AccountsAdmin() {
       </form>
 
       <section className="space-y-3">
-        <h2 className="display text-3xl">{t("acc.list")} {accounts ? <span className="muted text-xl">· {accounts.length}</span> : null}</h2>
+        <h2 className="display text-2xl">{t("acc.list")} {accounts ? <span className="muted">{accounts.length}</span> : null}</h2>
         {!accounts ? (
           <p className="muted">{t("c.loadingDots")}</p>
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid gap-x-14 lg:grid-cols-2">
             {accounts.map((a) => {
               const mine = a.id === me;
               return (
-                <li key={a.id} className="glass rounded-[1.25rem] p-4 space-y-3">
+                <li key={a.id} className="acc-one space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="font-semibold truncate">
+                      <div className="acc-name truncate">
                         {a.name} {mine && <span className="pill pill-quiet !py-0.5 !text-xs">{t("acc.you")}</span>}
                       </div>
                       <div className="text-sm muted truncate">{a.role === "court" ? t("acc.screenOf", { court: courtName(a.court) }) : (a.email ?? t("acc.noEmail"))}</div>

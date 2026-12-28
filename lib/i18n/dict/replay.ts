@@ -8,8 +8,8 @@ export const REPLAY = {
   // ---- the top strip ----
   "rc.newest": { en: "newest moment {clock}", ru: "самый свежий момент: {clock}", az: "son an: {clock}" },
   "rc.until": { en: "until {clock}", ru: "до {clock}", az: "son an: {clock}" },
-  "rc.loadingPill": { en: "loading", ru: "загрузка", az: "yüklənir" },
-  "rc.noRecording": { en: "no recording", ru: "нет записи", az: "çəkiliş yoxdur" },
+  "rc.loadingPill": { en: "Loading", ru: "Загрузка", az: "Yüklənir" },
+  "rc.noRecording": { en: "No recording", ru: "Нет записи", az: "Çəkiliş yoxdur" },
   "rc.backToCameras": { en: "back to cameras", ru: "назад к камерам", az: "kameralara qayıt" },
   // short words on the deck's buttons (tablets and desks); each is part of the button's spoken name
   "rc.frameWord": { en: "Frame", ru: "Кадр", az: "Kadr" },

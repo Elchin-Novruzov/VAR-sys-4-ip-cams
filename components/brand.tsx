@@ -50,20 +50,19 @@ export function CourtArt({
   rally?: boolean;
   cams?: { left: boolean; right: boolean; more?: boolean[] };
 }) {
-  const line = { stroke: "#f3f5ec", strokeOpacity: 0.85, strokeWidth: 0.9, fill: "none" } as const;
-  const glass = { stroke: "#ceff65", strokeOpacity: 0.75, strokeWidth: 2, fill: "none", strokeLinecap: "round" } as const;
+  const line = { stroke: "#f4f4f1", strokeOpacity: 0.85, strokeWidth: 0.9, fill: "none" } as const;
+  const glass = { stroke: "#f4f4f1", strokeOpacity: 0.55, strokeWidth: 1.6, fill: "none", strokeLinecap: "round" } as const;
   const ball = "M 22 68 Q 100 6 176 36 Q 100 96 22 68";
   return (
     <svg viewBox="-14 -12 228 124" className={className} aria-hidden>
-      <rect x="0" y="0" width="200" height="100" rx="1.5" fill="#1f4f2e" />
-      <rect x="0" y="0" width="100" height="100" fill="#ffffff" fillOpacity="0.035" />
+      <rect x="0" y="0" width="200" height="100" rx="1.5" fill="#0f55a3" />
       {/* service lines, the centre line, the net */}
       <path d="M 30.5 0 V 100 M 169.5 0 V 100 M 30.5 50 H 169.5" pathLength={1} className="draw" style={{ ...line, ["--d" as string]: "150ms" }} />
-      <path d="M 100 -3 V 103" style={{ stroke: "#f3f5ec", strokeOpacity: 0.7, strokeWidth: 1.3, strokeDasharray: "2 1.2" }} />
+      <path d="M 100 -3 V 103" style={{ stroke: "#f4f4f1", strokeOpacity: 0.7, strokeWidth: 1.3, strokeDasharray: "2 1.2" }} />
       {/* glass: the back walls and four metres down each side */}
       <path d="M 40 0 H 0 V 100 H 40 M 160 0 H 200 V 100 H 160" pathLength={1} className="draw" style={glass} />
       {/* mesh between the glass */}
-      <path d="M 40 0 H 160 M 40 100 H 160" style={{ stroke: "#f3f5ec", strokeOpacity: 0.35, strokeWidth: 1, strokeDasharray: "1.5 2" }} />
+      <path d="M 40 0 H 160 M 40 100 H 160" style={{ stroke: "#f4f4f1", strokeOpacity: 0.35, strokeWidth: 1, strokeDasharray: "1.5 2" }} />
       {cams && (
         <>
           <ViewCone x={-8} dir={1} on={cams.left} />
@@ -104,7 +103,7 @@ function ViewCone({ x, dir, on }: { x: number; dir: 1 | -1; on: boolean }) {
   const reach = x + dir * 122;
   return (
     <g style={{ opacity: on ? 1 : 0.35 }}>
-      <path d={`M ${x} 50 L ${reach} -4 L ${reach} 104 Z`} fill="#ceff65" fillOpacity={on ? 0.07 : 0.03} />
+      <path d={`M ${x} 50 L ${reach} -4 L ${reach} 104 Z`} fill="#f4f4f1" fillOpacity={on ? 0.09 : 0.03} />
     </g>
   );
 }
@@ -126,7 +125,7 @@ function SideCone({ at: [x, y], on }: { at: [x: number, y: number]; on: boolean 
   const far = y < 50 ? 100 : 0;
   return (
     <g style={{ opacity: on ? 1 : 0.35 }}>
-      <path d={`M ${x} ${y} L ${x - 42} ${far} L ${x + 42} ${far} Z`} fill="#ceff65" fillOpacity={on ? 0.07 : 0.03} />
+      <path d={`M ${x} ${y} L ${x - 42} ${far} L ${x + 42} ${far} Z`} fill="#f4f4f1" fillOpacity={on ? 0.09 : 0.03} />
     </g>
   );
 }
@@ -134,8 +133,8 @@ function SideCone({ at: [x, y], on }: { at: [x: number, y: number]; on: boolean 
 function CamMark({ x, y = 50, on }: { x: number; y?: number; on: boolean }) {
   return (
     <g transform={`translate(${x} ${y})`}>
-      <rect x="-4.5" y="-4.5" width="9" height="9" rx="2.5" fill="#080908" stroke={on ? "#ceff65" : "#3a4a3e"} strokeWidth="1" />
-      <circle r="1.8" fill={on ? "#ceff65" : "#3a4a3e"} />
+      <rect x="-4.5" y="-4.5" width="9" height="9" rx="2.5" fill="#08090a" stroke={on ? "#f4f4f1" : "#55575a"} strokeWidth="1" />
+      <circle r="1.8" fill={on ? "#f4f4f1" : "#55575a"} />
     </g>
   );
 }

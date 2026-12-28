@@ -46,7 +46,6 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
         style={{ paddingTop: "env(safe-area-inset-top)", boxSizing: "content-box" }}
       >
         <Logo height={30} />
-        <span className="brand-tag display text-[0.95rem] leading-none px-2 pt-[0.2rem] pb-[0.1rem]">VAR</span>
         {club ? (
           // (really gone on a phone, where the Russian words made the page wider than the screen)
           <span className="ml-auto">
@@ -71,7 +70,7 @@ export default async function SharePage({ params }: { params: Promise<{ token: s
           </div>
         )}
       </div>
-      <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 text-sm muted border-t border-[var(--line)]">
+      <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-5 text-sm muted">
         <span>{t(own.first ? "share.footer" : "share.footerAny", { club: own.name })}</span>
         {own.first && (
           <a href="https://padelcenter.az/" className="btn btn-ghost !min-h-9 !px-3 text-sm" target="_blank" rel="noopener">

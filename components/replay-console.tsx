@@ -2832,12 +2832,11 @@ export function ReplayConsole({
           camera switch wraps to its own full-width row with equal buttons */}
       <div
         className={`rd-top ${lone ? "rd-lone" : ""} shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
-        style={easy ? undefined : { borderBottom: "1px solid var(--line)" }}
-      >
+              >
         {/* (a phone needs the room: there the court's name opens the list of the courts) */}
         {(!screen || fromLive) && !(phone && courts && courts.length > 1 && !toGame && !fromLive) && <WayBack
           href={toGame ? `${home ?? "/court"}/#/live` : fromLive ? `/courts/${court.slug}/live` : "/courts"}
-          className="inline-flex max-sm:flex-col items-center justify-center gap-0.5 max-sm:gap-0 h-11 short:h-9 min-w-11 -ml-1 pr-1.5 max-sm:pr-0 rounded-full text-sm font-semibold whitespace-nowrap muted hover:!text-[var(--accent)]"
+          className="inline-flex max-sm:flex-col items-center justify-center gap-0.5 max-sm:gap-0 h-11 short:h-9 min-w-11 -ml-1 pr-1.5 max-sm:pr-0 rounded-full text-sm whitespace-nowrap muted hover:!text-[var(--text)]"
           aria-label={toGame ? T("scr.back") : fromLive ? T("rc.backToCameras") : T("c.backToCourts")}
         >
           <ChevronLeft className="icon shrink-0" aria-hidden />
@@ -3317,11 +3316,7 @@ export function ReplayConsole({
       {/* bottom bar */}
       <div
         className="rd-controls shrink-0 px-2 sm:px-3 pt-1.5 sm:pt-2 space-y-1.5 sm:space-y-2"
-        style={{
-          borderTop: easy ? undefined : "1px solid var(--line)",
-          background: easy ? undefined : "var(--panel)",
-          paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))",
-        }}
+        style={{ paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))" }}
       >
         {easy && (
           <EasyDeck

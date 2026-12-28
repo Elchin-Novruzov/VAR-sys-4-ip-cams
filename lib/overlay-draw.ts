@@ -180,18 +180,18 @@ export function readColors(): OverlayColors {
     box: v("--ov-box", "#2ee6d6"),
     teamN: v("--ov-team-n", "#ceff65"),
     teamS: v("--ov-team-s", "#ff7ad9"),
-    teamNone: v("--ov-team-none", "#f3f5ec"),
+    teamNone: v("--ov-team-none", "#f4f4f1"),
     ball: v("--ball", "#f3ea5d"),
     in: v("--ov-in", "#3ddc84"),
     out: v("--ov-out", "#ff3b3b"),
-    info: v("--text", "#f3f5ec"),
+    info: v("--text", "#f4f4f1"),
     ink: v("--ov-ink", "#080908"),
     card: v("--ov-card", "rgba(8,9,8,0.74)"),
     cardLine: v("--ov-card-line", "rgba(255,255,255,0.12)"),
-    floor: v("--accent-2", "#235834"),
-    text: v("--text", "#f3f5ec"),
-    muted: v("--muted", "#97a59a"),
-    display: v("--font-bebas", "Impact") + ", Impact, sans-serif",
+    floor: "#173f73",
+    text: v("--text", "#f4f4f1"),
+    muted: v("--muted", "#9b9b98"),
+    display: v("--font-inter", "system-ui") + ", system-ui, sans-serif",
     sans: v("--font-inter", "system-ui") + ", system-ui, sans-serif",
   };
 }
@@ -349,7 +349,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, a: SceneArgs) {
         ctx.stroke();
       }
       const word = e.label || (e.color === "in" ? "IN" : e.color === "out" ? "OUT" : "");
-      ctx.font = `${34 * u}px ${c.display}`;
+      ctx.font = `700 ${30 * u}px ${c.display}`;
       ctx.textBaseline = "alphabetic";
       ctx.textAlign = "center";
       // above the ring, clear of the contact point and the ball; below it when that is off the picture
@@ -466,7 +466,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, a: HudArgs) {
     const ch = 30 + lh * (e.detail ? 2 : 1) + 8;
     if (h < TOP_LEFT + ch + BOTTOM - 20) return;
     card(ctx, c, 8, TOP_LEFT, cw, ch);
-    ctx.font = `${26}px ${c.display}`;
+    ctx.font = `600 ${22}px ${c.display}`;
     ctx.fillStyle = col;
     ctx.fillText(word, 16, TOP_LEFT + 20);
     ctx.font = font;

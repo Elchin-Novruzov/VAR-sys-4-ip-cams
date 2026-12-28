@@ -211,7 +211,7 @@ export function ClipPlayers({
     <div className="p-2 sm:p-4 space-y-3 max-w-7xl mx-auto fade">
       <div className="px-1 space-y-0.5">
         {clip.label.trim().toLowerCase() !== "saved moment" && <div className="eyebrow">{t("clip.default")}</div>}
-        <h1 className="display text-3xl sm:text-4xl break-words">{translateKnown(lang, clip.label)}</h1>
+        <h1 className="display text-2xl sm:text-4xl break-words">{translateKnown(lang, clip.label)}</h1>
         {/* local time differs between the server and the viewer's browser */}
         <p className="text-sm muted" suppressHydrationWarning>
           {fmtDay(start, lang)}, {fmtDateTime(start).slice(11)} · {fmtDuration(clip.durationSec)} · <span className="inline-block">{clip.court ?? clip.courtSlug}</span>
@@ -243,8 +243,7 @@ export function ClipPlayers({
         {shown.map((cam) => (
           <div
             key={cam.path}
-            className="relative aspect-video rounded-xl overflow-hidden"
-            style={{ background: "#000", border: "1px solid var(--line)" }}
+            className="relative aspect-video rounded-[14px] overflow-hidden bg-black"
           >
             <ZoomPan className="w-full h-full" label={camName(cam.label)}>
               <video
@@ -324,7 +323,7 @@ export function ClipPlayers({
       {code && share && <QrSheet share={share} until={clip.shareUntil} clip={clip} onDone={() => setCode(false)} />}
       {!screen && clip.cameras.length === 1 && <ShareVideo url={fileUrl(clip.cameras[0].path)} bytes={clip.cameras[0].bytes} main className="clip-acts" />}
       <div className={`flex flex-wrap items-center gap-2 text-sm${screen ? " hidden" : ""}`}>
-        {clip.cameras.length > 1 && <span className="font-semibold">{t("clip.saveVideo")}</span>}
+        {clip.cameras.length > 1 && <span className="muted">{t("clip.saveVideo")}</span>}
         {clip.cameras.length > 1 && clip.cameras.map((cam) => (
           <a key={cam.path} href={downloadUrl(cam.path)} download className="btn btn-ghost !min-h-9 !px-3 text-sm !font-medium">
             <Download className="icon" aria-hidden />

@@ -14,7 +14,7 @@ function cookieLang(): Lang {
   return isLang(v) ? v : DEFAULT_LANG;
 }
 
-const SYSTEM_FONTS = { "--font-bebas": "Impact", "--font-inter": "system-ui", "--font-fira": "'Arial Narrow'" } as CSSProperties;
+const SYSTEM_FONTS = { "--font-inter": "system-ui" } as CSSProperties;
 
 export default function GlobalError({ error, unstable_retry }: { error: PageError; unstable_retry: () => void }) {
   const lang = cookieLang();

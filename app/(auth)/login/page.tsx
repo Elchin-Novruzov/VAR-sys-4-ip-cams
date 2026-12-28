@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import { signIn } from "@/auth";
 import { AuthError } from "next-auth";
 import { redirect } from "next/navigation";
-import { ArrowRight, MonitorSmartphone, Trophy, Tv } from "lucide-react";
+import Image from "next/image";
 import { PasswordField } from "@/components/password-field";
-import { CourtArt } from "@/components/brand";
 import { LangSwitch } from "@/components/lang-switch";
 import { Logo } from "@/components/logo";
 import { getT } from "@/lib/i18n/server";
@@ -56,14 +55,15 @@ export default async function LoginPage({
       <div className="door-pair">
         {/* the players' own pages: their games, level and videos, with a login of their own (players_hub, at this address) */}
         <a href="/players/me" className="door-play rise" style={{ ["--d" as string]: "60ms" }}>
-          <CourtArt rally={false} className="door-court" />
+          <span className="door-court">
+            <Image src="/brand/court.webp" alt="" width={1800} height={1350} priority unoptimized />
+          </span>
           <div className="door-words">
             <h1 className="display">{t("login.play")}</h1>
             <p>{t("login.playSub")}</p>
           </div>
           <span className="btn btn-accent">
             {t("login.mine")}
-            <ArrowRight className="icon" aria-hidden />
           </span>
         </a>
 
@@ -73,7 +73,7 @@ export default async function LoginPage({
             <p className="muted">{t("login.workSub")}</p>
           </div>
           {error && (
-            <p className="alert text-sm rounded-xl px-3 py-2" role="alert">
+            <p className="alert text-sm rounded-xl px-4 py-3" role="alert">
               {error === "wait" ? t("login.wait") : t("login.wrong")}
             </p>
           )}
@@ -87,7 +87,7 @@ export default async function LoginPage({
             <PasswordField />
           </label>
           <label className="flex items-center gap-3 text-sm py-1 cursor-pointer muted">
-            <input name="remember" type="checkbox" className="h-5 w-5" />
+            <input name="remember" type="checkbox" />
             <span>
               {t("login.remember")}
               <span className="block text-xs opacity-70">{t("login.rememberHint")}</span>
@@ -102,15 +102,12 @@ export default async function LoginPage({
       {/* (plain links: the court website is another server behind this address. The first asks for the number an admin was given, the second shows one) */}
       <nav className="door-more rise" style={{ ["--d" as string]: "220ms" }}>
         <a href="/players/top">
-          <Trophy aria-hidden />
           {t("login.board")}
         </a>
         <a href="/court/#/pair">
-          <MonitorSmartphone aria-hidden />
           {t("login.screen")}
         </a>
         <a href="/court/tv">
-          <Tv aria-hidden />
           {t("login.tv")}
         </a>
       </nav>

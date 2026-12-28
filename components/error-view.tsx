@@ -25,7 +25,7 @@ export function ErrorView({ error, retry, t, className }: { error: PageError; re
           <img src="/club/logo.png" alt="" height={36} className="mx-auto h-9 w-auto" />
         )}
         <div className="space-y-2">
-          <h1 className="display text-4xl">{t("er.title")}</h1>
+          <h1 className="display text-3xl">{t("er.title")}</h1>
           <p className="muted">{t("er.text")}</p>
         </div>
         <div className="flex flex-wrap justify-center gap-2">

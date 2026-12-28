@@ -2563,19 +2563,19 @@ async function thePlayer() {
       const dragged = await at(page);
       const j = await press(page, "j").then(() => at(page));
       check(Math.abs(dragged - 0.28 * span) < 3 && Math.abs(dragged - 10 - j) < 0.3, "dragged, and let go far below it: the replay is there, and the keys are the page's", `${dragged.toFixed(1)} s, J: ${j.toFixed(1)} s`);
-      // (the lime of the line where it has played, and of the button's middle, by their rows)
+      // (the white of the line where it has played, and of the button's middle, by their rows; where it has not played yet it is not white)
       const share = await shareOf();
       const shot = await page.screenshot({ clip: { x: box.x, y: y - 20, width: box.width, height: 40 } });
       const rows = await page.evaluate(async ([png, share]) => {
         const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (c) => c.charCodeAt(0))], { type: "image/png" }));
         const c = Object.assign(document.createElement("canvas"), { width: bmp.width, height: bmp.height }), g = c.getContext("2d");
         g.drawImage(bmp, 0, 0);
-        const lime = (from, to) => { const d = g.getImageData(from, 0, to - from, bmp.height), y = []; for (let i = 0; i < d.data.length; i += 4) if (d.data[i] > 150 && d.data[i + 1] > 200 && d.data[i + 2] < 140) y.push(Math.floor(i / 4 / d.width)); return y.length ? [Math.min(...y), Math.max(...y)] : null; };
+        const white = (from, to) => { const d = g.getImageData(from, 0, to - from, bmp.height), y = []; for (let i = 0; i < d.data.length; i += 4) if (d.data[i] > 200 && d.data[i + 1] > 200 && d.data[i + 2] > 200) y.push(Math.floor(i / 4 / d.width)); return y.length ? [Math.min(...y), Math.max(...y)] : null; };
         const x = Math.round(7.5 + share * (bmp.width - 15));
-        return { line: lime(4, x - 14), button: lime(x - 3, x + 3) };
+        return { line: white(4, x - 14), button: white(x - 3, x + 3), ahead: white(x + 14, bmp.width - 4) };
       }, [shot.toString("base64"), share]);
       const middle = (r) => (r[0] + r[1]) / 2, high = (r) => r[1] - r[0] + 1;
-      check(rows.line && rows.button && Math.abs(middle(rows.line) - middle(rows.button)) <= 1 && high(rows.line) <= 6 && high(rows.button) <= 15, "the line shows how much has played, and its button sits on it", JSON.stringify(rows));
+      check(rows.line && rows.button && !rows.ahead && Math.abs(middle(rows.line) - middle(rows.button)) <= 1 && high(rows.line) <= 6 && high(rows.button) <= 15, "the line shows how much has played, and its button sits on it", JSON.stringify(rows));
 
       // ---- the picture that stands for a second
       await page.goto(`${HERE}/courts/court1?at=${pc.began + 21_500}&paused=1&debug`);

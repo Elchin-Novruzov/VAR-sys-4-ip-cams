@@ -20,7 +20,7 @@ export async function ClipCard({ clip: c, bin = false }: { clip: SerializedClip;
   const bytes = fmtBytes(c.cameras.reduce((sum, cam) => sum + cam.bytes, 0), units);
   const label = translateKnown(t.lang, c.label || "Saved moment");
   return (
-    <Link href={`/clips/${c.id}`} className="clip-card card card-hover">
+    <Link href={`/clips/${c.id}`} className="clip-card">
       <span className="clip-pic">
         <Clapperboard aria-hidden />
         <ClipStill id={c.id} />
@@ -29,8 +29,9 @@ export async function ClipCard({ clip: c, bin = false }: { clip: SerializedClip;
       <span className={`clip-say${bin ? " has-bin" : ""}`}>
         <b className={/^\D{0,8}\d[\d\s–-]*$/.test(label) ? "is-score display" : ""}>{label}</b>
         <span>
-          {fmtDay(start, t.lang)}, {fmtDateTime(start).slice(11, 16)} · <span className="whitespace-nowrap">{c.court ?? c.courtSlug}</span>
+          {fmtDay(start, t.lang)}, {fmtDateTime(start).slice(11, 16)}
         </span>
+        <span>{c.court ?? c.courtSlug}</span>
         <small>
           {c.cameras.length > 1 ? t("clip.cams", { n: c.cameras.length }) : c.cameras[0] ? camLabel(t.lang, c.cameras[0].label) : ""} · {bytes}
         </small>

@@ -9,11 +9,11 @@ export default async function NotFound() {
     <main className="stage min-h-dvh grid place-items-center px-6 text-center">
       <div className="space-y-6 rise">
         <Logo height={36} className="mx-auto" />
-        <div className="display text-[clamp(6rem,24vw,12rem)] flex items-center justify-center gap-2 leading-none">
+        <div className="display text-[clamp(5rem,18vw,9rem)] flex items-center justify-center gap-1 leading-none">
           4<PageBall size={120} className="inline-block w-[0.72em] h-[0.72em]" />4
         </div>
         <div className="space-y-1">
-          <h1 className="display text-4xl">{t("nf.title")}</h1>
+          <h1 className="display text-3xl">{t("nf.title")}</h1>
           <p className="muted">{t("nf.text")}</p>
         </div>
         <Link href="/courts" className="btn btn-accent">

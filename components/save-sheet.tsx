@@ -91,11 +91,8 @@ export function SaveSheet({
         aria-labelledby="save-title"
       >
         <div className="flex items-start gap-3">
-          <span className="grid place-items-center h-11 w-11 shrink-0 rounded-2xl bg-[var(--accent-2)] text-[var(--accent)]">
-            <BookmarkPlus className="h-5 w-5" aria-hidden />
-          </span>
           <div className="min-w-0 flex-1">
-            <h2 id="save-title" className="display text-3xl leading-none pt-1">
+            <h2 id="save-title" className="display text-2xl">
               {t("save.title")}
             </h2>
             <p className="text-sm muted flex items-center gap-1.5 pt-1 tabular-nums">
@@ -105,7 +102,7 @@ export function SaveSheet({
                 : t(incident ? "save.aroundIncident" : "save.around", { clock: fmtClock(center) })}
             </p>
           </div>
-          <button type="button" onClick={onCancel} className="!min-h-9 !px-2 btn-ghost" aria-label={t("save.close")}>
+          <button type="button" onClick={onCancel} className="grid h-11 w-11 shrink-0 place-items-center !rounded-full !p-0" aria-label={t("save.close")}>
             <X className="icon" aria-hidden />
           </button>
         </div>

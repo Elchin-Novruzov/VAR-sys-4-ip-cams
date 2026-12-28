@@ -19,8 +19,8 @@ export function PasswordField({ name = "password", autoComplete = "current-passw
         aria-pressed={shown}
         aria-label={shown ? t("pw.hide") : t("pw.show")}
         title={shown ? t("pw.hideTip") : t("pw.showTip")}
-        className="absolute right-1 top-1 bottom-1 !min-h-0 !px-3 grid place-items-center muted hover:!text-[var(--accent)]"
-        style={{ background: "transparent", border: "none" }}
+        className="absolute right-1 top-1 bottom-1 !min-h-0 !px-3 grid place-items-center muted hover:!text-[var(--text)]"
+        style={{ background: "transparent" }}
       >
         {shown ? <EyeOff className="icon" aria-hidden /> : <Eye className="icon" aria-hidden />}
       </button>

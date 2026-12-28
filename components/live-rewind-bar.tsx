@@ -81,7 +81,7 @@ export function LiveRewindBar({
             color: "var(--on-accent)",
           }}
         >
-          {drag < 0.5 ? t("c.liveCaps") : fmtDepth(drag, unit)}
+          {drag < 0.5 ? t("c.live") : fmtDepth(drag, unit)}
         </div>
       )}
       <div
@@ -94,14 +94,14 @@ export function LiveRewindBar({
         aria-valuenow={-Math.round(Math.min(REWIND_RANGE_S, shown) * 10) / 10}
         aria-valuetext={shown < 0.5 ? t("lr.live") : t("lr.behind", { n: Math.round(shown) })}
         className="relative h-11 short:!h-9 rounded-lg overflow-hidden touch-none cursor-pointer select-none"
-        style={{ background: "var(--panel-2)", border: "1px solid var(--line)" }}
+        style={{ background: "rgba(244, 244, 241, 0.06)" }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={(e) => end(e, true)}
         onPointerCancel={(e) => end(e, false)}
         onKeyDown={key}
       >
-        {/* what the tiles hold: lime, as downloaded video is on the replay bar */}
+        {/* what the tiles hold: lighter, as downloaded video is on the replay bar */}
         <div
           className="absolute top-0 bottom-0 right-0"
           style={{ left: pct(Math.max(depth, held)), background: "var(--accent)", opacity: 0.35 }}
@@ -114,7 +114,7 @@ export function LiveRewindBar({
           style={{ color: "var(--text)" }}
         >
           <span className="dot live" aria-hidden />
-          {t("c.liveCaps")}
+          {t("c.live")}
         </span>
         {drag !== null && (
           <div className="absolute top-0 bottom-0 w-px pointer-events-none" style={{ left: pct(drag), background: "var(--text)", opacity: 0.7 }} />

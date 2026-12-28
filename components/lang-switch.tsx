@@ -1,7 +1,6 @@
 "use client";
 
 import { useTransition } from "react";
-import { Globe } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { LANGS, LANG_NAMES, type Lang } from "@/lib/i18n/langs";
 import { useLang, useT } from "@/lib/i18n/client";
@@ -30,11 +29,9 @@ export function LangSwitch({ className = "" }: { className?: string }) {
           is 744-834 px wide and the three buttons left its menu four tabs of eight) */}
       <span className="lg:hidden shrink-0">
         <label
-          className={`btn btn-ghost relative !min-h-10 !min-w-11 !gap-1 !px-2 text-[0.7rem] font-semibold ${className}`}
+          className={`btn lang-pick ${className}`}
           aria-busy={pending}
         >
-          {/* the letters alone on the narrowest phones: the menu needs the 20 px */}
-          <Globe className="lang-globe h-4 w-4 max-[379px]:hidden" aria-hidden />
           <span aria-hidden>{LANG_NAMES[lang].short}</span>
           <select
             aria-label={t("lang.label")}
@@ -50,7 +47,7 @@ export function LangSwitch({ className = "" }: { className?: string }) {
           </select>
         </label>
       </span>
-      <div role="group" aria-label={t("lang.label")} aria-busy={pending} className={`hidden lg:flex items-center gap-1 shrink-0 ${className}`}>
+      <div role="group" aria-label={t("lang.label")} aria-busy={pending} className={`hidden lg:flex items-center shrink-0 ${className}`}>
         {LANGS.map((l) => (
           <button
             key={l}

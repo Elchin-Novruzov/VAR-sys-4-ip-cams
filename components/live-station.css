@@ -1,13 +1,12 @@
 /* The live desk shares the replay player's court, camera and transport hierarchy.
    Scope all controls here so the app navigation and clip viewer stay independent. */
 .live-station {
-  /* colours are the site's own tokens (globals.css :root): one lime, one black, one set of lines (C022) */
   --ls-pad: clamp(12px, 1.5vw, 28px);
   display: flex;
   flex-direction: column;
   overflow: auto;
   font: 500 14px/1.3 var(--font-inter, Inter), system-ui, sans-serif;
-  letter-spacing: -.02em;
+  letter-spacing: -.011em;
   color: var(--text);
   background: var(--bg);
   font-variant-numeric: tabular-nums;
@@ -25,13 +24,13 @@
   min-height: 44px;
   min-width: 44px;
   padding: 0 12px;
-  border-radius: 7px;
-  border: 1px solid transparent;
+  border-radius: 999px;
+  border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 13px !important;
-  font-weight: 560;
+  font-size: 14px !important;
+  font-weight: 500;
   letter-spacing: inherit;
   display: inline-flex;
   align-items: center;
@@ -46,7 +45,7 @@
 .live-station .dot.live::after { animation: none; }
 .live-station :is(a,button):focus-visible, .ls-focus:focus-within { outline: 2px solid var(--accent); outline-offset: -3px; }
 @media (hover: hover) {
-  .live-station :is(button:enabled,a,.ls-focus):where(:not(.cs-chip)):hover { color: var(--text); background-color: var(--panel-2); border-color: transparent; }
+  .live-station :is(button:enabled,a,.ls-focus):where(:not(.cs-chip)):hover { color: var(--text); background-color: var(--fill); }
 }
 
 /* Header and camera selection */
@@ -56,24 +55,20 @@
   align-items: center;
   gap: 12px;
   padding-inline: var(--ls-pad);
-  background: var(--panel);
 }
-.ls-bar { flex: none; min-height: 56px; border-bottom: 1px solid var(--line); }
+.ls-bar { flex: none; min-height: 56px; }
 .ls-title, .ls-views, .ls-status, .ls-caption, .ls-position, .ls-jumps, .ls-transport, .ls-open {
   display: flex; align-items: center; gap: 8px; min-width: 0;
 }
 .ls-title { margin-left: max(-10px, calc(-1 * var(--ls-pad))); gap: 4px; }
-.ls-title h1 { display: flex; min-width: 0; margin: 0; font-weight: 400; } /* (the name, and the other courts behind it: court-switch.tsx) */
+.ls-title h1 { display: flex; min-width: 0; margin: 0; } /* (the name, and the other courts behind it: court-switch.tsx) */
 .ls-name, .ls-focus span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ls-status { grid-column: 3; justify-content: flex-end; gap: 16px; }
 .ls-sync { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.live-station .pill {
-  background: none; padding: 0; border: 0; gap: 8px; font-size: 12px; font-weight: 650;
-  text-transform: uppercase; letter-spacing: .03em; color: var(--text);
-}
-.live-station .ls-delayed { color: var(--accent); }
+.live-station .pill { font-size: 14px; color: var(--text); }
+.live-station .ls-delayed { color: var(--muted); }
 .ls-delayed svg { width: 14px; height: 14px; }
-.live-station .pill-bad { color: var(--live); }
+.live-station .pill-bad { color: var(--text); }
 .live-station .pill-quiet { color: var(--muted); }
 .ls-views { align-self: stretch; gap: 0; color: var(--muted); }
 .ls-views :is(button,.ls-focus) {
@@ -81,10 +76,8 @@
   border: 0; position: relative; gap: 6px;
 }
 .ls-views :is([aria-pressed="true"], [data-focus="true"]) { color: var(--text); }
-.ls-views :is([aria-pressed="true"], [data-focus="true"])::after {
-  content: ""; position: absolute; inset: auto 9px -1px; height: 2px; background: var(--accent);
-}
-.ls-views :is([aria-pressed="true"], [data-focus="true"]) svg { color: var(--accent); }
+/* (words: only what opens a list has a sign) */
+.ls-views > button:not(.cam-open) svg, .ls-focus svg:first-of-type { display: none; }
 .ls-focus span { max-width: clamp(70px,10vw,175px); }
 .ls-focus svg:last-of-type { width: 13px; }
 .ls-focus select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
@@ -94,7 +87,7 @@
 .ls-views button.cam-open { color: var(--text); }
 .ls-views .cam-open .icon:last-child { width: 13px; }
 .ls-caption button.ls-pick {
-  min-width: 0; gap: 4px; padding: 0 8px 0 0; justify-content: flex-start; color: var(--text); font-weight: 620;
+  min-width: 0; gap: 4px; padding: 0 8px 0 0; justify-content: flex-start; color: var(--text); font-weight: 500;
 }
 .ls-pick span { overflow: hidden; text-overflow: ellipsis; }
 .ls-pick svg { width: 13px; height: 13px; }
@@ -124,19 +117,21 @@
 }
 .ls-tile { min-width: 0; min-height: 0; position: relative; }
 .ls-tile[hidden] { display: none; }
-.ls-caption { height: var(--caption); font-size: 13px; font-weight: 620; }
+.ls-caption { height: var(--caption); font-size: 14px; font-weight: 500; }
 .ls-key {
-  flex: none; border-radius: 3px; min-width: 19px; padding: 2px 4px;
-  background: #d5dee7; color: #15191e; text-align: center; font-size: 11px; line-height: 14px;
+  display: none; flex: none; min-width: 20px; padding: 3px 5px; border-radius: 6px;
+  background: var(--fill); color: var(--muted); text-align: center; font-size: 11px; line-height: 14px;
 }
-.ls-fps { color: var(--muted); padding-left: 10px; border-left: 1px solid #373b43; white-space: nowrap; font-size: 11px; font-weight: 500; }
-.ls-caption button { color: #b7bfc8; padding: 0; }
+/* (the letter is a keyboard's way to the camera) */
+@media (hover: hover) and (pointer: fine) { .ls-key { display: block; } }
+.ls-fps { color: var(--faint); white-space: nowrap; font-size: 13px; font-weight: 400; }
+.ls-caption button { color: var(--muted); padding: 0; }
 .ls-caption .tile-full { margin-left: auto; }
 .ls-caption svg { width: 16px; height: 16px; }
-.ls-video { width: 100%; height: calc(100% - var(--caption)); background: #030405; }
+.ls-video { width: 100%; height: calc(100% - var(--caption)); background: #000; }
 .ls-video video { display: block; width: 100%; height: 100%; object-fit: contain; }
 .live-station .zoom-ctl { gap: 2px; }
-.live-station .zoom-btn { background: #101316db; color: var(--text); padding: 0 6px; }
+.live-station .zoom-btn { background: var(--over); color: var(--text); padding: 0 6px; }
 @container (max-width: 420px) {
   .live-station .ls-video .zoom-step, .live-station .ls-video .zoom-ctl[data-zoomed="0"] { display: none; }
 }
@@ -146,14 +141,14 @@
 .ls-blocked, .ls-excluded {
   position: absolute; inset: var(--caption) 0 0; z-index: 3;
   display: grid; place-items: center; align-content: center;
-  text-align: center; font-size: 12px; background: #080a0dee;
+  text-align: center; font-size: 14px; background: rgba(8, 9, 10, .92);
 }
-.ls-excluded button { color: var(--accent); }
-.live-station .ls-blocked { inset: 0; background: #080a0da8; }
+.ls-excluded button { background: var(--fill); }
+.live-station .ls-blocked { inset: 0; background: rgba(8, 9, 10, .66); }
 .ls-gesture {
   position: absolute; top: 52%; left: 8%; display: flex; align-items: center; gap: 5px;
-  color: white; pointer-events: none; padding: 7px 9px; border-radius: 6px;
-  font-size: 13px; font-weight: 650; background: #080a0ddc; animation: ls-feedback .65s both;
+  color: white; pointer-events: none; padding: 8px 14px; border-radius: 99px;
+  font-size: 14px; font-weight: 500; background: var(--over); animation: ls-feedback .65s both;
 }
 .ls-gesture.is-right { left: auto; right: 8%; }
 @keyframes ls-feedback { 0%,65% { opacity: 1 } 100% { opacity: 0 } }
@@ -172,9 +167,9 @@
 }
 
 /* Transport stays in the same position across live, play and hold. */
-.ls-deck { flex: none; border-top: 1px solid var(--line); background: var(--panel); padding-bottom: env(safe-area-inset-bottom); }
+.ls-deck { flex: none; padding-bottom: env(safe-area-inset-bottom); }
 .ls-position { padding: 3px var(--ls-pad); gap: 16px; }
-.ls-time { min-width: 62px; color: var(--muted); font: 400 16px/1 var(--display); letter-spacing: .02em; }
+.ls-time { min-width: 62px; color: var(--muted); font-size: 14px; }
 .ls-rail { flex: 1; min-width: 0; }
 .ls-rail [role="slider"] {
   border: 0 !important; background: transparent !important;
@@ -186,24 +181,25 @@
 .ls-rail [role="slider"]::before { content: ""; position: absolute; left: 0; right: 0; background: var(--line-strong); }
 .ls-rail [role="slider"] > span { display: none; }
 .ls-rail [role="slider"] > div:nth-last-child(2) { display: none; }
-.ls-rail [role="slider"] > div:last-child { border: 2px solid var(--panel); outline: 1px solid var(--accent); }
-.ls-position .ls-return { min-width: 112px; gap: 9px; background: var(--panel-2); border-color: var(--line-strong); }
-.ls-position .ls-return:disabled { opacity: 1; background: none; border-color: transparent; color: var(--text); }
-.ls-actions { min-height: 71px; padding-block: 9px; border-top: 1px solid var(--line); background: var(--panel); }
-.ls-jumps .ls-last { color: var(--on-accent); background: var(--accent); font-weight: 660; }
-.ls-jumps .ls-last:enabled:hover { color: var(--on-accent); background: var(--accent-hover); }
-.live-station .ls-jumps .ls-last { min-width: 150px; min-height: 48px; font-family: var(--display); font-size: 23px !important; font-weight: 400; letter-spacing: .02em; gap: 9px; }
+.ls-rail [role="slider"] > div:last-child { border: 0; box-shadow: none !important; }
+.ls-position .ls-return { min-width: 112px; gap: 9px; background: var(--fill); }
+.ls-position .ls-return:disabled { opacity: 1; background: none; color: var(--text); }
+.ls-actions { min-height: 71px; padding-block: 6px 14px; }
+/* (the replay is what one comes for: the one lime key) */
+.ls-jumps .ls-last, .ls-jumps .ls-last:enabled:hover { color: var(--on-lime); background: var(--lime); }
+.live-station .ls-jumps .ls-last { min-width: 170px; min-height: 52px; font-size: 17px !important; font-weight: 600; letter-spacing: -.015em; gap: 9px; }
 .ls-jumps .ls-last svg { width: 21px; height: 21px; }
 .ls-transport { justify-content: center; gap: 14px; }
 .ls-transport button { position: relative; padding: 0; }
 .ls-transport button svg { width: 26px; height: 26px; }
-.ls-transport button span { position: absolute; margin-top: 3px; font-size: 11px; font-weight: 700; }
+.ls-transport button span { position: absolute; margin-top: 3px; font-size: 11px; font-weight: 600; }
 .ls-transport .ls-play, .ls-transport .ls-play:enabled:hover {
-  height: 48px; width: 48px; border-radius: 50%; background: var(--text); color: #090b0d;
+  height: 52px; width: 52px; border-radius: 50%; background: var(--text); color: var(--on-accent);
 }
 .ls-transport .ls-play svg { width: 21px; height: 21px; }
 .ls-open { justify-content: flex-end; gap: 15px; }
-.ls-hint, .ls-expired { font-size: 12px; color: var(--muted); }
+.ls-hint, .ls-expired { font-size: 13px; color: var(--faint); }
+.ls-expired { color: var(--muted); }
 .ls-expired { margin: 0; padding: 0 10px 5px; text-align: center; }
 @media (max-width: 1023px) {
   .ls-hint, .ls-sync { display: none; }
@@ -220,7 +216,7 @@
   .ls-bar { min-height: 44px; grid-template-columns: minmax(0,1fr) auto; gap: 0; }
   .ls-status { grid-column: 2; gap: 8px; }
   /* the court's name stays whole beside the score chip and the status */
-  .ls-title h1 .display { font-size: 21px; }
+  .ls-title h1 .display { font-size: 17px; letter-spacing: -.02em; }
   .live-station .ls-status .cs-chip { gap: 4px; padding-inline: 7px; }
   .ls-views { grid-column: 1 / -1; grid-row: 2; justify-content: center; height: 44px; }
   .ls-views :is(button,.ls-focus) { flex: 1; padding-inline: 4px; gap: 4px; }
@@ -252,9 +248,9 @@
   .ls-views svg, .ls-title h1, .ls-hint, .ls-time, .ls-sync { display: none; }
   .ls-tiles { --caption: 0px; --gap: 5px; row-gap: 4px; }
   .ls-caption { position: absolute; inset: 0 0 auto; height: 34px; padding-left: 5px; z-index: 1; pointer-events: none; }
-  .ls-caption button { pointer-events: auto; background: #090b0dbd; min-height: 32px; min-width: 36px; }
+  .ls-caption button { pointer-events: auto; background: var(--over); min-height: 32px; min-width: 36px; }
   .ls-name, .ls-fps { display: none; }
-  .ls-caption button.ls-pick { min-height: 32px; padding: 0 9px; background: #090b0dbd; }
+  .ls-caption button.ls-pick { min-height: 32px; padding: 0 9px; background: var(--over); }
   .ls-rail { margin-left: 12px; }
   .ls-position { padding-block: 0; gap: 4px; }
   .ls-position .ls-return { min-height: 36px; }
@@ -269,7 +265,7 @@
    that is left belongs to the keys, the largest ones low, where the hand is. How they stand follows from the room (the deck is a container): one
    camera leaves half the screen, two one above the other leave little. */
 @media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
-  .live-station { --ls-pad: 1rem; --ls-top: 4.25rem; --ls-low: 15rem; font-size: 1.125rem; letter-spacing: 0; }
+  .live-station { --ls-pad: 2.25rem; --ls-top: 4.25rem; --ls-low: 15rem; font-size: 1.125rem; letter-spacing: 0; }
   .live-station:has(.ls-views) { --ls-top: 8.25rem; }
   .live-station.ls-full { --chrome-top: 0px; }
   .ls-bar { grid-template-columns: minmax(0,1fr) auto; min-height: 4.25rem; gap: 0; }
@@ -278,17 +274,16 @@
   }
   .live-station svg { width: 1.6rem; height: 1.6rem; }
   .ls-title { margin-left: -.5rem; }
-  .ls-title h1 .display { padding-top: .1em; font-size: 2.5rem; line-height: 1.25; }
+  .ls-title h1 .display { font-size: 1.75rem; line-height: 1.25; }
   .ls-status { grid-column: 2; gap: .75rem; }
   .live-station .pill { gap: .6rem; font-size: 1.25rem; }
   .live-station .dot { width: .8rem; height: .8rem; }
   .live-station .ls-status .cs-chip { min-height: 3.5rem; gap: .5rem; padding-inline: 1rem; }
-  .ls-status .cs-chip .cs-cg { font-size: 1.6rem; }
-  .ls-status .cs-chip .cs-cp { font-size: 2rem; }
+  .ls-status .cs-chip .cs-cg { font-size: 1.25rem; }
+  .ls-status .cs-chip .cs-cp { font-size: 1.5rem; }
   .ls-status .cs-bar { width: .35rem; height: 1.75rem; }
   .ls-views { grid-column: 1 / -1; grid-row: 2; justify-content: center; height: 4rem; }
   .ls-views :is(button,.ls-focus) { flex: 1; padding-inline: .5rem; gap: .5rem; border-radius: 0; }
-  .ls-views :is([aria-pressed="true"], [data-focus="true"])::after { height: 4px; }
   .ls-focus span { max-width: 9rem; }
 
   /* the pictures: their own shape, and lower only when the keys would have no room left */
@@ -303,8 +298,8 @@
   /* the name and the full screen lie on the picture (the letter is a keyboard's, and nobody here asks for the frames a second) */
   .ls-caption { position: absolute; z-index: 2; inset: 0; height: auto; padding: 0; pointer-events: none; align-items: flex-start; gap: 0; }
   .ls-key, .ls-fps { display: none; }
-  .ls-name { margin: .6rem; padding: .35rem .8rem; border-radius: var(--r-sm); background: rgba(8, 9, 8, .82); color: var(--text); font-size: 1.0625rem; }
-  .live-station .ls-caption button { pointer-events: auto; background: rgba(8, 9, 8, .82); color: var(--text); }
+  .ls-name { margin: .9rem; padding: .35rem 1rem; border-radius: 99px; background: var(--over); color: var(--text); font-size: 1.0625rem; }
+  .live-station .ls-caption button { pointer-events: auto; background: var(--over); color: var(--text); }
   .ls-caption button:not(.tile-full) { margin: .6rem 0 0 .6rem; }
   /* (one picture alone: the name stands between the two arrows, as high as they are) */
   .ls-caption button:not(.tile-full, .ls-pick) ~ .ls-name { display: grid; align-content: center; min-height: 3.5rem; margin-right: 0; padding-inline: 1.1rem; font-size: 1.25rem; }
@@ -318,23 +313,23 @@
     flex: 1 1 0; min-height: var(--ls-low); container: ls-deck / size;
     display: grid; grid-template-rows: auto minmax(0, 1fr); padding: 0;
   }
-  .ls-position { gap: 1rem; padding: .75rem var(--ls-pad); }
-  .ls-time { display: block; min-width: 0; font-size: 1.5rem; }
+  .ls-position { gap: 1rem; padding: .75rem var(--ls-pad) 0; }
+  .ls-time { display: block; min-width: 0; font-size: 1.1875rem; }
   .ls-rail { margin-right: 1rem; }
   .ls-rail [role="slider"] { height: 4rem; }
   .ls-rail [role="slider"]::before, .ls-rail [role="slider"] > div:first-child { height: .6rem; top: calc(50% - .3rem); border-radius: 1rem; }
-  .ls-rail [role="slider"] > div:last-child { width: 2rem; height: 2rem; margin: -1rem 0 0 -1rem; }
+  .ls-rail [role="slider"] > div:last-child { width: 1.75rem; height: 1.75rem; margin: -.875rem 0 0 -.875rem; }
   .live-station .ls-position .ls-return { flex: none; width: 11rem; padding: 0; gap: .6rem; }
   .live-station .ls-position .ls-return:disabled { justify-content: flex-end; }
   .ls-actions { display: grid; align-items: stretch; min-height: 0; gap: .9rem; padding: 1.25rem var(--ls-pad) 1.5rem; grid-template: "t" minmax(9rem, 1fr) "j" minmax(5.5rem, 8.5rem) / minmax(0, 1fr); }
   .ls-jumps { grid-area: j; display: grid; align-items: stretch; }
   .ls-open { display: none; }
   .ls-hint, .ls-sync, .ls-focus svg:last-of-type { display: none; }
-  .live-station .ls-jumps .ls-last { font-size: 3rem !important; border-radius: 1.25rem; gap: 1rem; }
-  .ls-jumps .ls-last svg { width: 2.6rem; height: 2.6rem; }
+  .live-station .ls-jumps .ls-last { font-size: 1.875rem !important; border-radius: 99px; gap: .8rem; }
+  .ls-jumps .ls-last svg { width: 1.9rem; height: 1.9rem; }
   /* (as large as the deck is high: one camera leaves room for a key as wide as a hand) */
   .ls-transport { --key: clamp(7rem, 20.5cqh, 9.5rem); grid-area: t; gap: 3rem; }
-  .live-station .ls-transport button { width: var(--key); height: var(--key); border-radius: 50%; background: var(--panel-2); border-color: var(--line-strong); }
+  .live-station .ls-transport button { width: var(--key); height: var(--key); border-radius: 50%; background: var(--fill); }
   .ls-transport button svg { width: calc(var(--key) * .52); height: calc(var(--key) * .52); stroke-width: 1.5; }
   .ls-transport button span { margin-top: calc(var(--key) * .045); font-size: calc(var(--key) * .18); }
   .live-station .ls-transport .ls-play { width: calc(var(--key) * 1.3); height: calc(var(--key) * 1.3); background: var(--text); }
@@ -352,7 +347,7 @@
 @media (min-width: 700px) and (min-height: 1100px) and (max-aspect-ratio: 5/8) {
   @container ls-deck (min-aspect-ratio: 8/5) {
     .ls-position { padding-block: .4rem 0; }
-    .ls-actions { gap: .75rem; padding-block: .6rem 1rem; border-top: 0; grid-template: "t t t" minmax(4.5rem, 1fr) "j j j" minmax(4.5rem, 1fr) / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+    .ls-actions { gap: .75rem; padding-block: .6rem 1rem; grid-template: "t t t" minmax(4.5rem, 1fr) "j j j" minmax(4.5rem, 1fr) / minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
     .ls-jumps, .ls-transport { grid-template-rows: 100%; }
     .ls-transport { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; gap: .75rem; }
     .live-station .ls-transport :is(button, .ls-play) { width: 100%; height: 100%; border-radius: 4rem; }

@@ -29,7 +29,7 @@ export default async function SignInAgainPage({ searchParams }: { searchParams: 
       <div className="relative z-10 space-y-7 rise max-w-xl">
         <Logo height={40} className="mx-auto" />
         <div className="space-y-2">
-          <h1 className="display text-[clamp(2.5rem,8vw,4rem)] leading-none">{t("again.title")}</h1>
+          <h1 className="display text-[clamp(2.25rem,6vw,3.5rem)]">{t("again.title")}</h1>
           <p className="muted text-lg">{t("again.text")}</p>
         </div>
         {/* (a plain link: the court website is another server behind the same address) */}

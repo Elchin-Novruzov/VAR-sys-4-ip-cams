@@ -13,7 +13,7 @@ export function CannotShow({ all }: { all: boolean }) {
       className={all ? "absolute inset-0 z-[5] grid place-content-center justify-items-center gap-4 p-6 text-center bg-[var(--bg)]" : "toast glass slow-line"}
       role="alert"
     >
-      <MonitorX className={all ? "!h-10 !w-10 text-[var(--accent)]" : "icon"} aria-hidden />
+      <MonitorX className={all ? "!h-10 !w-10 text-[var(--muted)]" : "icon"} aria-hidden />
       <span className={all ? "max-w-[27rem] text-base sm:text-lg leading-snug font-medium text-balance" : undefined}>{t("lg.cannotShow")}</span>
     </div>
   );

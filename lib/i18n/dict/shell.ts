@@ -27,7 +27,6 @@ export const SHELL = {
 
   // ---- the words every page shares ----
   "c.live": { en: "Live", ru: "Эфир", az: "Canlı" },
-  "c.liveCaps": { en: "LIVE", ru: "ЭФИР", az: "CANLI" },
   "c.replay": { en: "Replay", ru: "Повтор", az: "Təkrar" },
   "c.save": { en: "Save", ru: "Сохранить", az: "Saxla" },
   "c.tooOld": {

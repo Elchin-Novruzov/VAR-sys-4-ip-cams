@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function Heading({ t }: { t: ServerT }) {
   return (
-    <h1 className="display text-5xl sm:text-6xl rise">
+    <h1 className="display text-4xl sm:text-6xl rise">
       {t("clips.title")}
     </h1>
   );
@@ -77,9 +77,9 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
           court={at}
           clips={clips.map((c) => ({ id: c.id, at: new Date(c.createdAt).getTime(), card: <ClipCard key={c.id} clip={c} /> }))}
           none={
-            <div className="card p-8 sm:p-12 text-center space-y-3">
+            <div className="card py-16 text-center space-y-3">
               <PageBall size={56} className="mx-auto" />
-              <h2 className="display text-3xl">{t("clips.screenNone")}</h2>
+              <h2 className="display text-2xl">{t("clips.screenNone")}</h2>
               <p className="muted">{t("clips.screenNoneText")}</p>
             </div>
           }
@@ -100,9 +100,9 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
         {keep !== null && <p className="text-sm muted rise">{t("clips.keep", { n: keep })}</p>}
       </div>
       {clips.length === 0 && (
-        <div className="card rise p-8 sm:p-12 text-center space-y-3" style={{ ["--d" as string]: "140ms" }}>
+        <div className="card rise py-16 text-center space-y-3" style={{ ["--d" as string]: "140ms" }}>
           <PageBall size={56} className="mx-auto" />
-          <h2 className="display text-3xl">{t("clips.emptyTitle")}</h2>
+          <h2 className="display text-2xl">{t("clips.emptyTitle")}</h2>
           <p className="text-sm muted">{t("clips.emptyText")}</p>
         </div>
       )}

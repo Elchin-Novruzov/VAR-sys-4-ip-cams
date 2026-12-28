@@ -81,12 +81,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const brand = (
     <>
       {/* the ball alone below a landscape tablet: the menu needs the room */}
-      <Mark size={30} className="lg:hidden" />
-      <Logo height={30} className="hidden lg:block" />
-      {/* from 440 px: at 412 it pushed "Canlı oyun" under itself */}
-      <span className="brand-tag hidden min-[440px]:inline-block display text-[0.95rem] leading-none px-2 pt-[0.2rem] pb-[0.1rem]">
-        VAR
-      </span>
+      <Mark size={26} className="lg:hidden" />
+      <Logo height={28} className="hidden lg:block" />
     </>
   );
   const brandClass = "flex items-center justify-center gap-2.5 shrink-0 min-h-10 min-w-10";
@@ -101,7 +97,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         {/* the bar's height plus the status bar when the site runs full screen
             from the home screen (env(safe-area-inset-top), --chrome-top) */}
         <header
-          className="app-header sticky top-0 z-20 flex items-center gap-2 xl:gap-4 px-3 sm:px-5 max-[379px]:gap-1.5 max-[379px]:px-2"
+          className="app-header sticky top-0 z-20 flex items-center gap-2 xl:gap-4 px-5 max-[699px]:gap-1.5 max-[699px]:px-2"
           style={{ height: "var(--chrome-top)", paddingTop: "var(--safe-top)" }}
         >
           {/* no prefetch on the header's links (here, the tabs, Accounts): while the replay and live pages start
@@ -110,7 +106,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <a href={`${mode.home ?? "/court"}/#/court`} className={brandClass} aria-label={home}>
             {brand}
           </a>
-          <span className="hidden lg:block h-6 w-px bg-[var(--line)]" aria-hidden />
           <NavLinks
             replayHref={only ? `/courts/${only}` : "/replay"}
             liveHref={only ? `/courts/${only}/live` : "/cameras"}

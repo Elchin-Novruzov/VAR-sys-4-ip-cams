@@ -4,19 +4,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type MouseEvent, type ReactNode } from "react";
 import {
-  Activity,
-  Clapperboard,
-  Ellipsis,
-  History,
-  LayoutGrid,
   LogOut,
-  Radio,
-  Settings,
-  Star,
-  Trophy,
   User,
   Users,
-  type LucideIcon,
 } from "lucide-react";
 import { useT } from "@/lib/i18n/client";
 import { COURT_COOKIE, courtFromPath } from "@/lib/last-court";
@@ -27,20 +17,20 @@ import { useCourtSite } from "./site-mode";
  *  admins. A player gets four: Live game · Results · Highlights · Players -- the rest are the referees' pages (C028).
  *  This VAR part's items are Links; the court part's (/court, another server behind the same address) are plain
  *  links: whole pages, no Next prefetch. Right of it: the language, then the person (My account, Accounts, Sign out
- *  with a question). Below 700 px the menu keeps three items and "More" with the rest and the account. Below 1280 px
- *  each name sits under its icon; the bar scrolls sideways when it does not fit, the open tab in view.
+ *  with a question). Words, no pictures; the page one is on is white (app/globals.css, ".nav-a"). Below 700 px the menu
+ *  keeps three items and "More" with the rest and the account; the bar scrolls sideways when it does not fit, the open
+ *  tab in view.
  *  Replay and Cameras open the court of this page, else the one last opened, else a chooser (/replay, /cameras),
  *  never some other court in silence. The court's own touch screen has no menu (components/screen-bar.tsx).
  *
  *  Since 2026-12-10 (the load-time overhaul) this lives apart from components/motion.tsx and uses no animation
- *  library: the dashboard layout loaded motion (44 KB compressed) on every replay and live open just to slide this
- *  pill. The open tab's lime pill is CSS (`.nav-pill`, globals.css): it pops in where you land instead of sliding
- *  over. No Next prefetch on the tabs either: the 10-16 page prefetches they fired while the replay and live pages
+ *  library: the dashboard layout loaded motion (44 KB compressed) on every replay and live open just to slide the
+ *  open tab's mark. No Next prefetch on the tabs either: the 10-16 page prefetches they fired while the replay and live pages
  *  started their players (measured 2026-12-10) competed with the first video; a tap loads the page then, one
  *  round trip later. */
 export type SiteRole = "admin" | "staff" | "player";
 
-type Item = { id: string; href: string; label: string; Icon: LucideIcon; on?: boolean; court?: boolean };
+type Item = { id: string; href: string; label: string; on?: boolean; court?: boolean };
 
 const noSubscribe = () => () => {};
 const readOrigin = () => window.location.origin;
@@ -115,16 +105,16 @@ export function NavLinks({
   const from = origin ? `?from=${encodeURIComponent(new URL(site, origin).href)}` : "";
   const player = role === "player";
   const all: (Item | false)[] = [
-    !player && { id: "courts", href: "/courts", label: t("nav.courts"), Icon: LayoutGrid, on: path === "/courts" },
-    { id: "game", href: `${site}/#/live`, label: t("nav.game"), Icon: Activity, court: true },
-    !player && { id: "cameras", href: liveHref, label: t("nav.cameras"), Icon: Radio, on: path === "/cameras" || /^\/courts\/[^/]+\/live$/.test(path) },
-    !player && { id: "replay", href: replayHref, label: t("nav.replay"), Icon: History, on: path === "/replay" || /^\/courts\/[^/]+$/.test(path) },
-    { id: "results", href: `${site}/#/games`, label: t("nav.games"), Icon: Trophy, court: true },
-    !noCalls && { id: "highlights", href: `${site}/#/highlights`, label: t("nav.highlights"), Icon: Star, court: true },
+    !player && { id: "courts", href: "/courts", label: t("nav.courts"), on: path === "/courts" },
+    { id: "game", href: `${site}/#/live`, label: t("nav.game"), court: true },
+    !player && { id: "cameras", href: liveHref, label: t("nav.cameras"), on: path === "/cameras" || /^\/courts\/[^/]+\/live$/.test(path) },
+    !player && { id: "replay", href: replayHref, label: t("nav.replay"), on: path === "/replay" || /^\/courts\/[^/]+$/.test(path) },
+    { id: "results", href: `${site}/#/games`, label: t("nav.games"), court: true },
+    !noCalls && { id: "highlights", href: `${site}/#/highlights`, label: t("nav.highlights"), court: true },
     // (a player's own: lib/clips.ts clipsOf)
-    { id: "clips", href: "/clips", label: t("nav.clips"), Icon: Clapperboard, on: path === "/clips" || path.startsWith("/clips/") },
-    player && { id: "players", href: `${site}/u${from}`, label: t("nav.players"), Icon: Users, court: true },
-    role === "admin" && { id: "admin", href: `${site}/#/admin`, label: t("nav.admin"), Icon: Settings, court: true },
+    { id: "clips", href: "/clips", label: t("nav.clips"), on: path === "/clips" || path.startsWith("/clips/") },
+    player && { id: "players", href: `${site}/u${from}`, label: t("nav.players"), court: true },
+    role === "admin" && { id: "admin", href: `${site}/#/admin`, label: t("nav.admin"), court: true },
   ];
   const links = all.filter((l): l is Item => !!l);
   // on a phone: these three in the bar, everything else behind "More"
@@ -180,20 +170,14 @@ export function NavLinks({
     };
   }, [open]);
 
-  const row = ({ id, href, label, Icon, on, court: isCourt }: Item) => {
-    const inner = (
-      <>
-        <Icon className="h-5 w-5 shrink-0" aria-hidden strokeWidth={2.2} />
-        <span className="pt-0.5">{label}</span>
-      </>
-    );
+  const row = ({ id, href, label, on, court: isCourt }: Item) => {
     return isCourt ? (
       <a key={id} href={href} className="hm-row display" onClick={close}>
-        {inner}
+        {label}
       </a>
     ) : (
       <Link key={id} href={href} prefetch={false} aria-current={on ? "page" : undefined} className="hm-row display" onClick={close}>
-        {inner}
+        {label}
       </Link>
     );
   };
@@ -203,36 +187,25 @@ export function NavLinks({
       <nav
         ref={nav}
         aria-label={t("nav.menu")}
-        className={`flex items-center gap-0.5 min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-[699px]:flex-1 max-[699px]:justify-around ${
+        className={`flex items-center gap-0.5 min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden max-[699px]:justify-around ${
           more ? "[-webkit-mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)] [mask-image:linear-gradient(to_right,#000_calc(100%-28px),transparent)]" : ""
         }`}
       >
-        {links.map(({ id, href, label, Icon, on, court: isCourt }) => {
-          // every tab keeps a word (2026-12-20: bare icons left players guessing which one is the game): under 1280 px
-          // it sits small under the icon, so the header keeps its height
-          const cls = `relative flex shrink-0 flex-col xl:flex-row items-center justify-center gap-0.5 xl:gap-1.5 min-h-11 min-w-12 px-2 2xl:px-3 max-[699px]:px-1 max-[379px]:text-[0.75rem] rounded-2xl xl:rounded-full display leading-none text-[0.875rem] xl:text-[1.25rem] transition-colors ${
-            on ? "text-[var(--on-accent)]" : "hover:bg-[var(--panel-2)]"
-          } ${short.includes(id) ? "" : "max-[699px]:hidden"}`;
-          const inner = (
-            <>
-              {on && <span className="nav-pill absolute inset-0 rounded-2xl xl:rounded-full" aria-hidden />}
-              <Icon className="relative h-4 w-4 shrink-0" aria-hidden strokeWidth={2.4} />
-              <span className="relative pt-0.5 whitespace-nowrap">{label}</span>
-            </>
-          );
+        {links.map(({ id, href, label, on, court: isCourt }) => {
+          const cls = short.includes(id) ? "nav-a" : "nav-a is-more";
           return isCourt ? (
-            <a key={id} href={href} title={label} className={cls}>
-              {inner}
+            <a key={id} href={href} className={cls}>
+              {label}
             </a>
           ) : (
-            <Link key={id} href={href} prefetch={false} aria-current={on ? "page" : undefined} title={label} className={cls}>
-              {inner}
+            <Link key={id} href={href} prefetch={false} aria-current={on ? "page" : undefined} className={cls}>
+              {label}
             </Link>
           );
         })}
       </nav>
 
-      <div className="ml-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <div className="ml-auto flex items-center gap-1 shrink-0">
         {children}
         <div
           ref={box}
@@ -243,18 +216,16 @@ export function NavLinks({
         >
           <button
             type="button"
-            className={`nav-more relative flex-col items-center justify-center gap-0.5 display leading-none ${moreOn ? "text-[var(--on-accent)]" : ""}`}
+            className={moreOn ? "nav-more is-on" : "nav-more"}
             aria-expanded={open}
             aria-controls="site-menu"
             onClick={toggle}
           >
-            {moreOn && <span className="nav-pill absolute inset-0 rounded-2xl" aria-hidden />}
-            <Ellipsis className="relative h-4 w-4 shrink-0" aria-hidden strokeWidth={2.4} />
-            <span className="relative pt-0.5 whitespace-nowrap text-[0.875rem]">{t("nav.more")}</span>
+            {t("nav.more")}
           </button>
           <button
             type="button"
-            className={`btn btn-ghost nav-profile !min-h-10 text-sm ${path.startsWith("/accounts") ? "!border-[var(--accent)]" : ""}`}
+            className={`btn nav-profile ${path.startsWith("/accounts") ? "is-on" : ""}`}
             aria-label={t("menu.you", { name })}
             title={name}
             aria-expanded={open}

@@ -16,16 +16,17 @@
   border-radius: 12px;
   background: none;
   text-align: left;
+  color: var(--text);
 }
 .ct-name:hover,
 .ct-name[aria-expanded="true"] {
-  background: var(--panel-2);
+  background: var(--fill);
 }
 .ct-name svg {
   flex: none;
   width: 17px;
   height: 17px;
-  color: var(--accent);
+  color: var(--muted);
   transition: transform 0.15s;
 }
 .ct-name[aria-expanded="true"] svg {
@@ -37,13 +38,12 @@
   top: calc(100% + 6px);
   left: -6px;
   display: grid;
-  min-width: 190px;
+  min-width: 230px;
   max-width: min(320px, calc(100vw - 32px));
-  padding: 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 16px;
+  padding: 10px;
+  border-radius: 24px;
   background: var(--panel);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-float);
 }
 .ct-switch .ct-list a {
   display: flex;
@@ -51,27 +51,25 @@
   justify-content: space-between;
   gap: 14px;
   min-height: 48px;
-  padding: 3px 12px 0;
+  padding: 6px 12px;
   border: 0;
-  border-radius: 11px;
-  font: 400 22px/1 var(--display);
-  font-size: 22px !important;
+  border-radius: 14px;
+  color: var(--muted);
+  font-size: 17px !important;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: normal;
 }
 .ct-list a:hover {
   background: var(--panel-2);
 }
-.ct-list a[aria-current] {
-  color: var(--accent);
+.ct-switch .ct-list a:is([aria-current], :hover) {
+  color: var(--text);
 }
 .ct-switch .ct-list .ct-all {
   justify-content: flex-start;
   gap: 9px;
-  margin-top: 5px;
-  padding-top: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0 0 11px 11px;
   color: var(--muted);
-  font: 600 15px/1 var(--font-inter, Inter), system-ui, sans-serif;
   font-size: 15px !important;
 }
 .ct-list svg {
@@ -92,11 +90,11 @@
     height: calc(22 * var(--u));
   }
   .ct-list {
-    min-width: calc(260 * var(--u));
+    min-width: calc(340 * var(--u));
   }
   .ct-switch .ct-list a {
     min-height: calc(64 * var(--u));
-    font-size: calc(30 * var(--u)) !important;
+    font-size: calc(24 * var(--u)) !important;
   }
   .ct-switch .ct-list .ct-all {
     font-size: calc(18 * var(--u)) !important;

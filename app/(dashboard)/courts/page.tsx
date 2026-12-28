@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
-import { RotateCcw } from "lucide-react";
 import { auth } from "@/auth";
 import { clubMode } from "@/lib/club-mode";
 import { getCourts } from "@/lib/courts";
@@ -62,9 +61,9 @@ export default async function CourtsPage() {
 
         {/* ---- the courts ---- */}
         {[...groups].map(([name, list]) => (
-          <section key={name} className="space-y-3" aria-label={clubLabel(t.lang, name)}>
-            {grouped && <h2 className="eyebrow">{clubLabel(t.lang, name)}</h2>}
-            <div className={`cc-list ${list.length === 1 ? "is-one" : ""}`}>
+          <section key={name} aria-label={clubLabel(t.lang, name)}>
+            {grouped && <h2 className="cc-club display">{clubLabel(t.lang, name)}</h2>}
+            <div>
               {list.map((court) => (
                 <CourtCard
                   key={court.slug}
@@ -124,12 +123,14 @@ function CourtCard({
   // no camera has ever connected: a quiet card with nothing to press that leads to an empty page
   if (court.cameras.every((c) => of(c) === "never")) {
     return (
-      <div className="card cc cc-none rise" style={rise}>
+      <div className="cc cc-none rise" style={rise}>
         <div className="cc-art">
           <CourtArt rally={false} className="block w-full" />
         </div>
-        <Name className="cc-name display">{court.name}</Name>
-        <p className="cc-cams muted">{t("cr.notConnectedCard")}</p>
+        <div className="cc-what">
+          <Name className="cc-name display">{court.name}</Name>
+          <p className="cc-cams">{t("cr.notConnectedCard")}</p>
+        </div>
       </div>
     );
   }
@@ -139,7 +140,7 @@ function CourtCard({
   const lost = varCams.filter((c) => of(c) === "recorded");
   const replay = hasVideo || !live ? `/courts/${court.slug}` : null;
   return (
-    <div className={`card cc rise ${here ? "is-here" : ""}`} style={rise}>
+    <div className="cc rise" style={rise}>
       <Link
         href={replay ?? `/courts/${court.slug}/live`}
         prefetch={false}
@@ -151,30 +152,35 @@ function CourtCard({
           className="w-full block"
           cams={{ left: !!first && of(first) === "live", right: !!second && of(second) === "live", more: others.map((c) => of(c) === "live") }}
         />
-        <CourtState {...now} />
       </Link>
-      <Name className="cc-name display">
-        {court.name}
-        {here && <em>{t("cr.here")}</em>}
-      </Name>
-      <CourtKeys {...now} replay={replay} live={live ? `/courts/${court.slug}/live` : null} onAir={liveCount > 0} />
-      {/* one tap to the last seconds, already playing: a referee's */}
-      {staff && hasVideo && (
-        <div className="cc-back">
-          <span className="muted">{t("courts.instant")}</span>
-          {[10, 30, 60].map((s) => (
-            <Link key={s} href={`/courts/${court.slug}?back=${s}`} prefetch={false} className="btn btn-ghost">
-              <RotateCcw className="icon" aria-hidden />
-              {s} {t("u.s")}
-            </Link>
-          ))}
-        </div>
-      )}
-      <p className={`cc-cams ${lost.length ? "is-lost" : "muted"}`}>
-        <span className={`dot ${lost.length ? "live" : liveCount ? "on" : ""}`} aria-hidden />
-        {lost.length ? t("cr.lost", { cams: lost.map((c) => camLabel(t.lang, c.label)).join(", ") }) : liveCount ? t(liveCount === 1 ? "cr.camWorks" : "cr.camsWork") : t("courts.noStream")}
-        {staff && <span className="cc-hours muted">{t("courts.hoursReplay", { h: court.retentionHours })}</span>}
-      </p>
+      <div className="cc-what">
+        <Name className="cc-name display">
+          {court.name}
+          {here && <em>{t("cr.here")}</em>}
+        </Name>
+        <CourtState {...now} />
+        <p className={`cc-cams ${lost.length ? "is-lost" : ""}`}>
+          <span className={`dot ${lost.length ? "live" : liveCount ? "on" : ""}`} aria-hidden />
+          <span>
+            {lost.length ? t("cr.lost", { cams: lost.map((c) => camLabel(t.lang, c.label)).join(", ") }) : liveCount ? t(liveCount === 1 ? "cr.camWorks" : "cr.camsWork") : t("courts.noStream")}
+            {staff && <span className="cc-hours"> {t("courts.hoursReplay", { h: court.retentionHours })}</span>}
+          </span>
+        </p>
+      </div>
+      <div className="cc-side">
+        <CourtKeys {...now} replay={replay} live={live ? `/courts/${court.slug}/live` : null} />
+        {/* one tap to the last seconds, already playing: a referee's */}
+        {staff && hasVideo && (
+          <div className="cc-back">
+            <span className="muted">{t("courts.instant")}</span>
+            {[10, 30, 60].map((s) => (
+              <Link key={s} href={`/courts/${court.slug}?back=${s}`} prefetch={false} className="btn">
+                {s} {t("u.s")}
+              </Link>
+            ))}
+          </div>
+        )}
+      </div>
       {admin && (
         <div className="cc-more">
           <CameraList title={t("courts.varCams")} cams={varCams} of={of} t={t} />
@@ -206,7 +212,7 @@ function CameraList({
         <span>{title}</span>
         <span className="tabular-nums">{t("courts.streamingK", { k: on, n: cams.length })}</span>
       </div>
-      <ul className={compact ? "flex flex-wrap gap-1.5" : "grid gap-1.5"}>
+      <ul className={compact ? "flex flex-wrap gap-x-4 gap-y-1.5" : "grid"}>
         {cams.map((cam) => {
           const state = of(cam);
           const live = state === "live";
@@ -219,10 +225,10 @@ function CameraList({
               key={cam.path}
               className={
                 compact
-                  ? "pill pill-quiet !font-medium"
-                  : "flex items-center gap-2.5 text-sm rounded-[var(--r-md)] px-3 py-2 border border-[var(--line)]"
+                  ? "pill"
+                  : "flex items-center gap-2.5 text-sm py-1.5"
               }
-              style={compact && live ? { color: "var(--text)", borderColor: "var(--line-strong)" } : undefined}
+              style={compact && live ? { color: "var(--text)" } : undefined}
             >
               <span className={`dot ${live ? "on" : lost ? "live" : ""}`} />
               <span className="truncate">{label}</span>

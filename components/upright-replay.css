@@ -17,21 +17,23 @@
  :root .rd-console .rd-top>a{min-width:calc(56*var(--u))!important;margin:0!important;padding:0!important}
  :root .rd-console .rd-top>a span{font-size:0!important}
  :root .rd-console .rd-top>a svg{width:calc(34*var(--u))!important;height:calc(34*var(--u))!important}
- :root .rd-console .rd-top .display{font-size:calc(30*var(--u))!important}
- :root .rd-console .rd-top [data-clock]{font-size:calc(28*var(--u))!important;flex:none!important;min-width:0!important}
+ :root .rd-console .rd-top .display{font-size:calc(24*var(--u))!important}
+ :root .rd-console .rd-top [data-clock]{font-size:calc(24*var(--u))!important;flex:none!important;min-width:0!important}
  :root .rd-console .rd-top .pill{font-size:calc(16*var(--u))!important}
  /* one camera: the views stand in the same row. Several: the list of cameras stands there, and the views have a row of their own.
     (Lining the cameras up is done at a computer: its key would push the list out of the row) */
  :root .rd-console .rd-tabs{gap:calc(4*var(--u))!important}
  :root .rd-console .rd-tabs svg{display:none!important}
- :root .rd-console .rd-tabs button{min-height:calc(56*var(--u))!important;font-size:calc(19*var(--u))!important;padding:0 calc(12*var(--u))!important;white-space:nowrap!important}
+ :root .rd-console .rd-tabs button{min-height:calc(56*var(--u))!important;font-size:calc(19*var(--u))!important;padding:0 calc(8*var(--u))!important;white-space:nowrap!important}
  :root .rd-console .rd-top:not(:has(.rd-extras)) .rd-tabs{order:0!important;width:auto!important;margin:0 0 0 auto!important}
  :root .rd-console .rd-top:not(:has(.rd-extras)) .rd-tabs button{flex:none!important}
- :root .rd-console .rd-top:has(.rd-extras) .rd-tabs{order:9!important;width:100%!important;margin:0!important}
+ :root .rd-console .rd-top:has(.rd-extras) .rd-tabs{order:8!important;width:auto!important;flex:1 1 auto!important;margin:0!important}
  :root .rd-console .rd-top:has(.rd-extras) .rd-tabs button{flex:1 1 auto!important}
- :root .rd-console .rd-extras{order:1!important;width:auto!important;margin:0 0 0 auto!important;padding:0!important;gap:calc(6*var(--u))!important;flex-wrap:nowrap!important}
- :root .rd-console .rd-extras :is(select,button){min-height:calc(56*var(--u))!important;height:calc(56*var(--u))!important;min-width:calc(56*var(--u))!important;width:auto!important;font-size:calc(18*var(--u))!important;max-width:calc(230*var(--u))!important}
+ :root .rd-console .rd-extras{order:9!important;width:auto!important;margin:0 0 0 auto!important;padding:0!important;gap:calc(6*var(--u))!important;flex-wrap:nowrap!important}
+ :root .rd-console .rd-extras :is(select,button){min-height:calc(56*var(--u))!important;height:calc(56*var(--u))!important;min-width:calc(56*var(--u))!important;width:auto!important;font-size:calc(18*var(--u))!important;max-width:calc(170*var(--u))!important}
  :root .rd-console .rd-extras .seg{display:none!important}
+ /* (the views' words are longer here: the list beside them changes the camera too, and the row stays one row) */
+ :root:is(:lang(ru),:lang(az)) .rd-console .rd-extras button[aria-label]:not(.cam-open){display:none!important}
  :root .rd-console .rd-stats,:root .rd-console .rd-status{min-height:calc(56*var(--u))!important;font-size:calc(17*var(--u))!important}
  :root .rd-console :is(.rd-stats,.rd-status) :is(button,a){min-height:calc(52*var(--u))!important;font-size:calc(17*var(--u))!important;display:inline-flex!important;align-items:center!important}
  :root .rd-console .rd-note{min-height:calc(56*var(--u))!important;font-size:calc(17*var(--u))!important}
@@ -48,9 +50,10 @@
  /* (until a picture is enlarged there is nothing to take back: only +, as on Live) */
  :root .rd-console .zoom-ctl[data-zoomed="0"]>:not(:last-child){display:none!important}
  /* the calls lie over the keys as well: a list is longer than a picture */
- :root .rd-console .rd-sheet{left:0!important;bottom:auto!important;top:0!important;width:100%!important;max-height:calc(660*var(--u))!important;font-size:calc(19*var(--u))!important;border-radius:0 0 calc(16*var(--u)) calc(16*var(--u))!important}
+ :root .rd-console .rd-sheet{left:0!important;bottom:auto!important;top:0!important;width:100%!important;max-height:calc(660*var(--u))!important;font-size:calc(19*var(--u))!important;border-radius:0 0 calc(24*var(--u)) calc(24*var(--u))!important}
  :root .rd-console:has(.rd-sheet)>.tiles{z-index:20!important}
  :root .rd-console .rd-sheet :is(button,li button){min-height:calc(60*var(--u))!important;font-size:calc(18*var(--u))!important}
+ :root .rd-console .rd-sheet-head,:root .rd-console .rd-sheet-head *{font-size:calc(19*var(--u))!important}
  :root .rd-console .rd-hole{font-size:calc(18*var(--u))!important}
 
  /* ---- the 3D under the picture ---- */
@@ -70,14 +73,14 @@
  :root .rd-console .rd-controls{flex:1 0 auto!important;display:flex!important;flex-direction:column!important;gap:calc(10*var(--u))!important;padding:calc(10*var(--u)) calc(12*var(--u)) calc(14*var(--u))!important}
  :root .rd-console .rd-controls>*{margin-block:0!important;flex:none!important}
  :root .rd-console .rd-actions{gap:calc(8*var(--u))!important}
- :root .rd-console .rd-actions button{flex:1 1 auto!important;min-height:calc(60*var(--u))!important;font-size:calc(19*var(--u))!important;gap:calc(9*var(--u))!important;color:var(--text)!important;background:var(--panel2)!important;border-color:var(--line)!important}
+ :root .rd-console .rd-actions button{flex:1 1 auto!important;min-height:calc(60*var(--u))!important;font-size:calc(19*var(--u))!important;gap:calc(9*var(--u))!important;color:var(--text)!important;background:var(--panel2)!important;border-color:transparent!important}
  :root .rd-console .rd-actions button svg{width:calc(23*var(--u))!important;height:calc(23*var(--u))!important}
  :root .rd-console .rd-actions i{width:calc(38*var(--u))!important;height:calc(22*var(--u))!important}
  :root .rd-console .rd-actions i:after{left:calc(4*var(--u))!important;top:calc(4*var(--u))!important;width:calc(14*var(--u))!important;height:calc(14*var(--u))!important}
  :root .rd-console .rd-actions [aria-pressed=true] i:after{left:calc(20*var(--u))!important}
  :root .rd-console .rd-rail{gap:calc(12*var(--u))!important;min-height:calc(56*var(--u))!important}
  :root .rd-console .rd-time{font-size:calc(18*var(--u))!important}
- :root .rd-console .rd-time b{font-size:calc(34*var(--u))!important}
+ :root .rd-console .rd-time b{font-size:calc(28*var(--u))!important}
  :root .rd-console .rd-goto{min-height:calc(56*var(--u))!important;font-size:calc(18*var(--u))!important;padding:0 calc(14*var(--u))!important}
  :root .rd-console .rd-rail input::-webkit-slider-runnable-track{height:calc(8*var(--u))!important}
  :root .rd-console .rd-rail input::-webkit-slider-thumb{width:calc(26*var(--u))!important;height:calc(26*var(--u))!important;margin-top:calc(-9*var(--u))!important}
@@ -106,8 +109,8 @@
  :root .rd-console .call-chip{font-size:calc(16*var(--u))!important;padding:calc(2*var(--u)) calc(8*var(--u))!important}
  :root .rd-console .rd-actions button.cs-chip{flex:none!important;padding-inline:calc(12*var(--u))!important;gap:calc(7*var(--u))!important}
  :root .rd-console .cs-chip .cs-now{font-size:calc(16*var(--u))!important;padding-right:calc(9*var(--u))!important}
- :root .rd-console .cs-chip .cs-cg{font-size:calc(22*var(--u))!important}
- :root .rd-console .cs-chip .cs-cp{font-size:calc(26*var(--u))!important;min-width:1.3em!important}
+ :root .rd-console .cs-chip .cs-cg{font-size:calc(18*var(--u))!important}
+ :root .rd-console .cs-chip .cs-cp{font-size:calc(21*var(--u))!important;min-width:1.3em!important}
  :root .rd-console .cs-chip .cs-bar{height:calc(24*var(--u))!important;width:calc(5*var(--u))!important}
  :root .rd-console .rd-actions:has(.cs-chip) button:not(.cs-chip){padding-inline:calc(6*var(--u))!important;gap:calc(6*var(--u))!important;font-size:calc(17*var(--u))!important}
 
@@ -169,7 +172,7 @@
  :root .rd-dialog input{font-size:calc(40*100vw/720)!important;min-height:calc(88*100vw/720)!important;text-align:center!important}
  :root .rd-dialog button{min-height:calc(76*100vw/720)!important;font-size:calc(24*100vw/720)!important}
  :root .sheet-backdrop form.sheet{max-width:calc(660*100vw/720)!important;width:calc(660*100vw/720)!important;padding:calc(30*100vw/720)!important}
- :root .sheet-backdrop form.sheet h2{font-size:calc(40*100vw/720)!important}
+ :root .sheet-backdrop form.sheet h2{font-size:calc(34*100vw/720)!important}
  :root .sheet-backdrop form.sheet :is(p,span,label){font-size:calc(18*100vw/720)!important}
  :root .sheet-backdrop form.sheet h2~p{font-size:calc(19*100vw/720)!important}
  :root .sheet-backdrop form.sheet :is(button,input){min-height:calc(60*100vw/720)!important;font-size:calc(20*100vw/720)!important}

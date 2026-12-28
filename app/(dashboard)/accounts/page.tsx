@@ -22,7 +22,7 @@ export default async function AccountsPage() {
     <div className="stage min-h-[calc(100dvh-var(--chrome-top))]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 sm:space-y-8">
         <div className="space-y-2">
-          <h1 className="display text-5xl sm:text-6xl rise">
+          <h1 className="display text-4xl sm:text-6xl rise">
             {t("acc.title")}
           </h1>
           <p className="muted max-w-2xl">{t("acc.lead")}</p>
