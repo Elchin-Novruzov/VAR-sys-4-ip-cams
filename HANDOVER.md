@@ -857,6 +857,9 @@ And without a line of its own:
   - `/login?callbackUrl=/court/` comes back there (`proxy.ts` `courtReturn`). The court part's "Log out" posts
     to `/logout` (`app/logout/route.ts`), which ends this login too.
   - Roles: admin, staff (referees) and player keep their meaning there.
+  - **A court's own account** (role "court" + `court`, 2026-12-28; Accounts, "Court screen"): the session's role is "screen", so
+    `lib/screen-rules.ts` says what it may open, here as on a court's own computer; anything else leads to `/court/`, which takes
+    it for the tablet of its court. `/logout` asks for its password. A change of the account counts at once (`screenNow`).
   - Every page here sends a baseline policy (`next.config.ts` headers: never framed by another site, no
     plugins, forms to this site).
 

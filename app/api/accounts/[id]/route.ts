@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** One account (admins only): PATCH `{ name?, email?, role?, password? }`, DELETE. Never your own role or
+/** One account (admins only): PATCH `{ name?, email?, role?, court?, password? }`, DELETE. Never your own role or
  *  account, never the last admin (lib/accounts.ts). */
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   const session = await auth();

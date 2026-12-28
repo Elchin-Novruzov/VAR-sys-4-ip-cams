@@ -362,14 +362,27 @@ export const SHELL = {
     az: "Hesablar üçün verilənlər bazası lazımdır, bu sınaq saytında isə yoxdur.",
   },
   "acc.lead": {
-    en: "Who can sign in to this website: the replay and the courts (START / STOP, the games, the calls). Staff are the referees. A player without an email signs in with the name.",
-    ru: "Кто может входить на этот сайт: повтор и корты (СТАРТ / СТОП, игры, решения). Сотрудники — это судьи. Игрок без email входит по имени.",
-    az: "Bu sayta kimlər daxil ola bilər: təkrar və kortlar (START / STOP, oyunlar, qərarlar). Hakimlər üçün rol: «Əməkdaş». E-poçtu olmayan oyunçu adı ilə daxil olur.",
+    en: "Who can sign in to this website: the replay and the courts (START / STOP, the games, the calls). Staff are the referees. A player without an email signs in with the name. A screen that stays at a court gets an account of its own: Court screen.",
+    ru: "Кто может входить на этот сайт: повтор и корты (СТАРТ / СТОП, игры, решения). Сотрудники — это судьи. Игрок без email входит по имени. Экрану, который стоит у корта, нужна своя учётная запись: «Экран корта».",
+    az: "Bu sayta kimlər daxil ola bilər: təkrar və kortlar (START / STOP, oyunlar, qərarlar). Hakimlər üçün rol: «Əməkdaş». E-poçtu olmayan oyunçu adı ilə daxil olur. Kortun yanında duran ekranın öz hesabı olur: «Kort ekranı».",
   },
   "acc.adminOnly": { en: "Only an admin can see the accounts.", ru: "Учётные записи видит только админ.", az: "Hesabları yalnız admin görə bilər." },
   "acc.role.admin": { en: "Admin", ru: "Админ", az: "Admin" },
   "acc.role.staff": { en: "Staff", ru: "Сотрудник", az: "Əməkdaş" },
   "acc.role.player": { en: "Player", ru: "Игрок", az: "Oyunçu" },
+  "acc.role.court": { en: "Court screen", ru: "Экран корта", az: "Kort ekranı" },
+  "acc.hint.court": {
+    en: "for the screen that stands at a court: it opens only its own court",
+    ru: "для экрана, который стоит у корта: он открывает только свой корт",
+    az: "kortun yanındakı ekran üçün: yalnız öz kortunu açır",
+  },
+  "acc.whichCourt": { en: "Which court does the screen stand at?", ru: "У какого корта стоит экран?", az: "Ekran hansı kortun yanındadır?" },
+  "acc.screenOf": { en: "the screen of {court}", ru: "экран корта: {court}", az: "kort ekranı: {court}" },
+  "acc.screenReady": {
+    en: "Ready. Sign in as {name} on the screen, and it opens {court} only.",
+    ru: "Готово. Войдите на экране под именем {name}: он будет открывать только корт «{court}».",
+    az: "Hazırdır. Ekranda {name} adı ilə daxil olun: o, yalnız «{court}» kortunu açacaq.",
+  },
   "acc.hint.admin": {
     en: "everything, the court's admin pages, this page",
     ru: "всё, админ-страницы корта, эта страница",
@@ -477,7 +490,7 @@ export const SHELL = {
     az: "Şifrə ən azı 8 simvol olmalıdır.",
   },
   "err.accRole": {
-    en: "The role is admin, staff or player.",
+    en: "The role is admin, staff, player or court.",
     ru: "Роль: админ, сотрудник или игрок.",
     az: "Rol admin, əməkdaş və ya oyunçu olmalıdır.",
   },
@@ -497,6 +510,7 @@ export const SHELL = {
     ru: "Убрать email нельзя, можно только заменить его другим.",
     az: "E-poçtu olan hesab e-poçtsuz qala bilməz (onu dəyişin).",
   },
+  "err.accCourt": { en: "Choose the court of this screen.", ru: "Выберите корт этого экрана.", az: "Bu ekranın kortunu seçin." },
   "err.accLastAdminRole": {
     en: "The last admin stays an admin.",
     ru: "Последнему админу нельзя сменить роль.",

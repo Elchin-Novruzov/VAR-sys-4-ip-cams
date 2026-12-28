@@ -1,7 +1,9 @@
-import { hash } from "bcryptjs";
+import { createHash } from "node:crypto";
+import { compare, hash } from "bcryptjs";
 import { ObjectId, type Collection } from "mongodb";
 import { getDb } from "@/lib/mongodb";
-import type { ClipDoc, UserDoc, UserRole } from "@/lib/types";
+import { getCourt } from "@/lib/courts";
+import type { AccountRole, ClipDoc, UserDoc } from "@/lib/types";
 
 /**
  * The website's accounts in one place (2026-12-09, one website with the court PC's pages): the login of both
@@ -11,8 +13,11 @@ import type { ClipDoc, UserDoc, UserRole } from "@/lib/types";
  * a new or renamed account may not take a name already used (letter case ignored).
  * Emails: optional for a new account (players often have none): the unique email index is partial
  * (`scripts/accounts-indexes.mjs`, run once on the server).
+ *
+ * A court's own account (role "court", 2026-12-28): for the screen that stands at it. Whoever signs in with it is that
+ * court's screen (session role "screen", lib/screen-rules.ts): no menu, no other court, no list of courts.
  */
-export const ROLES: UserRole[] = ["admin", "staff", "player"];
+export const ROLES: AccountRole[] = ["admin", "staff", "player", "court"];
 const NAME_COLLATION = { locale: "en", strength: 2 } as const; // letter case ignored
 
 async function users(): Promise<Collection<UserDoc>> {
@@ -56,8 +61,55 @@ export function succeeded(login: string) {
   fails.delete(`l:${login.trim().toLowerCase()}`);
 }
 
+/** Is this the account's password? Wrong ones are counted like wrong sign-ins. */
+export async function passwordOf(id: string, password: string, address: string): Promise<boolean> {
+  const u = ObjectId.isValid(id) ? await (await users()).findOne({ _id: new ObjectId(id) }) : null;
+  const right = !!u && !!password && (await compare(password, u.passwordHash));
+  if (right) succeeded(id);
+  else failed(id, address);
+  return right;
+}
+
+// ── a court's account, while its screen is signed in ─────────────────────────────────────────────────────────
+const SCREEN_KEEP_MS = 60_000;
+type Kept = { at: number; court: string | null; stamp: string };
+// On globalThis: the dev server gives each route its own copy of this module.
+const S = globalThis as unknown as { __padelScreenAccountsV1?: Map<string, Kept> };
+const screens = () => (S.__padelScreenAccountsV1 ??= new Map<string, Kept>());
+
+/** The account was changed or removed: whoever is signed in with it is looked up again at the next request (here, and for the court
+ *  pages: lib/court-assert.ts). */
+function changed(id: string) {
+  screens().delete(id);
+  (globalThis as unknown as { __padelWhoV1?: Map<string, unknown> }).__padelWhoV1?.delete(id);
+}
+
+/** Of the password as it is kept: another one after every change of it. */
+export function passwordStamp(u: Pick<UserDoc, "passwordHash">): string {
+  return createHash("sha256").update(u.passwordHash).digest("base64url").slice(0, 22);
+}
+
+/** Which court the screen signed in as `id` stands at now; null = signed out: the account is gone, is no court's any more, or
+ *  has a new password. undefined = the database does not answer and nobody has asked before: what the session says stands.
+ *  Looked at once a minute at most (every request of the site asks). */
+export async function screenNow(id: string | undefined, stamp: string | undefined): Promise<{ court: string } | null | undefined> {
+  if (!id || !ObjectId.isValid(id)) return null;
+  let k = screens().get(id);
+  if (!k || Date.now() - k.at >= SCREEN_KEEP_MS) {
+    try {
+      const u = await (await users()).findOne({ _id: new ObjectId(id) });
+      k = { at: Date.now(), court: (u?.role === "court" && u.court) || null, stamp: u ? passwordStamp(u) : "" };
+      screens().set(id, k);
+    } catch {
+      if (!k) return undefined;
+      k.at = Date.now();
+    }
+  }
+  return k.court && k.stamp === stamp ? { court: k.court } : null;
+}
+
 // ── the Accounts page ────────────────────────────────────────────────────────────────────────────────────────
-export type AccountRow = { id: string; name: string; email: string | null; role: UserRole; createdAt: string | null };
+export type AccountRow = { id: string; name: string; email: string | null; role: AccountRole; court: string | null; createdAt: string | null };
 
 export class AccountError extends Error {
   constructor(message: string, readonly status = 400) {
@@ -71,6 +123,7 @@ function row(u: UserDoc): AccountRow {
     name: u.name,
     email: u.email || null,
     role: u.role,
+    court: u.role === "court" ? (u.court ?? null) : null,
     createdAt: u.createdAt ? new Date(u.createdAt).toISOString() : null,
   };
 }
@@ -107,9 +160,14 @@ function cleanPassword(v: unknown): string {
   return s;
 }
 
-function cleanRole(v: unknown): UserRole {
-  if (!ROLES.includes(v as UserRole)) throw new AccountError("The role is admin, staff or player.");
-  return v as UserRole;
+function cleanRole(v: unknown): AccountRole {
+  if (!ROLES.includes(v as AccountRole)) throw new AccountError("The role is admin, staff, player or court.");
+  return v as AccountRole;
+}
+
+async function cleanCourt(v: unknown): Promise<string> {
+  if (typeof v !== "string" || !(await getCourt(v))) throw new AccountError("Choose the court of this screen.");
+  return v;
 }
 
 async function nameFree(name: string, except?: ObjectId) {
@@ -131,9 +189,10 @@ export async function addAccount(body: Record<string, unknown>): Promise<Account
   const email = cleanEmail(body.email);
   const password = cleanPassword(body.password);
   const role = cleanRole(body.role ?? "player");
+  const court = role === "court" ? await cleanCourt(body.court) : null;
   await nameFree(name);
   if (email) await emailFree(email);
-  const doc: UserDoc = { name, passwordHash: await hash(password, 10), role, createdAt: new Date(), ...(email ? { email } : {}) } as UserDoc;
+  const doc: UserDoc = { name, passwordHash: await hash(password, 10), role, ...(court ? { court } : {}), createdAt: new Date(), ...(email ? { email } : {}) } as UserDoc;
   const res = await (await users()).insertOne(doc);
   return row({ ...doc, _id: res.insertedId });
 }
@@ -167,6 +226,7 @@ export async function changeAccount(id: string, body: Record<string, unknown>, a
     if (u.role === "admin" && set.role !== "admin" && (await admins()) <= 1) throw new AccountError("The last admin stays an admin.");
     if (u._id!.equals(actor._id!) && set.role !== "admin") throw new AccountError("Ask another admin to change your own role.");
   }
+  if ((set.role ?? u.role) === "court" && (body.role !== undefined || body.court !== undefined)) set.court = await cleanCourt(body.court ?? u.court);
   if (body.password !== undefined) set.passwordHash = await hash(cleanPassword(body.password), 10);
   // The clips he saved before 25 December 2026 carry the address: they stay his, and are not those of whoever gets that address next. (They go first: if
   // the account is not written after them, they are still his, and the next try does the rest.)
@@ -174,6 +234,7 @@ export async function changeAccount(id: string, body: Record<string, unknown>, a
     await (await getDb()).collection<ClipDoc>("clips").updateMany({ createdBy: u.email }, { $set: { createdBy: String(_id) } });
   }
   if (Object.keys(set).length) await col.updateOne({ _id }, { $set: set });
+  changed(id);
   return row({ ...u, ...set });
 }
 
@@ -186,4 +247,5 @@ export async function removeAccount(id: string, actor: UserDoc) {
   if (u._id!.equals(actor._id!)) throw new AccountError("You cannot remove your own account.");
   if (u.role === "admin" && (await admins()) <= 1) throw new AccountError("The last admin stays.");
   await col.deleteOne({ _id });
+  changed(id);
 }

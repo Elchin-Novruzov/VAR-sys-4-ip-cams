@@ -25,7 +25,7 @@ export async function GET() {
  *  answer's clip says when that, or more than a little of the rest, was not recorded (`missing`, lib/clip-clock.ts).
  *  `save` is the number of this one save: sent again with the same one it is the same clip (lib/clips.ts saveOnce).
  *
- *  The court's own touch screen (club mode, lib/screen-rules.ts) saves for its own court only, and
+ *  The court's own touch screen (lib/screen-rules.ts) saves for its own court only, and
  *  30 clips an hour; its answer brings the share link and its QR code, for the players' phones (lib/share-link.ts).
  *  A court's screen on our own server (lib/court-screen.ts) gets the link and the code too. */
 export async function POST(req: Request) {

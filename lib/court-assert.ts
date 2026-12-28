@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { devLoginEnabled } from "@/auth";
 import { getDb } from "@/lib/mongodb";
-import type { UserDoc, UserRole } from "@/lib/types";
+import type { AccountRole, UserDoc, UserRole } from "@/lib/types";
 
 /**
  * Who a VAR visitor is, signed for the court PC (2026-12-09, one website: the court PC's site is this address's
@@ -14,12 +14,16 @@ import type { UserDoc, UserRole } from "@/lib/types";
  *
  * The user is read again from Mongo (cached a minute), so a deleted user or a changed role takes effect within a
  * minute even though the login cookie lasts longer.
+ *
+ * A court's account (role "court", 2026-12-28) comes with its court (`court: "court3"`): the court PC takes it for the
+ * tablet of that court.
  */
 export const ASSERT_TTL_S = 120;
 const CACHE_MS = 60_000;
 
-type Who = { sub: string; name: string; email: string; role: UserRole };
-const cache = new Map<string, { at: number; who: Who | null }>();
+type Who = { sub: string; name: string; email: string; role: AccountRole; court?: string };
+// On globalThis: lib/accounts.ts takes an account out of it when it changes, from another route's copy of this module.
+const cache = ((globalThis as unknown as { __padelWhoV1?: Map<string, { at: number; who: Who | null }> }).__padelWhoV1 ??= new Map());
 
 async function current(id: string): Promise<Who | null> {
   const hit = cache.get(id);
@@ -30,7 +34,7 @@ async function current(id: string): Promise<Who | null> {
       const u = await (await getDb())
         .collection<UserDoc>("users")
         .findOne({ _id: new ObjectId(id) }, { projection: { passwordHash: 0 } });
-      if (u) who = { sub: id, name: u.name, email: u.email ?? "", role: u.role };
+      if (u) who = { sub: id, name: u.name, email: u.email ?? "", role: u.role, ...(u.role === "court" && u.court ? { court: u.court } : {}) };
     }
   } catch {
     // the database is unreachable: the last answer if there is one, else nobody

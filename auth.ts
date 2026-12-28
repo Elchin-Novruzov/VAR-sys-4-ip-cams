@@ -4,7 +4,7 @@ import Credentials from "next-auth/providers/credentials";
 import { encode as defaultEncode } from "next-auth/jwt";
 import { CredentialsSignin } from "next-auth";
 import { compare } from "bcryptjs";
-import { failed, findLogin, succeeded, throttled } from "@/lib/accounts";
+import { failed, findLogin, passwordStamp, screenNow, succeeded, throttled } from "@/lib/accounts";
 import { clubMode } from "@/lib/club-mode";
 import { loginEnded } from "@/lib/ended";
 import { TICKET_SESSION_S, takeTicket } from "@/lib/ticket";
@@ -67,6 +67,12 @@ const byPassword = Credentials({
       return null;
     }
     succeeded(login);
+    // a court's account (2026-12-28): whoever signs in with it is that court's screen, and stays signed in; nobody stands
+    // there to do it again
+    if (user.role === "court") {
+      if (!user.court) return null;
+      return { id: user._id!.toString(), email: null, name: user.name, role: "screen" as const, court: user.court, stamp: passwordStamp(user), remember: true };
+    }
     return { id: user._id!.toString(), email: user.email ?? null, name: user.name, role: user.role, remember };
   },
 });
@@ -107,7 +113,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // one way in, never both: a site with the database has no ticket login, a court's own computer no password login
   providers: [clubMode() ? byTicket : byPassword] as Provider[],
   callbacks: {
-    jwt({ token, user }) {
+    async jwt({ token, user }) {
       if (user) {
         token.id = user.id;
         // without a role: the lowest one, never staff (every account has one, and every session since the first
@@ -118,6 +124,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           token.court = user.court ?? null;
           token.home = user.home; // (undefined is not written into the session)
           token.endAt = user.endAt;
+        } else if (user.role === "screen") {
+          token.court = user.court ?? null;
+          token.stamp = user.stamp;
         }
       }
       // every page renews the session; a ticket's session still ends 12 hours after its ticket (null = signed out),
@@ -125,6 +134,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (typeof token.endAt === "number") {
         if (Date.now() / 1000 >= token.endAt) return null;
         if (loginEnded(String(token.id).slice(COURT_ID.length), token.endAt - TICKET_SESSION_S)) return null;
+      } else if (token.role === "screen") {
+        // a court's account that was deleted, or given a new password or another court: within a minute, on every page
+        const now = await screenNow(token.id, token.stamp);
+        if (now === null) return null;
+        if (now) token.court = now.court;
       }
       return token;
     },
@@ -132,7 +146,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (session.user && token.id) {
         session.user.id = token.id;
         session.user.role = token.role ?? "player";
-        if (typeof token.endAt === "number") session.user.court = token.court ?? null;
+        if (typeof token.endAt === "number" || token.role === "screen") session.user.court = token.court ?? null;
         if (token.home) session.user.home = token.home;
       }
       return session;

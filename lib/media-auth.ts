@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { decode } from "next-auth/jwt";
+import { screenNow } from "./accounts";
 import { loginEnded } from "./ended";
 import { isCourtCamera } from "./screen-rules";
 import { TICKET_SESSION_S } from "./ticket";
@@ -23,7 +24,7 @@ import { TICKET_SESSION_S } from "./ticket";
  *
  * Accepted is what the middleware accepts for a signed-in visitor: a session token this site issued (the same
  * secret, the cookie's name as the salt, as Auth.js encrypts it) that has not expired. One role is held to less
- * (2026-12-23): the court's own touch screen of club mode ("screen", lib/screen-rules.ts) gets its own court's
+ * (2026-12-23): the court's own touch screen ("screen", lib/screen-rules.ts) gets its own court's
  * cameras and no other's. And a login of club mode may be over before its time (lib/ended.ts): that is asked on
  * every request, never kept with the verdict.
  *
@@ -120,6 +121,8 @@ async function readSession(name: string, token: string): Promise<{ end: number; 
         ? { sub: String(payload.id).replace(/^court:/, ""), iat: payload.endAt - TICKET_SESSION_S }
         : undefined;
     if (payload.role !== "screen") return { end, who: { courts: "all", login } };
+    // (a court's account that was deleted or given a new password: its films stop too, within a minute)
+    if (!login && (await screenNow(String(payload.id), typeof payload.stamp === "string" ? payload.stamp : undefined)) === null) return null;
     return payload.court ? { end, who: { courts: { only: payload.court }, login } } : null;
   } catch {
     return null;

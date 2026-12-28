@@ -3,7 +3,7 @@ import type { SessionRole } from "@/lib/types";
 
 declare module "next-auth" {
   interface Session {
-    /** court: a ticket's (lib/ticket.ts), the only court a "screen" may open; null without one. home: where he came
+    /** court: the only court a "screen" may open (its account's, or a ticket's: lib/ticket.ts); null without one. home: where he came
      *  from, the court website at another address than this one */
     user: DefaultSession["user"] & { id: string; role: SessionRole; court?: string | null; home?: string };
   }
@@ -14,6 +14,7 @@ declare module "next-auth" {
     court?: string | null;
     home?: string;
     endAt?: number;
+    stamp?: string;
   }
 }
 
@@ -24,6 +25,8 @@ declare module "next-auth/jwt" {
     remember?: boolean;
     court?: string | null;
     home?: string;
+    /** a court's account: of the password it signed in with (lib/accounts.ts screenNow) */
+    stamp?: string;
     /** a ticket's session: the second (epoch) it ends, however often it is renewed (auth.ts) */
     endAt?: number;
   }

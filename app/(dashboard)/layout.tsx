@@ -21,7 +21,7 @@ import { SiteModeProvider, type SiteMode } from "@/components/site-mode";
 /** Installed as an app from here, the court's own touch screen is the game's website, over the whole glass (court_web club.py manifest): one app, whichever
  *  of the two sites it was on at that moment. */
 export async function generateMetadata(): Promise<Metadata> {
-  const role = clubMode() ? (await auth())?.user?.role : null;
+  const role = (await auth())?.user?.role;
   return role === "screen" ? { manifest: "/court/static/manifest.json?screen=1" } : {};
 }
 
@@ -37,7 +37,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const role: SessionRole = session?.user?.role ?? "player";
   // on a court's own computer: no accounts page, one sign-in for both websites, links that may need the club's Wi-Fi
   const club = clubMode();
-  // a court's own screen on our server: signed in like anybody, its browser says so (the court website keeps this court in COURT_COOKIE there)
+  // a court's own screen on our server: signed in with its court's account (role "screen"), or like anybody, and its browser says so (the court website
+  // keeps this court in COURT_COOKIE there). The browser also says what the court website calls its court
   const kiosk = club ? null : screenSlug(jar.get(SCREEN_COOKIE)?.value);
   const from = await headers();
   const share = await shareBase(from, club);

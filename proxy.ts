@@ -49,6 +49,16 @@ export default auth((req) => {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
+  // A court's own account (lib/accounts.ts, role "court"): that court's screen. Everything it has no business with leads to
+  // its game's page, the court website beside this one under /court, which knows its court
+  const user = req.auth?.user;
+  if (!clubMode() && user?.role === "screen" && !["/logout", "/manifest.webmanifest"].includes(pathname)) {
+    const may = screenMay(user.court, req.method, pathname, req.nextUrl.searchParams, true);
+    if (may === "home") return NextResponse.redirect(new URL("/court/", req.nextUrl));
+    if (may === "no") return NextResponse.json({ error: "not from the court's screen" }, { status: 403 });
+    return;
+  }
+
   // On a court's own computer (lib/club-mode.ts) there is no login page and no accounts page here: the court
   // website, beside this one under /court, has both. Nothing of this runs on our server.
   if (clubMode()) {
@@ -61,7 +71,6 @@ export default auth((req) => {
     if (!isLoggedIn && (isLoginPage || (!isPublic && !pathname.startsWith("/api/")))) {
       return go(signInUrl(isLoginPage ? callback : pathname + req.nextUrl.search));
     }
-    const user = req.auth?.user;
     // the court's own touch screen: its court's replay and live cameras, nothing else (lib/screen-rules.ts)
     if (user?.role === "screen" && !pathname.startsWith("/court-login") && !["/logout", "/manifest.webmanifest"].includes(pathname)) {
       const may = screenMay(user.court, req.method, pathname, req.nextUrl.searchParams);

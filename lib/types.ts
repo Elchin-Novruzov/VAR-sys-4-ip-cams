@@ -3,8 +3,11 @@ import type { ClipMissing, Stretches } from "./clip-clock";
 
 export type UserRole = "admin" | "staff" | "player";
 
-/** A signed-in visitor's role: an account's, or "screen", the court's own touch screen in club mode, which players use
- *  without a login (lib/ticket.ts, lib/screen-rules.ts). Never an account's role. */
+/** An account's role: a person's, or "court" (2026-12-28): the account of one court, for the screen that stands at it. */
+export type AccountRole = UserRole | "court";
+
+/** A signed-in visitor's role: a person's, or "screen", the court's own touch screen (lib/screen-rules.ts): signed in with
+ *  its court's account on our server, with a ticket on a court's own computer (lib/ticket.ts). It always has its court. */
 export type SessionRole = UserRole | "screen";
 
 export type UserDoc = {
@@ -13,7 +16,9 @@ export type UserDoc = {
   email?: string;
   name: string;
   passwordHash: string;
-  role: UserRole;
+  role: AccountRole;
+  /** role "court": which one ("court3", config/courts.json) */
+  court?: string;
   createdAt: Date;
 };
 

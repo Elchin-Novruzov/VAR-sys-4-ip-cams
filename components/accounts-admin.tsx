@@ -1,18 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Trash2, UserPlus } from "lucide-react";
+import { KeyRound, MonitorSmartphone, Trash2, UserPlus } from "lucide-react";
 import { useLang, useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
-import { translateKnown, type TFn } from "@/lib/i18n/translate";
+import { clubLabel, translateKnown, type TFn } from "@/lib/i18n/translate";
 
 /** The website's accounts (app/(dashboard)/accounts, admins): one login for the VAR part and the court part.
  *  Add one (a name, an email if they have one, a password, a role), change a role, give a new password, remove.
+ *  "Court screen" is one court's account, for the screen that stands at it: it asks which court, and opens no other.
  *  Your own role and account, and the last admin, stay (lib/accounts.ts says why). */
-type Role = "admin" | "staff" | "player";
-type Account = { id: string; name: string; email: string | null; role: Role; createdAt: string | null };
+type Role = "admin" | "staff" | "player" | "court";
+type Account = { id: string; name: string; email: string | null; role: Role; court: string | null; createdAt: string | null };
+type Court = { slug: string; name: string; club: string };
 
-const ROLES: Role[] = ["admin", "staff", "player"];
+const ROLES: Role[] = ["admin", "staff", "player", "court"];
 const roleLabel = (t: TFn, role: Role) => t(`acc.role.${role}` as Key);
 
 async function call(method: string, url: string, body?: unknown) {
@@ -51,6 +53,32 @@ function RolePick({ value, onChange, disabled, name }: { value: Role; onChange: 
   );
 }
 
+/** Which court a court's account is for. */
+function CourtPick({ courts, value, onChange, disabled }: { courts: Court[]; value: string | null; onChange: (slug: string) => void; disabled?: boolean }) {
+  const t = useT();
+  const lang = useLang();
+  const clubs = [...new Set(courts.map((c) => c.club))];
+  return (
+    <div className="space-y-3 rounded-2xl border border-[var(--line)] p-3 sm:p-4">
+      <p className="flex items-center gap-2 text-sm">
+        <MonitorSmartphone className="icon shrink-0" aria-hidden /> {t("acc.whichCourt")}
+      </p>
+      {clubs.map((club) => (
+        <div key={club} className="space-y-1.5" role="group" aria-label={`${t("acc.whichCourt")} ${clubLabel(lang, club)}`}>
+          {clubs.length > 1 && <p className="text-xs muted">{clubLabel(lang, club)}</p>}
+          <div className="flex flex-wrap gap-1.5">
+            {courts.filter((c) => c.club === club).map((c) => (
+              <button key={c.slug} type="button" className="seg text-sm" aria-pressed={value === c.slug} disabled={disabled} onClick={() => value !== c.slug && onChange(c.slug)}>
+                {c.name}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function AccountsAdmin() {
   const t = useT();
   const lang = useLang();
@@ -62,9 +90,13 @@ export function AccountsAdmin() {
   };
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   const [me, setMe] = useState<string | null>(null);
+  const [courts, setCourts] = useState<Court[]>([]);
+  /** the account whose role was just set to "Court screen": it is one only when its court is chosen */
+  const [choosing, setChoosing] = useState<string | null>(null);
+  const courtName = (slug: string | null) => courts.find((c) => c.slug === slug)?.name ?? slug ?? "";
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [add, setAdd] = useState({ name: "", email: "", password: "", role: "player" as Role });
+  const [add, setAdd] = useState({ name: "", email: "", password: "", role: "player" as Role, court: null as string | null });
   const [pw, setPw] = useState<{ id: string; value: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -72,6 +104,7 @@ export function AccountsAdmin() {
       const d = await call("GET", "/api/accounts");
       setAccounts(d.accounts as Account[]);
       setMe(d.me as string);
+      setCourts(d.courts as Court[]);
     } catch (e) {
       setMsg({ ok: false, text: (e as Error).message });
     }
@@ -83,6 +116,7 @@ export function AccountsAdmin() {
         if (!alive) return;
         setAccounts(d.accounts as Account[]);
         setMe(d.me as string);
+        setCourts(d.courts as Court[]);
       })
       .catch((e) => alive && setMsg({ ok: false, text: (e as Error).message }));
     return () => {
@@ -118,8 +152,11 @@ export function AccountsAdmin() {
         className="glass rounded-[1.5rem] p-5 sm:p-6 space-y-4"
         onSubmit={async (e) => {
           e.preventDefault();
-          const ok = await act(() => call("POST", "/api/accounts", add), t("acc.canSignIn", { name: add.name.trim() }));
-          if (ok) setAdd({ name: "", email: "", password: "", role: add.role });
+          const screen = add.role === "court";
+          if (screen && !add.court) return setMsg({ ok: false, text: "Choose the court of this screen." });
+          const name = add.name.trim();
+          const ok = await act(() => call("POST", "/api/accounts", { ...add, ...(screen ? { email: "" } : null) }), screen ? t("acc.screenReady", { name, court: courtName(add.court) }) : t("acc.canSignIn", { name }));
+          if (ok) setAdd({ name: "", email: "", password: "", role: add.role, court: null });
         }}
       >
         <h2 className="display text-3xl flex items-center gap-2">
@@ -131,11 +168,13 @@ export function AccountsAdmin() {
             <input className="field" required minLength={2} maxLength={60} value={add.name} autoComplete="off"
               onChange={(e) => setAdd({ ...add, name: e.target.value })} />
           </label>
-          <label className="block text-sm space-y-1.5">
-            <span className="muted">{t("acc.fEmail")}</span>
-            <input className="field" type="email" value={add.email} autoComplete="off"
-              onChange={(e) => setAdd({ ...add, email: e.target.value })} />
-          </label>
+          {add.role !== "court" && (
+            <label className="block text-sm space-y-1.5">
+              <span className="muted">{t("acc.fEmail")}</span>
+              <input className="field" type="email" value={add.email} autoComplete="off"
+                onChange={(e) => setAdd({ ...add, email: e.target.value })} />
+            </label>
+          )}
           <label className="block text-sm space-y-1.5">
             <span className="muted">{t("acc.fPassword")}</span>
             <input className="field" type="password" required minLength={8} value={add.password} autoComplete="new-password"
@@ -143,6 +182,7 @@ export function AccountsAdmin() {
           </label>
         </div>
         <RolePick value={add.role} onChange={(role) => setAdd({ ...add, role })} name={t("acc.newAccount")} />
+        {add.role === "court" && <CourtPick courts={courts} value={add.court} onChange={(court) => setAdd({ ...add, court })} />}
         <button type="submit" className="btn btn-accent" disabled={busy}>
           {t("acc.add")}
         </button>
@@ -163,7 +203,7 @@ export function AccountsAdmin() {
                       <div className="font-semibold truncate">
                         {a.name} {mine && <span className="pill pill-quiet !py-0.5 !text-xs">{t("acc.you")}</span>}
                       </div>
-                      <div className="text-sm muted truncate">{a.email ?? t("acc.noEmail")}</div>
+                      <div className="text-sm muted truncate">{a.role === "court" ? t("acc.screenOf", { court: courtName(a.court) }) : (a.email ?? t("acc.noEmail"))}</div>
                     </div>
                     {!mine && (
                       <button
@@ -179,11 +219,24 @@ export function AccountsAdmin() {
                     )}
                   </div>
                   <RolePick
-                    value={a.role}
+                    value={choosing === a.id ? "court" : a.role}
                     name={a.name}
                     disabled={busy || mine}
-                    onChange={(role) => act(() => call("PATCH", `/api/accounts/${a.id}`, { role }), t("acc.roleNow", { name: a.name, role: roleLabel(t, role) }))}
+                    onChange={(role) => {
+                      setChoosing(role === "court" && a.role !== "court" ? a.id : null);
+                      if (role !== "court" && role !== a.role) void act(() => call("PATCH", `/api/accounts/${a.id}`, { role }), t("acc.roleNow", { name: a.name, role: roleLabel(t, role) }));
+                    }}
                   />
+                  {(a.role === "court" || choosing === a.id) && (
+                    <CourtPick
+                      courts={courts}
+                      value={a.court}
+                      disabled={busy}
+                      onChange={(court) =>
+                        void act(() => call("PATCH", `/api/accounts/${a.id}`, { role: "court", court }), t("acc.screenReady", { name: a.name, court: courtName(court) })).then((ok) => ok && setChoosing(null))
+                      }
+                    />
+                  )}
                   {pw?.id === a.id ? (
                     <form
                       className="flex flex-wrap gap-2"

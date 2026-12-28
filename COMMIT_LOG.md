@@ -3,6 +3,22 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
+## 2026-12-28 — A court has an account of its own (NOT deployed yet)
+
+The founder's wish: the screen at a court signs in with that court's account and then shows nothing else. Until now a screen here was signed in with a player's account, and only its browser said which court it stood at.
+
+- **Role "court" with its court** (`lib/accounts.ts`, `UserDoc.court`), made on the Accounts page: "Court screen", then the court. Its session has the role "screen" that a court's own computer has used since 23 December, so the
+  same list says what it may open (`lib/screen-rules.ts`), now on our server too (`proxy.ts`): its court's replay and live cameras, and the clips it saved itself. Everything else leads to its game's page, `/court/`.
+- **It stays signed in** (30 days, renewed in use), and "Sign out" asks for its password (`app/logout`).
+- **A new password, another court or a deleted account counts at the next request** (`screenNow`; the films too, `lib/media-auth.ts`). On other roles nothing changes.
+- **Court3 is "Padel Center Premium Court"** (`config/courts.json`).
+
+## 2026-12-27, 21:10 — DEPLOYED: the entry below
+
+On the founder's yes. Public `297e597` = padel-full `368d64f`, build `LFZ6C7NZBaFYW_OIGmK8-`. Only `web` was replaced; the way back on the server: the image `infra-web:before-20261227b`. The connection to the
+server broke while it was building; the build went on there by itself and the old site answered until the new one stood. From outside: the front doors open, `/api/health` counts `court3-south`, and its small
+pictures are being made. The replay page itself, behind the login, was not opened.
+
 ## 2026-12-27 — Kort 2 has two cameras
 
 `config/courts.json`: `court3-south`, a new camera at Kort 2's other end. With two ends the labels are "North end" and "South end", as on court 1. The media server took the path already and records it

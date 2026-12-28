@@ -19,7 +19,7 @@ export default async function ClipPage({ params }: { params: Promise<{ id: strin
   const [s] = await serializeClips([clip]);
   const role = user?.role;
   // a court's own screen on our server: the clip goes to a phone by a code, and nobody deletes one there
-  const kiosk = !clubMode() && screenSlug((await cookies()).get(SCREEN_COOKIE)?.value);
+  const kiosk = !clubMode() && (role === "screen" || screenSlug((await cookies()).get(SCREEN_COOKIE)?.value));
   if (kiosk) return <ClipPlayers clip={s} fileBase={`/api/clips/${s.id}/file`} showShare share={await shareLink(await headers(), s.shareToken)} />;
   return (
     <ClipPlayers clip={s} fileBase={`/api/clips/${s.id}/file`} showShare>

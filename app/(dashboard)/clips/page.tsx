@@ -33,7 +33,8 @@ const ON_A_PAGE = 200;
 export default async function ClipsPage({ searchParams }: { searchParams: Promise<{ before?: string | string[] }> }) {
   const [t, session, q, jar] = await Promise.all([getT(), auth(), searchParams, cookies()]);
   // a court's own screen: the clips of the game that is on, not those of everybody who stood here before
-  const kiosk = clubMode() ? null : screenSlug(jar.get(SCREEN_COOKIE)?.value);
+  const own = !clubMode() && session?.user?.role === "screen" ? session.user.court : null;
+  const kiosk = clubMode() ? null : own || screenSlug(jar.get(SCREEN_COOKIE)?.value);
   const before = typeof q.before === "string" && /^[0-9a-f]{24}$/.test(q.before) ? q.before : undefined;
   const role = session?.user?.role;
   const mayDelete = !kiosk && (role === "admin" || role === "staff");
@@ -55,7 +56,7 @@ export default async function ClipsPage({ searchParams }: { searchParams: Promis
   }
 
   let clips;
-  const at = kiosk ? jar.get(COURT_COOKIE)?.value ?? "" : "";
+  const at = own || (kiosk ? jar.get(COURT_COOKIE)?.value ?? "" : "");
   try {
     const of = clipsOf(session?.user);
     clips = await serializeClips(await (kiosk ? screenClips(at, of) : listClips(ON_A_PAGE + 1, before, of)));

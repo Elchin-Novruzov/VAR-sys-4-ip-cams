@@ -1,8 +1,8 @@
 /**
- * What the court's own touch screen may open (club mode, the role "screen" of lib/ticket.ts). It stands at the court
- * and players use it without a login, so everything is refused that is not on this list: the replay and the live
- * cameras of ITS court, and what those two pages ask for. Not the clips, the accounts, Align, deleting, or another
- * court.
+ * What the court's own touch screen may open (the role "screen": a court's account on our server, lib/accounts.ts, or a ticket
+ * on a court's own computer, lib/ticket.ts). It stands at the court and everybody uses it, so everything is refused that is not on this list: the replay and the live
+ * cameras of ITS court, and what those two pages ask for. Not the accounts, Align, deleting, or another court. The clips
+ * only on our server (`clips`), and only those it saved itself (lib/clips.ts clipsOf: the routes ask).
  *
  * Three places ask, so that no request passes unasked:
  *  - proxy.ts, for every page and API route it covers (screenMay);
@@ -15,8 +15,8 @@
  */
 export type ScreenAnswer = "yes" | "no" | "home";
 
-/** `court` is the ticket's. "home" = a page it may not open: back to its own replay page; "no" = 403. */
-export function screenMay(court: string | null | undefined, method: string, pathname: string, query: URLSearchParams): ScreenAnswer {
+/** `court` is the ticket's. "home" = a page it may not open: back to where it belongs (proxy.ts); "no" = 403. */
+export function screenMay(court: string | null | undefined, method: string, pathname: string, query: URLSearchParams, clips = false): ScreenAnswer {
   const read = method === "GET" || method === "HEAD";
   const api = pathname === "/api" || pathname.startsWith("/api/");
   const refused: ScreenAnswer = api || !read ? "no" : "home";
@@ -25,6 +25,7 @@ export function screenMay(court: string | null | undefined, method: string, path
   // the video player's second thread (public/hls.worker.js, lib/hls-loader.ts): the site's own file, the same for
   // everybody. Without it the page itself takes every piece of video of every camera apart
   if (pathname === "/hls.worker.js") return read ? "yes" : "no";
+  if (clips && read && /^(?:\/clips(?:\/[0-9a-f]{24})?|\/api\/clips\/[0-9a-f]{24}\/(?:file|still))$/.test(pathname)) return "yes";
   if (!api) {
     // the two pages, exactly as this site writes their addresses (an escaped letter in a path is somebody trying).
     // Their data requests (?_rsc=...) come with the same path; a form or a server action has no business here
