@@ -33,11 +33,9 @@ export const REPLAY = {
   "rc.noPicture": { en: "No picture since {clock}", ru: "Нет картинки с {clock}", az: "Görüntü yoxdur, sonuncu: {clock}" },
   "rc.layout": { en: "Camera layout", ru: "Раскладка камер", az: "Kameraların düzülüşü" },
   "rc.allN": { en: "All {n}", ru: "Все {n}", az: "Hamısı {n}" },
-  "rc.compare": { en: "Compare", ru: "Сравнить", az: "Müqayisə" },
-  "rc.focus": { en: "Focus", ru: "Одна", az: "Fokus" },
-  "rc.detail": { en: "Close-up", ru: "Крупно", az: "Yaxın" },
-  "rc.stats": { en: "Stats", ru: "Цифры", az: "Statistika" },    // short: six tabs share one row on a phone
-  "rc.changeCamera": { en: "Change camera", ru: "Сменить камеру", az: "Kameranı dəyiş" },
+  "rc.stats": { en: "Stats", ru: "Цифры", az: "Statistika" },    // short: the tabs and the list of cameras share one row
+  "rc.bothCams": { en: "Both cameras", ru: "Обе камеры", az: "Hər iki kamera" },
+  "rc.allCams": { en: "All cameras", ru: "Все камеры", az: "Bütün kameralar" },
   "rc.chooseCamera": { en: "Choose camera", ru: "Выбрать камеру", az: "Kamera seç" },
   "rc.fullCourt": { en: "Full court", ru: "Весь корт", az: "Bütün kort" },
   "rc.inOut": { en: "In / out", ru: "IN / OUT", az: "IN / OUT" },

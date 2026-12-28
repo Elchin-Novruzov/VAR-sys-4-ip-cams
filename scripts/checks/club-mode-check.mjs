@@ -3096,13 +3096,17 @@ async function phonesAndWays() {
     let page = await open(`/courts/court2?at=${then + 50_000}&paused=1`);
     await ready(page);
     const one = `${await tabs(page)}, ${await page.locator(".rd-extras").count()} lists`;
-    const closeUp = page.locator(".rd-tabs button"), on = [];
-    for (let i = 0; i < 3; i++) { on.push(await closeUp.first().getAttribute("aria-pressed")); await closeUp.first().click(); }
-    check(one === `${words("rc.detail")}, 0 lists` && on.join() === "false,true,false", "one camera: no All, no Focus, no list, no Align; the close-up is a switch", `${one}, ${on.join()}`);
+    const zoomed = () => page.evaluate(() => document.querySelector("video").getBoundingClientRect().width / document.querySelector(".tile").getBoundingClientRect().width), near = [await zoomed()];
+    await page.locator(".zoom-btn:visible").last().click(); await page.waitForTimeout(400); near.push(await zoomed());
+    check(one === ", 0 lists" && near[1] > near[0] * 1.4, "one camera: no views, no list, no Align; + on the picture brings it closer", `${one}, ${near.map((x) => x.toFixed(2)).join()}`);
     await page.goto(`${HERE}${paused}`);
     await ready(page);
-    const two = await tabs(page);
-    check(/^All \d \| /.test(two) && two.includes(words("rc.focus")) && (await seen(button(page, "rc.align"))) && (await page.locator(".rd-extras select").count()) === 1, "several: they are there as before", two);
+    {
+      const two = await tabs(page), angles = page.locator(".rd-extras select"), offered = await angles.locator("option").allInnerTexts(), shown = async () => page.locator("video:visible").count(), seenNow = [await shown()];
+      await angles.selectOption({ index: offered.length - 1 }); await page.waitForTimeout(400); seenNow.push(await shown());
+      await angles.selectOption({ index: 0 }); await page.waitForTimeout(400); seenNow.push(await shown());
+      check(/^All \d \| 3D \| /.test(two) && two.split(" | ").length === 3 && (await seen(button(page, "rc.align"))) && offered[0] === words(seenNow[0] > 2 ? "rc.allCams" : "rc.bothCams") && seenNow[1] === 1 && seenNow[2] === seenNow[0], "several: All, the 3D and the statistics; one camera, and all of them again, from the list", `${two}; ${offered.join(" / ")}; ${seenNow.join()} pictures`);
+    }
 
     // ---- the phone's Back
     await page.goto(`${HERE}/courts`);
@@ -3395,7 +3399,7 @@ async function standingScreen() {
       await page.locator(".tile-full:visible").first().click();
       await go("court12");
       await tried("two cameras, a game", (s, tall) => [...(s.n === 2 && s.ratio < (tall < 1.7 ? 2.8 : 2.2) ? [] : [`${s.n} pictures, ${s.ratio?.toFixed(2)} : 1`]), ...(s.empty <= 24 ? [] : [`${s.empty} empty`])]);
-      await page.locator(".rd-tabs button", { hasText: words("rc.focus", lang) }).first().click(); await page.waitForTimeout(300);
+      await page.locator(".rd-extras select").selectOption({ index: 1 }); await page.waitForTimeout(300);
       await tried("one of two cameras, a game", whole);
       await page.locator(".rd-actions button").filter({ hasText: words("rc.calls", lang) }).first().click(); await page.waitForTimeout(300);
       const listed = await page.locator(".rd-sheet li").count();

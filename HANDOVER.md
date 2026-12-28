@@ -68,7 +68,7 @@ navigation lead to the companion court service.
 | Check a recent bounce | In **Cameras**, rewind 10 or 30 seconds or move along the 35-second bar. Pause and choose **Full replay** below the video (**Replay** on small screens) for frame controls. **Back to live** rejoins the stream. |
 | Open an older moment | Use the long bar or **Go to time**. With a match on it (**Full match**) both count the minutes of play from the recorded game start. Without one (**Recording**) both go by the clock: the bar says from when to when, **Go to time** asks for hour, minute and second. The separate filmstrip uses court time and offers **All**, **30m**, **5m**, **1m** and **30s** for finer placement; while the video plays it stands still and the playhead walks along it. |
 | Move precisely | Double-tap or double-click either edge to move three seconds. In Replay, arrows step a frame, Shift + arrows move one second and J / L move ten seconds. Space or K toggles playback. Rates are 1×, 0.5×, 0.25×, 0.1× and 2×. On short screens tap the rate to cycle. |
-| Check another angle | **All** shows available cameras. **Compare** cycles through the end pair and available high-speed pairs. **Focus** shows one angle. **Detail** starts a single angle at 2× zoom. Use the camera picker or **Change camera**. Pinch or Ctrl/Cmd + wheel up to 10×, then drag. A centre double-tap toggles zoom. |
+| Check another angle | The list of cameras on the right of the top line: **Both cameras** (or **All cameras**), a pair where a court has more than two, or one camera. **All** goes back to all of them. Closer: **+** and **−** on the picture; pinch or Ctrl/Cmd + wheel up to 10×, then drag. A centre double-tap toggles zoom. |
 | Find a decision | **Calls** lists recorded decisions. Pick a time to pause there. P / N play the previous or next point with the lead-in. **Contact** or C pauses on the relevant contact. The in/out system supplies the decision. Wait for the preview badge to clear before inspecting the frame. |
 | Check the score | **Stats** shows recorded point and call counts and the last score at or before the cursor. Seek before a point to see the previous score. For a linked game, **Players & match report** opens the companion report. The fallback is **Recorded games**. |
 | Inspect tracking | **Drawings** enables scene overlays and analytics; where no game was analysed (a court without line cameras) the court computer draws 30 s round the moment. **Stats → Analytics** toggles the readout. **Annotate** pauses for a sketch tied to that camera and frame. **Done** leaves drawing mode. The sketch stays on that frame until the replay closes. |
@@ -678,8 +678,8 @@ drawings.
 - **A phone on its side, or a small phone upright (under 640 px tall),**
   has room for one strip: the points strip hides while the incident strip
   shows. The bar marks and the keys stay.
-- **A court with one camera** has no All, Focus, camera list or Align:
-  Close-up is the only view to choose there, and a switch.
+- **A court with one camera** has no All, camera list or Align.
+  **+** and **−** on the picture bring it closer.
 - **The address holds the moment on screen** (`?at=...&paused=1`,
   `lib/moment-address.ts`): a reload, signing in again and a copied address
   come to the same picture. Live, nothing is written. It goes past Next's

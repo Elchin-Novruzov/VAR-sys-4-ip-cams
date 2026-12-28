@@ -2,7 +2,23 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-28, 23:45 — Every page in the look of the START page (branch `new-look`, NOT live)
+## 2026-12-29 — The replay without Compare, Focus and Close-up (branch `replay-tabs`, NOT live)
+
+The founder, in front of the court's screen: "We don't need separate tabs for compare, focus and close: when we want to compare or focus on one camera we can just choose it on the right side, and when we want it close we can just zoom in or out."
+
+- **The line above the pictures** is now `All 2 · 3D · Stats` at the left and the list of cameras at the right. The three tabs are gone, with their code, words and styles. On a court with one camera and no calls that line has no views at all.
+- **The list says what one gets:** "Both cameras" (with more than two: "All cameras") instead of "Cameras", then each camera; pairs are offered only where a court has more than two. Its names are no longer cut ("Cənub tərə…"): it has the room of the three tabs.
+- **Closer** is + and − on the picture, two fingers, or a double tap, as before. "Closer" among the players' five keys stays.
+- **A phone held sideways had no list**, the tabs were its only way to one camera: the list stands in its top line now.
+- **Upright phones, tablets and the court's screen:** the court and the clock in one line, the views and the list in the next, in all three languages and whatever the length of the court's name (it was three lines on a phone: the pictures got that line back). The key that changed the camera beside the list is gone, the list does it.
+- The camera that made a call is still named on its picture.
+- Looked at on 18 sizes from 320 to 1440 px, upright and sideways, in EN / RU / AZ, on courts with two and with four cameras. (With four the list offers pairs and is wide: on a low phone it had slid into a third row and pushed the last row of keys off the screen; `club-mode-check` found it.)
+- `club-mode-check`: all 25 parts pass. Its steps for one camera and for several look for the list, the picture brought closer with +, and one camera and back from the list.
+- `tablet-check` (8 tablets), `fullscreen-check`, `review-check` and `responsive-audit` (the replay page on 18 phones and tablets): all pass.
+
+## 2026-12-28, 23:45 — Every page in the look of the START page (DEPLOYED 2026-12-29, 02:13)
+Public `817aeae` = padel-full `e203367`, build `4ej4lwRpLsr8UvNjgw7_p`; only `web` was replaced (65 s); the way back on the server: the image `infra-web:before-20261229`.
+
 
 The founder: "Did you make every page in the new design? If not, do it." This is the replay site's half; the court website's is in `padel_analytics/inout/COMMIT_LOG.md`, entry 69.
 

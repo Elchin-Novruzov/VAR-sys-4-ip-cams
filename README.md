@@ -18,9 +18,9 @@ end cameras and four high-speed cameras, you can review six angles together.
    **Go to time**. Enter 10 minutes and 54 seconds for 10:54 of the match.
    Without a match it asks for the time of day instead (hour, minute, second)
    and shows when the recording begins and ends.
-3. **Compare angles.** Tap **Compare** repeatedly to cycle through available
-   pairs. Use **Focus** for one angle or **Detail** to start at 2× zoom.
-   Pinch to zoom up to 10× and drag to pan. Double-tap the centre to zoom or
+3. **Choose an angle.** The list of cameras at the top right shows both
+   cameras side by side or one of them. **+** and **−** on the picture bring
+   it closer. Pinch to zoom up to 10× and drag to pan. Double-tap the centre to zoom or
    reset. Pause and use the frame arrows for the closest look. Playback speeds
    range from 0.1× to 2×.
 4. **Check the score.** **Stats** shows the score after the last recorded point

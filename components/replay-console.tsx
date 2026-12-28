@@ -7,7 +7,7 @@ import {
   ArrowLeftRight,
   BookmarkPlus,
   ChartGantt,
-  Box, Clock3, Crosshair, Eye, Focus, Grid3x2, PanelsTopLeft, Scan, Activity,
+  Box, Clock3, Crosshair, Eye, Grid3x2, Activity,
   Check,
   ChevronDown,
   LayoutGrid,
@@ -539,7 +539,7 @@ export function ReplayConsole({
   const [writing,setWriting] = useState(false);
   const [stats,setStats] = useState(false);
   const [callList,setCallList] = useState(false);
-  /** The two security cameras Compare shows, once chosen (a court with more than two). */
+  /** The two security cameras side by side, once chosen (a court with more than two). */
   const [comparePick,setComparePick] = useState<string[]>([]);
   const [scrubVisible, setScrubVisible] = useState(true);
   /** Where the marks and the switches are kept; on the court's touch screen that is known once the court computer has
@@ -2688,21 +2688,16 @@ export function ReplayConsole({
     if(here.length)setFocus(here[(here.findIndex(c=>c.path===focusNow)+1)%here.length].path);
   };
   const watchContact = (call:{at:number}) => { endReview();slowAtContact();seekWall(call.at,false);setCallList(false); };
-  // Compare's first pair: the two ends; with more than two security cameras, the two last chosen on the pictures
+  // the list's first pair: the two ends; with more than two security cameras, the two last chosen on the pictures
   const varHere = here.filter(c=>c.group!=="detector");
   const chosen = comparePick.map(p=>varHere.find(c=>c.path===p)).filter(c=>c!==undefined);
   const varPair = varHere.length>2 ? (chosen.length===2 ? chosen : varHere.slice(0,2)) : varHere;
   const pairs = [varPair,...detectorHere.filter((_,n)=>n%2===0).map((_,n)=>detectorHere.slice(2*n,2*n+2))].filter(a=>a.length>=2);
   const pairKey=(n:number)=>"pair:"+pairs[n].slice(0,2).map(c=>c.path).join(",");
-  const cyclePair=()=>{if(pairs.length)choose(pairKey((pairs.findIndex((_,n)=>pairKey(n)===focusNow)+1)%pairs.length));};
-  // while a call is current, Focus and Detail take the camera that made it (its tile says so) and Compare that side's
-  // two cameras first: a referee checking a call looks at the picture the call came from (UX C040). `by` is null when
-  // the call has no one deciding camera: today's behaviour then
+  // while a call is current, "Closer" takes the camera that made it (its tile says so): whoever checks a call looks at
+  // the picture the call came from (UX C040). `by` is null when the call has no one deciding camera
   const calledBy = currentCall?.by && here.some(c=>c.path===currentCall.by) ? currentCall.by : null;
-  const sideCam = calledBy ?? (currentCall && here.some(c=>c.path===currentCall.cam && c.group==="detector") ? currentCall.cam : null);
-  const callPair = sideCam ? pairs.findIndex(a=>a.slice(0,2).some(c=>c.path===sideCam)) : -1;
   const focusCam = () => calledBy ?? shownCams[0]?.path ?? "all";
-  const compare = () => { if(callPair>=0 && focusNow!==pairKey(callPair)) choose(pairKey(callPair)); else cyclePair(); };
   // each half of that pair chooses among all the security cameras, and keeps its side (`half`: 0 / 1, else -1); the
   // other half's camera chosen here = the two change places
   const comparing = varHere.length>2 && !modelOpen && !fullShown && focusNow==="pair:"+varPair.map(c=>c.path).join(",");
@@ -2719,8 +2714,6 @@ export function ReplayConsole({
   const covers = fullShown && !screen;
   /** One camera, one picture: "all of them", "one of them" and a list to choose from say nothing then. */
   const many = here.length > 1;
-  /** Then the close-up is the only view there is to choose, and a phone has it in its top line. */
-  const lone = !many && !hasCalls && !choosing;
   /** A phone on its side is turned for the picture: no timeline there (the viewer's own switch stays as he left it),
    *  what stands beside it goes into the top line, and full screen is the picture and the row of buttons. */
   const timeline = scrubVisible && !sideways;
@@ -2831,7 +2824,7 @@ export function ReplayConsole({
       {/* top strip: name, clock and status on one row; on narrow screens the
           camera switch wraps to its own full-width row with equal buttons */}
       <div
-        className={`rd-top ${lone ? "rd-lone" : ""} shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
+        className={`rd-top shrink-0 flex flex-wrap items-center gap-x-2 gap-y-1 px-2 sm:px-3 py-1.5 ${fullShown ? "short:!hidden" : ""}`}
               >
         {/* (a phone needs the room: there the court's name opens the list of the courts) */}
         {(!screen || fromLive) && !(phone && courts && courts.length > 1 && !toGame && !fromLive) && <WayBack
@@ -2872,21 +2865,19 @@ export function ReplayConsole({
             T("rc.noRecording")
           )}
         </span>
-        <div className="rd-tabs" aria-label={T("rc.layout")}>
+        {/* (which cameras, one or two of them: the list beside this. Nearer: on the picture itself. The founder, 29 December 2026.
+            Without the 3D there is nothing here that the list has not) */}
+        {hasCalls && <div className="rd-tabs" aria-label={T("rc.layout")}>
           {many&&<button aria-pressed={focusNow==="all"&&!modelOpen&&!stats} onClick={()=>choose("all")}><Grid3x2/>{T("rc.allN",{n:here.length})}</button>}
-          {pairs.length>0&&<button aria-pressed={focusNow.startsWith("pair:")&&!modelOpen} onClick={compare}><PanelsTopLeft/>{T("rc.compare")}</button>}
-          {many&&<button aria-pressed={single&&focusNow!=="all"&&!detail&&!modelOpen&&!stats} onClick={()=>choose(focusCam())}><Focus/>{T("rc.focus")}</button>}
-          {/* (one camera: the same button leads back to the whole picture, there is no other one that would) */}
-          <button aria-pressed={detail} onClick={()=>detail&&!many ? choose("all") : choose(focusCam(),true)}><Scan/>{T("rc.detail")}</button>
-          {hasCalls && <button aria-pressed={modelOpen} onClick={()=>{if(modelOpen)closeModel();else open3d();}}><Box/>3D</button>}
-          {hasCalls && <button aria-pressed={stats} onClick={()=>{leaveModel();setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>}
-        </div>
+          <button aria-pressed={modelOpen} onClick={()=>{if(modelOpen)closeModel();else open3d();}}><Box/>3D</button>
+          <button aria-pressed={stats} onClick={()=>{leaveModel();setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>
+        </div>}
         {(many || choosing) && <div className="rd-extras">
-            {single && here.length>1 && <button onClick={changeEnd} aria-label={T("rc.changeCamera")} title={T("rc.changeCamera")}><ArrowLeftRight size={16}/></button>}
             {choice ? choosing && !fullShown && <CameraButton choice={pick} all={choice} onOpen={()=>{setDrawnOpen(false);setCallList(false);}} /> : <select aria-label={T("rc.chooseCamera")} value={focusNow} onChange={e=>{choose(e.target.value);e.target.blur();}}>
-              <option value="all">{T("c.allCameras")}</option>
+              <option value="all">{T(here.length>2 ? "rc.allCams" : "rc.bothCams")}</option>
               {groups.length>1 && groups.map(g=><option key={g} value={"group:"+g}>{g==="var"?T("rc.fullCourt"):T("rc.inOut")}</option>)}
-              {pairs.map((pair,n)=><option key={pairKey(n)} value={pairKey(n)}>{pair.map(c=>camLabel(lang, c.label)).join(" + ")}</option>)}
+              {/* (two cameras in all: both of them is "All cameras") */}
+              {here.length>2 && pairs.map((pair,n)=><option key={pairKey(n)} value={pairKey(n)}>{pair.map(c=>camLabel(lang, c.label)).join(" + ")}</option>)}
               {here.map(c=><option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
             </select>}
             {mayAlign && many && <button
@@ -3207,7 +3198,7 @@ export function ReplayConsole({
               ) : choosing ? (
                 <CameraName choice={pick} cam={cam} className="tile-label tile-pick" extra={align.open && align.camera === cam.path ? ` · ${T("rc.aligning")}` : ""} />
               ) : half(cam.path) >= 0 ? (
-                // Compare with more than two security cameras: the camera's name is the list to choose this half from
+                // two of more than two security cameras: the camera's name is the list to choose this half from
                 <label className="tile-label tile-pick">
                   <select aria-label={T("rc.chooseCamera")} value={cam.path} onChange={(e) => { chooseHalf(half(cam.path), e.target.value); e.target.blur(); }}>
                     {varHere.map((c) => <option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}

@@ -821,7 +821,7 @@ input[type="checkbox"]:checked::after {
   border: 0;
 }
 
-/* Compare with more than two security cameras: a half's name is the list it is chosen from (replay-console.tsx) */
+/* two of more than two security cameras: a half's name is the list it is chosen from (replay-console.tsx) */
 .tile-pick {
   position: absolute;
   left: 0.5rem;
@@ -1357,27 +1357,7 @@ html:has(.screen-frame) {
     white-space: nowrap;
   }
 }
-/* a tablet on its side: the replay's top strip stays one row in every language (Azerbaijani pushed the camera list
-   into a second one) */
-@media (min-width: 1151px) and (max-width: 1279px) {
-  .screen-frame .rd-console .rd-tabs {
-    gap: 0;
-  }
-  .screen-frame .rd-console .rd-tabs button {
-    padding-inline: 9px;
-  }
-}
-/* A phone in the club (club mode only: our own server's pages are as they were). In Azerbaijani and Russian the
-   replay's six tabs were wider than a 360-390 px phone, the last one ran off it by up to 39 px, and Save stood on the
-   very edge. */
-@media (max-width: 411px) {
-  .club-site .rd-console .rd-tabs {
-    gap: 2px;
-  }
-  .club-site .rd-console .rd-tabs button {
-    font-size: 14px !important;
-  }
-}
+/* A phone in the club (club mode only: our own server's pages are as they were): Save stood on the very edge. */
 @media (min-width: 380px) and (max-width: 411px) {
   .club-site .controls-row.control-deck button {
     padding-inline: 0.35rem;
