@@ -15,6 +15,7 @@ import type { SessionRole } from "@/lib/types";
 // CSS only: the motion library stays on the brand pages and never loads with the replay or live page
 import { NavLinks, SkipLinks } from "@/components/nav-links";
 import { SessionWatch } from "@/components/session-watch";
+import { PageBack } from "@/components/page-back";
 import { ScreenBar } from "@/components/screen-bar";
 import { SiteModeProvider, type SiteMode } from "@/components/site-mode";
 
@@ -126,6 +127,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </header>
         <SessionWatch />
         <main id="main" tabIndex={-1} className="flex-1 min-w-0">
+          <PageBack />
           {children}
         </main>
       </div>

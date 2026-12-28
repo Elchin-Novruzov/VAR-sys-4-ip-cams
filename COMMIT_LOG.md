@@ -3,7 +3,17 @@
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
 
-## 2026-12-28 — A court has an account of its own (NOT deployed yet)
+## 2026-12-28 — Back on every page (NOT deployed yet)
+
+The founder's wish. `components/page-back.tsx`, drawn by `app/(dashboard)/layout.tsx` on Clips, a clip, Cameras, Accounts and the choice of a camera in Replay: to the page one came from, else to the start. The live page is the first page and has none; a court in Replay has its own way back.
+Words `c.back` in EN / RU / AZ. Type check and build pass.
+
+## 2026-12-28, 07:24 — DEPLOYED: the entry below
+
+On the founder's yes. Public `5070ab3` = padel-full `9bedadd`, build `2bPDNUpH2fvt6FcEY1XC8`. Only `web` was replaced; the way back on the server: the image `infra-web:before-20261228`. The court website was started again first
+(its old code did not know the role "court"). From outside: the front doors open, and the first court's account signs in, sees only its court and signs out.
+
+## 2026-12-28 — A court has an account of its own
 
 The founder's wish: the screen at a court signs in with that court's account and then shows nothing else. Until now a screen here was signed in with a player's account, and only its browser said which court it stood at.
 

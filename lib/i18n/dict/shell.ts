@@ -57,6 +57,7 @@ export const SHELL = {
   "c.fullOf": { en: "{label} full screen", ru: "{label}: во весь экран", az: "{label}: tam ekran" },
   "c.leaveFullTip": { en: "Leave full screen (Esc or F)", ru: "Выйти из полноэкранного режима (Esc или F)", az: "Tam ekrandan çıx (Esc və ya F)" },
   "c.fullTip": { en: "Full screen (F)", ru: "Во весь экран (F)", az: "Tam ekran (F)" },
+  "c.back": { en: "Back", ru: "Назад", az: "Geri" },
   "c.backToCourts": { en: "back to courts", ru: "к кортам", az: "kortlara qayıt" },
   "c.hourUnit": { en: "h", ru: "ч", az: "saat" },
   "c.highSpeed": { en: "High-speed", ru: "Скоростные", az: "Sürətli" },
