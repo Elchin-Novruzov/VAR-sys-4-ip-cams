@@ -6,6 +6,7 @@ import { fromOutside } from "@/lib/entrance";
 import { neverConnected } from "@/lib/court-presence";
 import { CourtWaiting } from "@/components/court-waiting";
 import { knownOffsets } from "@/lib/offsets";
+import { liveOpening, openingScript } from "@/lib/live-opening";
 import type { CourtConfig } from "@/lib/types";
 import { LiveGrid } from "@/components/live-grid";
 
@@ -37,9 +38,15 @@ export default async function CourtLivePage({
   // outside the club: the one or two cameras this visitor chose, and beside them the list to choose from
   if (fromOutside(await headers())) {
     const shown = chosenCameras(live, (await searchParams).cams, (await cookies()).get(camsCookie(slug))?.value);
-    return <LiveGrid court={{ ...court, cameras: shown }} offsets={known} choice={live} />;
+    return <>{await opening(shown, known)}<LiveGrid court={{ ...court, cameras: shown }} offsets={known} choice={live} /></>;
   }
-  return <LiveGrid court={{ ...court, cameras: live }} offsets={known} />;
+  return <>{await opening(live, known)}<LiveGrid court={{ ...court, cameras: live }} offsets={known} /></>;
+}
+
+/** The first script of the page: the pictures are on their way before its own scripts are (lib/live-opening.ts). */
+async function opening(cameras: CourtConfig["cameras"], offsets: Record<string, number>) {
+  const o = await liveOpening(cameras, offsets);
+  return o && <script dangerouslySetInnerHTML={{ __html: openingScript(o) }} />;
 }
 
 /** This court's cameras' offsets only. */

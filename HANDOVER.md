@@ -250,6 +250,13 @@ checks the session and that the camera is in `config/courts.json`.
      `no-store`, and Chrome downloaded a preloaded copy and then the
      player's own. Nothing for a browser that plays HLS itself (an iPhone
      before iOS 17.1, `?engine=native`). A miss costs one segment.
+     Since 2026-12-29 the page's first script (`openingScript`,
+     `lib/live-opening.ts`) asks at once for the lists of every camera shown
+     and, with two cameras, for the other one's first segment;
+     `lib/live-opening-client.ts` hands them to hls.js, each once.
+   - **Likely jumps** (`lib/replay-ahead.ts`, 2026-12-29): the last rally,
+     the points on the list and ten seconds back are fetched while nothing
+     else loads, one segment at a time, not on a phone's own data.
    - **Previews** (since 2026-12-12; YouTube's storyboards, Apple's I-frame
      playlists): a tile that must download its target shows that moment's
      keyframe thumbnail (`/api/replay/<camera>/thumb/…`, `lib/thumbs.ts`,
@@ -377,6 +384,12 @@ No signal). The replay page's full screen covers the whole console (one
 camera, every control) and focuses that camera, so the hidden ones stop
 downloading; incidents are kept in the browser per court (a reload keeps
 them).
+
+The live page brings the cameras' lists in its HTML and asks for the first
+pieces before its scripts are here (`lib/live-opening.ts`, 2026-12-29; what
+is handed to hls.js must have its whole address, or it stops waiting for the
+next piece and the tiles drift apart: run `live-sync-check.mjs` after any
+change there).
 
 The live page uses `lib/live-transport.ts` to select low-latency HLS parts
 for hls.js over HTTP/2 or HTTP/3 on suitable connections. A blocking playlist
@@ -712,10 +725,12 @@ specific entry in **Calls** removes any ambiguity.
    Older servers use 450 ms polling. The client stops checking after about
    four minutes and allows the player to reopen the call.
 2. Drawings and 3D share an in-flight request and a page cache of up to
-   eight scenes. Closing the last consumer stops the browser request.
+   sixteen scenes, and are asked for 0.35 s after the picture stands still
+   (`prepare`, 2026-12-29), so a tap mostly only shows them. Closing the last consumer stops the browser request.
    This makes no promise about cancellation of a job on the court computer.
-3. Only a 3D request loads `/court/static/sync3d.js` and preloads
-   `/court/static/court3d.js`. The animated court stays visible until the
+3. A 3D request, or a scene that came before the tap, loads
+   `/court/static/sync3d.js` and `/court/static/court3d.js`; the page keeps
+   one 3D and changes what is in it. The animated court stays visible until the
    model mounts. The compact version sits above the video during tracking.
    The stage comes from the server and elapsed time measures the visible
    wait. Reduced motion selects a still SVG. Neither graphic represents the
@@ -873,7 +888,9 @@ And without a line of its own:
 | `lib/media-auth.ts` | `mediaRefused(req, camera)`: the session check of the media routes outside `proxy.ts`: null, or the 401 / 403 to answer |
 | `lib/replay-state.ts` | the body of `/api/replay/state`, also rendered with the replay page so its players start at once |
 | `lib/replay-opening.ts` | where a replay page opens and which camera leads (`openingFromQuery`, `openingMoment`, `openingLeader`, `shownIn`, `isHere`): shared by the console and its server page |
-| `lib/replay-preload.ts` | the leading camera's first segment and init, preloaded by the replay page's HTML (`openingPreloads`) |
+| `lib/replay-preload.ts` | what the replay page's HTML asks for at once: the leading camera's first segment and init, the lists, a second camera's first segment (`openingPreloads`) |
+| `lib/live-opening.ts`, `lib/live-opening-client.ts` | the first lists and pieces of the live page (and the replay's lists), asked for by the page itself and handed to hls.js |
+| `lib/replay-ahead.ts` | the replay's likely next jumps, fetched while the line is free |
 | `components/replay-console.tsx` | Shared clock, multi-camera layouts, transport, save and keyboard controls |
 | `components/review-desk.tsx`, `review-desk.css` | Elapsed match rail, on-demand call analysis, 3D pane, manual ink and projected flight. The rail is the browser's own range input: its line and button have one rule for Chrome and Safari (`-webkit-slider-…`) and one for Firefox (`-moz-range-…`), a change goes into both; after a press it gives the keyboard back to the page (Space, arrows, J) |
 | `public/court-flight.svg`, `CourtFlight` in `components/review-desk.tsx` | The loading illustration: the court is a still picture, the ball and its line are pieces that are only moved and faded (never an animation inside the picture: it paints the whole page again on every frame) |

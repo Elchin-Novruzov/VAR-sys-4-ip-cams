@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import type Hls from "hls.js";
 import type { ErrorData, LevelDetails } from "hls.js";
+import { openingLoaders } from "@/lib/live-opening-client";
 import { hlsWorkerConfig, loadHls } from "@/lib/hls-loader";
 import { livePlan, partDelay, pastGaps, preferParts, Stuck, STUCK_LOOK_MS, type Cadence, type Plan } from "@/lib/live-transport";
 import { cannotShow, watchFormat } from "@/lib/video-format";
@@ -346,6 +347,8 @@ class LiveTile {
     }
     const hls = new H({
       ...hlsWorkerConfig(),
+      // the first lists and pieces, asked for by the page itself before this script was here
+      ...openingLoaders(H),
       // Use the server's 200 ms parts only when the link can carry blocking
       // playlist reloads alongside media. A struggling grid reverts together.
       lowLatencyMode: !this.wholeSegments && preferParts(),

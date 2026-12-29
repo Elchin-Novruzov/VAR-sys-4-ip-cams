@@ -12,6 +12,8 @@
 import type Hls from "hls.js";
 import type { ErrorData, Fragment, FragLoadedData, HlsConfig, LoadPolicy, RetryConfig } from "hls.js";
 import { hlsWorkerConfig, loadHls } from "./hls-loader";
+import { openingLoaders } from "./live-opening-client";
+import { playlistUrl } from "./replay-urls";
 import { cannotShow, watchFormat } from "./video-format";
 
 export type Engine = "hls" | "native";
@@ -45,10 +47,6 @@ export const AHEAD = {
  *  on the camera the clock follows; the others keep less (six cameras x 60 s was ~180 MB of SourceBuffer on an
  *  iPad, which may evict it and then download it again). */
 export const BEHIND = { leader: 30, follower: 20 } as const;
-
-export function playlistUrl(camera: string, epoch: string) {
-  return `/api/replay/${encodeURIComponent(camera)}/index.m3u8?e=${encodeURIComponent(epoch)}`;
-}
 
 /** The keyframe thumbnail of the segment at `segUrl` (as the playlist names it: `seg/<file>/<from>-<to>.m4s`, or
  *  that resolved to a full URL): `/api/replay/<camera>/thumb/<file>/<from>.jpg`, the same <file> and <from> -- the
@@ -282,6 +280,8 @@ export class CameraPlayer {
       // has none of its own, so `enableWorker: true` alone did nothing and every segment of six cameras was
       // demuxed on the main thread, next to React and the drawings (readers 2026-12-10)
       ...hlsWorkerConfig(),
+      // the lists and the first pieces that the page itself has asked for before this script was here
+      ...openingLoaders(H),
     };
     const hls = new H(config);
     this.hls = hls;
@@ -562,6 +562,13 @@ export class CameraPlayer {
   segmentLeft(t: number): number | null {
     const f = this.segmentAt(t);
     return f ? Math.max(0, f.start + f.duration - t) : null;
+  }
+
+  /** The address of the segment holding wall-clock moment `wall` (ms, court clock) that a jump there would load first; null when it is
+   *  downloaded already, or this camera recorded nothing then. */
+  pieceAt(wall: number): string | null {
+    const t = this.engine === "hls" ? this.timeAt(wall, true) : null;
+    return t === null || this.isBuffered(t) ? null : (this.segmentAt(t)?.url ?? null);
   }
 
   /** The keyframe thumbnail of the segment (= one GOP) holding wall-clock moment `wall` (ms, court clock): its URL

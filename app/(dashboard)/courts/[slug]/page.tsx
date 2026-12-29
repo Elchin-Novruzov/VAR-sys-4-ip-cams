@@ -10,6 +10,7 @@ import { neverConnected } from "@/lib/court-presence";
 import { CourtWaiting } from "@/components/court-waiting";
 import { courtState } from "@/lib/replay-state";
 import { isHere } from "@/lib/replay-opening";
+import { openingScript } from "@/lib/live-opening";
 import { openingPreloads } from "@/lib/replay-preload";
 import { readMarks } from "@/lib/marks";
 import { ReplayConsole } from "@/components/replay-console";
@@ -56,6 +57,7 @@ export default async function CourtReplayPage({
   // otherwise serializes this request behind the playlist and, on a follower,
   // the leader's entire first segment. The playlist still selects the real init
   // (a replay across a codec change may need an older one). Never guess the GOP.
+  let ask: string[] = [];
   if (initialState) {
     for (const [camera, { initKey }] of Object.entries(initialState.cameras)) {
       if (choice && !shown.cameras.some((c) => c.path === camera)) continue;
@@ -72,9 +74,14 @@ export default async function CourtReplayPage({
     const ua = (await headers()).get("user-agent") ?? "";
     // (not after a choice of cameras, which draws this page again while it plays: the opening is long over then, and
     // the segment would go out through the club's line for nothing)
-    for (const url of choice && query.cams ? [] : await openingPreloads(shown, initialState, sp.toString(), ua)) {
-      preload(url, { as: "fetch", crossOrigin: "anonymous" });
+    if (!(choice && query.cams)) {
+      const { first, script } = await openingPreloads(shown, initialState, sp.toString(), ua);
+      for (const url of first) preload(url, { as: "fetch", crossOrigin: "anonymous" });
+      ask = script;
     }
   }
-  return <ReplayConsole court={shown} initialState={initialState} marksExpected={marksExpected} {...(choice ? { choice } : null)} />;
+  return <>
+    {ask.length > 0 && <script dangerouslySetInnerHTML={{ __html: openingScript({ text: {}, media: ask }) }} />}
+    <ReplayConsole court={shown} initialState={initialState} marksExpected={marksExpected} {...(choice ? { choice } : null)} />
+  </>;
 }

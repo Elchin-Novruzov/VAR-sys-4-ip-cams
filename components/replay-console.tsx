@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeftRight,
   BookmarkPlus,
@@ -50,6 +50,7 @@ import { useLang, useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import { afterColon, camLabel, translateKnown, whyFailed, type TFn, type Vars } from "@/lib/i18n/translate";
 import { copyText } from "@/lib/copy-text";
+import { ReadAhead } from "@/lib/replay-ahead";
 import { AHEAD, BEHIND, CameraPlayer, pickEngine, type Engine, type WallRange } from "@/lib/replay-player";
 // where the page opens and which camera leads: shared with the server, which preloads that camera's first segment
 import {
@@ -102,6 +103,12 @@ const drawAheadMs = (rate: number, far: boolean, near = false) => {
   return near ? 3000 + 1500 * rate : rate > 1 ? (3000 + made) * rate : 3000 + made * rate;
 };
 const NEAR_MS = 20000;
+/** The picture stands still this long before the court computer is told that somebody has stopped there. */
+const SOON_AFTER_MS = 350;
+/** In a playing picture it is looked this often whether the 3D of what it shows is there. */
+const SOON_LOOK_MS = 6000;
+/** So often it is looked whether there is something to fetch before it is asked for. */
+const AHEAD_LOOK_MS = 250;
 const STATE_EVERY_MS = 5000;
 const TICK_MS = 100;
 /** A tile shows its spinner only after waiting this long (no flicker on
@@ -534,6 +541,8 @@ export function ReplayConsole({
   const [markGames, setMarkGames] = useState<CourtMarks[]>([]);
   const [courtMarksIn, setCourtMarksIn] = useState(false);
   const tracker = useCallReview();
+  /** which cameras have a whole game's drawings (drawnAlready), asked once a minute at most */
+  const drawnList = useRef<{ has: Record<string, OverlayAvailability>; until: number } | null>(null);
   const [modelOpen,setModelOpen] = useState(false);
   const [detail,setDetail] = useState(false);
   const [writing,setWriting] = useState(false);
@@ -2605,7 +2614,11 @@ export function ReplayConsole({
   const clubCam = (choice??here).find(c=>c.group!=="detector");
   const momentNow = (aheadMs=0) => wall!==null && clubCam ? momentOf(court.slug,wall+aheadMs,currentOffset(clubCam.path)) : undefined;
   // the drawings of a playing picture: the first seconds take about five to make, and are the ones from here on
-  const drawFrom = () => momentNow(ui.playing ? drawAheadMs(rate, !club, wall !== null && ui.until !== null && ui.until - wall < NEAR_MS) : 0);
+  const drawFrom = () => {
+    const now = momentNow(), from = ui.playing ? momentNow(drawAheadMs(rate, !club, wall !== null && ui.until !== null && ui.until - wall < NEAR_MS)) : now;
+    // (a playing picture: when there is a 3D that shows what is on the screen, that one, at once)
+    return from && now && from !== now ? { ...from, now: now.source } : from;
+  };
   // the 3D is on the page (full screen shows the picture alone, and the 3D again after it)
   const paneOn = modelOpen && !fullShown;
   useGrowing(view, overlays.drawings && !paneOn);
@@ -2636,15 +2649,35 @@ export function ReplayConsole({
     if(!colorSeen || visibleFlight || tracker.busy || paneOn)return;
     if(currentCall){void tracker.request(currentCall,false);return;}
     const from = drawFrom();
-    if(from)void tracker.request(from,false,()=>drawnAlready(from.at));
+    if(from)void tracker.request(from,false,()=>drawnAlready(wall ?? from.at));
   };
+  // Where the picture has stopped, the 3D and the drawings of that moment are fetched, or made when the court computer has room, before
+  // anybody taps; in a playing picture only what is there already (2026-12-29, the founder: "all of them should be 30x faster").
+  const soonFrom = colorSeen && !currentCall && !visibleFlight && !gameDrawn && !tracker.busy && wall !== null
+    ? ui.playing ? -Math.floor(wall / SOON_LOOK_MS) : Math.round(wall / 100) : null;
+  const prepareNow = useEffectEvent(() => {
+    const at = momentNow();
+    if (!at || document.hidden) return;
+    void drawnAlready(at.at).then((has) => { if (!has) void tracker.prepare(at, !ui.playing); });
+  });
+  const movedOn = useEffectEvent(() => tracker.moved());
+  useEffect(() => {
+    if (soonFrom === null) return;
+    const t = window.setTimeout(prepareNow, SOON_AFTER_MS);
+    return () => { window.clearTimeout(t); movedOn(); };
+  }, [soonFrom]);
   /** A moment without a call, on cameras that have no whole game's drawings there (a court without line cameras never has):
    *  the court computer draws the seconds round it from the club cameras, the same as for the 3D (2026-12-25, the founder:
    *  "I don't see the drawings"). This asks whether there are any, once the switch is on: the list may not be here yet. */
   const drawnAlready = async (at: number) => {
     try {
-      const res = await fetch(`/api/overlay/available?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
-      const has = res.ok ? ((await res.json()) as { cameras?: Record<string, OverlayAvailability> }).cameras ?? {} : {};
+      const list = drawnList.current;
+      let has = list && list.until > Date.now() ? list.has : null;
+      if (!has) {
+        const res = await fetch(`/api/overlay/available?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
+        has = res.ok ? ((await res.json()) as { cameras?: Record<string, OverlayAvailability> }).cameras ?? {} : {};
+        drawnList.current = { has, until: Date.now() + 60000 };
+      }
       return shownCams.some(c => (has[c.path]?.spans ?? []).some(([a,b]) => {
         const t = at - (info[c.path]?.offsetMs ?? 0);
         return t >= a-2000 && t <= b+2000;
@@ -2746,6 +2779,20 @@ export function ReplayConsole({
     }
     if (againAt) playFrom(againAt.from, rally ? "ez.againThis" : "ez.again");
   };
+  // what is likely to be tapped next is fetched while the line is free (lib/replay-ahead.ts)
+  const readAhead = useRef<ReadAhead>(null);
+  const lookAhead = useEffectEvent(() => {
+    const r = (readAhead.current ??= new ReadAhead()), w = currentWall(), m = masterPlayer();
+    const shown = [m, ...visiblePaths().map((p) => players.current[p]).filter((p) => p && p !== m)];
+    if (jump.current) { const at = jump.current.wall; return r.stop(shown.map((p) => p?.pieceAt(at))); }
+    if (!ready || document.hidden || w === null || !m) return;
+    const to = [...(againAt ? [againAt.from] : []), w - 10_000, ...(easy ? near.map((x) => x.from) : [])];
+    r.next(to.flatMap((at) => shown.flatMap((p) => p?.pieceAt(at) ?? [])), m.loadSec());
+  });
+  useEffect(() => {
+    const t = window.setInterval(lookAhead, AHEAD_LOOK_MS);
+    return () => { window.clearInterval(t); readAhead.current?.stop(); };
+  }, []);
   const chooseRally = (r: Rally) => {
     setRally(r);
     playFrom(r.from, "ez.againThis");

@@ -2,7 +2,24 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-29 — The replay without Compare, Focus and Close-up (branch `replay-tabs`, NOT live)
+## 2026-12-29, morning — Live, recordings, 3D and drawings open faster (branch `fast`, NOT deployed)
+
+The founder: "all of them should be 30x faster". The figures are in `padel_analytics/inout/COMMIT_LOG.md`, entry 73. In this project:
+
+- **Live** (`lib/live-opening.ts`, `lib/live-opening-client.ts`, new): this server reads the cameras' lists beside the media server and writes them into the page; the page's first script asks for the header and the
+  pieces at once, before the page's own scripts are here. Before, seven to ten questions went out one after the other. Only over HTTP/2 and up, never on a slow or saving line. What misses is asked for as before.
+- **Recordings** (`lib/replay-preload.ts`): the lists of all cameras shown and the second camera's first piece come with the page too, not only the leading camera's.
+- **Likely jumps** (`lib/replay-ahead.ts`, new): the last rally, the points on the list and ten seconds back are fetched while nothing else loads, one piece at a time, at the lowest priority; not on a phone's own data.
+- **3D and drawings** (`components/review-desk.tsx`, `replay-console.tsx`): 0.35 s after the picture stands still the page asks for them, so a tap only shows them.
+- `scripts/checks/opening-check.ts` (new). `live-sync-check.mjs` found that the tiles stood 0.7-1.4 s apart with the first version: hls.js needs the WHOLE address of a list handed to it, or it stops asking the server to
+  say when the next piece is there. Now within 0.035 s.
+
+Checked: transport-check 44, easy-replay-check 9, opening-check 4, live-sync-check, tablet-check on four tablets, tsc, eslint.
+
+## 2026-12-29, 03:42 — DEPLOYED: the replay without Compare, Focus and Close-up
+
+Public `f90543d` = padel-full `69a531b`, build `Ic7zWRuPRj0sU24fevUFH`; only `web` was replaced (98 s); the way back on the server: the image `infra-web:before-20261229b`.
+(`/api/health` showed no recordings right after it. Not from this: branch 2's computer went off on 28 December at 22:36:45, all four cameras in the same second, and the server keeps 4 hours.)
 
 The founder, in front of the court's screen: "We don't need separate tabs for compare, focus and close: when we want to compare or focus on one camera we can just choose it on the right side, and when we want it close we can just zoom in or out."
 
