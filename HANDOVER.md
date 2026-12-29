@@ -484,9 +484,9 @@ alone never start analysis for a different call.
 
 Without a call, and where no whole game's drawings lie (`/api/overlay/available`), the same switch asks for the moment on screen
 (since 2026-12-25; `drawings` in `replay-console.tsx`): the court's lines, the players' frames, the ball and its bounces come with
-the 3D's scene (`scene.drawn`, `match_analytics/quick3d.py`), the first after about 5 s, and grow to 20 s after and 10 s before. A playing
-picture asks 6.5 s ahead (13 s at 2x, 4.5 s near the newest moment: `drawAheadMs`), so that nothing is missing in between. The open 3D fetches the later seconds itself (`sync3d.js`);
-while the drawings are alone on the picture, `useGrowing` does. They exist for the two cameras at the ends of the court. A court without line cameras has its drawings only this way. An older court computer sends no `drawn`: then
+the 3D's scene (`scene.drawn`, `match_analytics/quick3d.py`), the first after 1-2.5 s. On a standing picture they grow to 20 s after and 10 s before it. On a PLAYING one
+(since 29 December, `lib/scene-shelf.ts`) they begin at the tapped second and go on for 23 s, the next stretch is asked for 11 s before the last one ends, and the pictures wait together where the drawings are not there yet
+(`useCallReview().follow` / `holds`). They are asked for before the tap too, while somebody watches. The open 3D takes new seconds without being built anew. They exist for the two cameras at the ends of the court. A court without line cameras has its drawings only this way. An older court computer sends no `drawn`: then
 only the ball's trail is drawn, as before.
 
 **Stats → Drawn video** is available with detector footage. Opening the

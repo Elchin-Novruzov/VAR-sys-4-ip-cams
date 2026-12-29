@@ -320,11 +320,6 @@ export const REPLAY = {
   },
   "rd.failedMoment": { en: "Analysis unavailable for this moment.", ru: "Анализ для этого момента недоступен.", az: "Bu an üçün təhlil əlçatmazdır." },
   "rd.failedCall": { en: "Analysis unavailable for this call.", ru: "Анализ для этого решения недоступен.", az: "Bu qərar üçün təhlil əlçatmazdır." },
-  "rd.stillMoment": {
-    en: "Still processing. Reopen this moment to check again.",
-    ru: "Ещё обрабатывается. Откройте этот момент снова, чтобы проверить.",
-    az: "Hələ emal olunur. Yenidən yoxlamaq üçün bu anı təkrar açın.",
-  },
   "rd.stillCall": {
     en: "Still processing. Reopen this call to check again.",
     ru: "Ещё обрабатывается. Откройте это решение снова, чтобы проверить.",
@@ -364,7 +359,6 @@ export const REPLAY = {
   "rd.pos.NR": { en: "North, right", ru: "Север, справа", az: "Şimal, sağ" },
   "rd.pos.SL": { en: "South, left", ru: "Юг, слева", az: "Cənub, sol" },
   "rd.pos.SR": { en: "South, right", ru: "Юг, справа", az: "Cənub, sağ" },
-  "rd.drawingMore": { en: "Drawing the next seconds…", ru: "Рисуем следующие секунды…", az: "Növbəti saniyələr çəkilir…" },
   "rd.drawnEnd": { en: "The drawings end here.", ru: "Здесь графика заканчивается.", az: "Cizgilər burada bitir." },
   "rd.drawnBefore": { en: "Nothing is drawn here yet.", ru: "Здесь графики пока нет.", az: "Burada hələ cizgi yoxdur." },
   "rd.drawNext": { en: "Draw the next 30 s", ru: "Показать для следующих 30 с", az: "Növbəti 30 saniyə üçün göstər" },

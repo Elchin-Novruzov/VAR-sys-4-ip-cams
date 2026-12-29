@@ -92,21 +92,12 @@ const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
  *  stretch a review rocks back and forth over. */
 const REVIEW_BEFORE_MS = 2000;
 const REVIEW_AFTER_MS = 1000;
-/** The seconds a moment is drawn for begin 3 s before it: with a playing picture the moment is this far ahead, and they begin
- *  3.5 s after the tap. The first six take about four seconds to make (six, when the court computer has to start its
- *  programs for them) and each next six about three and a half: this far ahead nothing is missing in between (measured
- *  2026-12-25). `far`: on our own server the court computer has to fetch the video from here first, and they are there five
- *  seconds after the tap (seven and a half). At 2× the picture is past the first ones before they are there unless they lie
- *  further on, and close to the newest moment (`near`) they must have been recorded first. */
-const drawAheadMs = (rate: number, far: boolean, near = false) => {
-  const made = far ? 5000 : 3500;
-  return near ? 3000 + 1500 * rate : rate > 1 ? (3000 + made) * rate : 3000 + made * rate;
-};
-const NEAR_MS = 20000;
 /** The picture stands still this long before the court computer is told that somebody has stopped there. */
 const SOON_AFTER_MS = 350;
-/** In a playing picture it is looked this often whether the 3D of what it shows is there. */
-const SOON_LOOK_MS = 6000;
+/** A playing picture is looked at this often: the seconds it comes to are asked for before it is there. */
+const FOLLOW_MS = 250;
+/** Nobody has touched the page for so long: it plays by itself, and nothing is made for it any more (Drawings and the 3D go on). */
+const TOUCHED_MS = 120_000;
 /** So often it is looked whether there is something to fetch before it is asked for. */
 const AHEAD_LOOK_MS = 250;
 const STATE_EVERY_MS = 5000;
@@ -542,7 +533,10 @@ export function ReplayConsole({
   const [courtMarksIn, setCourtMarksIn] = useState(false);
   const tracker = useCallReview();
   /** which cameras have a whole game's drawings (drawnAlready), asked once a minute at most */
-  const drawnList = useRef<{ has: Record<string, OverlayAvailability>; until: number } | null>(null);
+  const drawnList = useRef<{ has: Record<string, OverlayAvailability> | null; until: number } | null>(null);
+  const [listed, setListed] = useState(0);
+  /** when somebody last touched the page (performance.now) */
+  const lastTouch = useRef(0);
   const [modelOpen,setModelOpen] = useState(false);
   const [detail,setDetail] = useState(false);
   const [writing,setWriting] = useState(false);
@@ -666,6 +660,9 @@ export function ReplayConsole({
   const master = useRef<string | null>(null);
   /** What the user asked for; the tick makes the videos follow it. */
   const wantPlay = useRef(true);
+  /** Set below: does the picture at this moment wait for its next drawings? And whether it does now. */
+  const drawHold = useRef<((wall: number) => boolean) | null>(null);
+  const waitsForDrawings = useRef(false);
   const rateRef = useRef(1);
   const focusRef = useRef("all");
   /** The cameras' state can be opened on: the server's (fresh) or a poll's. Players wait for it. */
@@ -1352,7 +1349,9 @@ export function ReplayConsole({
         }
         const gating = jump.current !== null;
 
-        if (wantPlay.current && !scrub.current && !gating) {
+        // (its next drawings are a second away: all the pictures wait for them together, drawHold)
+        waitsForDrawings.current = wantPlay.current && !scrub.current && !gating && !mv.seeking && lastWall.current !== null && !!drawHold.current?.(lastWall.current);
+        if (wantPlay.current && !scrub.current && !gating && !waitsForDrawings.current) {
           if (mv.paused && mv.readyState >= 1) {
             void mv.play().catch((e: Error) => {
               // autoplay refused (an iPad in Low Power Mode): it sat paused with nothing saying why; now "Tap to
@@ -1605,7 +1604,7 @@ export function ReplayConsole({
       }
       publish({
         wall: at,
-        playing: !!m && !m.video.paused,
+        playing: !!m && (!m.video.paused || waitsForDrawings.current),
         from: ranges.length ? ranges[0][0] : null,
         until,
         ranges,
@@ -1877,7 +1876,7 @@ export function ReplayConsole({
       pause();
       return;
     }
-    if (wantPlay.current && !masterPlayer()?.video.paused) pause();
+    if (wantPlay.current && (waitsForDrawings.current || !masterPlayer()?.video.paused)) pause();
     else play();
   };
 
@@ -2612,13 +2611,7 @@ export function ReplayConsole({
   };
   // the moment on screen as a 3D target (no call needed): on the court's club camera's recording clock
   const clubCam = (choice??here).find(c=>c.group!=="detector");
-  const momentNow = (aheadMs=0) => wall!==null && clubCam ? momentOf(court.slug,wall+aheadMs,currentOffset(clubCam.path)) : undefined;
-  // the drawings of a playing picture: the first seconds take about five to make, and are the ones from here on
-  const drawFrom = () => {
-    const now = momentNow(), from = ui.playing ? momentNow(drawAheadMs(rate, !club, wall !== null && ui.until !== null && ui.until - wall < NEAR_MS)) : now;
-    // (a playing picture: when there is a 3D that shows what is on the screen, that one, at once)
-    return from && now && from !== now ? { ...from, now: now.source } : from;
-  };
+  const momentNow = () => wall!==null && clubCam ? momentOf(court.slug,wall,currentOffset(clubCam.path)) : undefined;
   // the 3D is on the page (full screen shows the picture alone, and the 3D again after it)
   const paneOn = modelOpen && !fullShown;
   useGrowing(view, overlays.drawings && !paneOn);
@@ -2628,7 +2621,6 @@ export function ReplayConsole({
     return t >= a - 2000 && t <= b + 2000;
   });
   const gameDrawn = shownCams.some((c) => gameDrawnOn(c.path));
-  // (the seconds the drawings were made for are the 3D's too)
   const open3d = (c:Target|undefined=currentCall??(visibleFlight && isMoment(view.call) ? view.call : momentNow())) => {
     if(!c){setCallList(true);setStats(false);return;}
     if(fullShown)leaveFull();
@@ -2636,7 +2628,9 @@ export function ReplayConsole({
     setDetail(false);setModelOpen(true);
     const cam = shownCams.find(v=>v.group!=="detector" && info[v.path]?.segments)||shownCams.find(v=>info[v.path]?.segments)||shownCams[0];
     if(cam) setFocus(cam.path);
-    void tracker.request(c,true);
+    if(!isMoment(c)){void tracker.request(c,true);return;}
+    const now = momentNow();
+    if(now)tracker.follow(now,{playing:false,rate,wanted:true,again:true});
   };
   const drawings = () => {
     if(overlays.drawings){
@@ -2647,45 +2641,55 @@ export function ReplayConsole({
     setOverlays({drawings:true,analytics:true});
     setNoteClosed(null);
     if(!colorSeen || visibleFlight || tracker.busy || paneOn)return;
-    if(currentCall){void tracker.request(currentCall,false);return;}
-    const from = drawFrom();
-    if(from)void tracker.request(from,false,()=>drawnAlready(wall ?? from.at));
+    if(currentCall && !ui.playing){void tracker.request(currentCall,false);return;}
+    const now = momentNow();
+    if(now && drawnAlready(now.at)===false)tracker.follow(now,{playing:ui.playing,rate,wanted:true,again:true});
   };
-  // Where the picture has stopped, the 3D and the drawings of that moment are fetched, or made when the court computer has room, before
-  // anybody taps; in a playing picture only what is there already (2026-12-29, the founder: "all of them should be 30x faster").
-  const soonFrom = colorSeen && !currentCall && !visibleFlight && !gameDrawn && !tracker.busy && wall !== null
-    ? ui.playing ? -Math.floor(wall / SOON_LOOK_MS) : Math.round(wall / 100) : null;
-  const prepareNow = useEffectEvent(() => {
-    const at = momentNow();
-    if (!at || document.hidden) return;
-    void drawnAlready(at.at).then((has) => { if (!has) void tracker.prepare(at, !ui.playing); });
-  });
-  const movedOn = useEffectEvent(() => tracker.moved());
-  useEffect(() => {
-    if (soonFrom === null) return;
-    const t = window.setTimeout(prepareNow, SOON_AFTER_MS);
-    return () => { window.clearTimeout(t); movedOn(); };
-  }, [soonFrom]);
   /** A moment without a call, on cameras that have no whole game's drawings there (a court without line cameras never has):
    *  the court computer draws the seconds round it from the club cameras, the same as for the 3D (2026-12-25, the founder:
-   *  "I don't see the drawings"). This asks whether there are any, once the switch is on: the list may not be here yet. */
-  const drawnAlready = async (at: number) => {
-    try {
-      const list = drawnList.current;
-      let has = list && list.until > Date.now() ? list.has : null;
-      if (!has) {
-        const res = await fetch(`/api/overlay/available?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" });
-        has = res.ok ? ((await res.json()) as { cameras?: Record<string, OverlayAvailability> }).cameras ?? {} : {};
-        drawnList.current = { has, until: Date.now() + 60000 };
-      }
-      return shownCams.some(c => (has[c.path]?.spans ?? []).some(([a,b]) => {
-        const t = at - (info[c.path]?.offsetMs ?? 0);
-        return t >= a-2000 && t <= b+2000;
-      }));
-    } catch {
-      return false;      // (asking the court computer says what is wrong)
+   *  "I don't see the drawings"). Whether there are any (null: the list is on its way; asked again every minute). */
+  const drawnAlready = (at: number): boolean | null => {
+    const list = drawnList.current;
+    if (!list || list.until < Date.now()) {
+      drawnList.current = { has: list?.has ?? null, until: Date.now() + 60000 };
+      void fetch(`/api/overlay/available?court=${encodeURIComponent(court.slug)}`, { cache: "no-store" })
+        .then(async (res) => (res.ok ? ((await res.json()) as { cameras?: Record<string, OverlayAvailability> }).cameras : null) ?? {})
+        .catch(() => ({}))      // (asking the court computer says what is wrong)
+        .then((has: Record<string, OverlayAvailability>) => { drawnList.current = { has, until: Date.now() + 60000 }; setListed((n) => n + 1); });
     }
+    const has = drawnList.current?.has;
+    return has ? shownCams.some(c => (has[c.path]?.spans ?? []).some(([a,b]) => {
+      const t = at - (info[c.path]?.offsetMs ?? 0);
+      return t >= a-2000 && t <= b+2000;
+    })) : null;
   };
+  // The 3D and the drawings follow the picture (2026-12-29, the founder: "it should start drawing without stopping and loading again"): with one
+  // of them on, what shows this moment is on the picture and the next seconds are asked for before it gets there; with neither, the court
+  // computer makes them when it has room, in case somebody taps. (A call's own 3D stays as long as the picture is inside it.)
+  const drawWanted = paneOn || (overlays.drawings && !gameDrawn);
+  const follows = colorSeen && wall !== null && !(visibleFlight && !isMoment(view.call)) && (drawWanted || !(currentCall || overlays.drawings));
+  const followFrom = !follows ? null : ui.playing ? -Math.floor(wall / FOLLOW_MS) : Math.round(wall / 100);
+  const followNow = useEffectEvent(() => {
+    const now = momentNow();
+    if (!now || document.hidden || scrub.current) return;
+    if (!drawWanted && performance.now() - lastTouch.current > TOUCHED_MS) return;
+    if (paneOn || drawnAlready(now.at) === false) tracker.follow(now, { playing: ui.playing, rate, wanted: drawWanted });
+  });
+  useEffect(() => {
+    if (followFrom === null) return;
+    if (followFrom < 0) { followNow(); return; }
+    const t = window.setTimeout(followNow, SOON_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [followFrom, drawWanted, rate, listed]);
+  useEffect(() => {
+    drawHold.current = (at) => drawWanted && !!clubCam && tracker.holds(court.slug, (at - currentOffset(clubCam.path)) / 1000, rate);
+  });
+  useEffect(() => {
+    const touch = () => { lastTouch.current = performance.now(); };
+    touch();
+    for (const k of ["pointerdown", "keydown"]) window.addEventListener(k, touch, { capture: true, passive: true });
+    return () => { for (const k of ["pointerdown", "keydown"]) window.removeEventListener(k, touch, { capture: true }); };
+  }, []);
   /** What the drawings of a moment have to say: that they end here (with the one tap that goes on), that the ball was not
    *  found, that one camera only estimates it. */
   const momentNote = ((): Note | null => {
@@ -2696,16 +2700,12 @@ export function ReplayConsole({
       key: "focus", text: T("rc.note.focusNone"),
       action: here.some(c=>drawnOn(c.path)) ? { label: T("rc.note.showAll"), run: () => setFocus("all") } : undefined,
     };
-    if(!visibleFlight){
-      // (a playing picture runs into the seconds that were made ahead of it; the ones after the moment are made first: once
-      //  there are some before the first window, no more come after)
-      if(flightTime>sc.t1 ? sc.more && sc.t0>view.call.source-3.5 : ui.playing && sc.t0-flightTime<drawAheadMs(rate,!club)/1000)return { key: "drawing", text: T("rd.drawingMore") };
-      return {
-        key: "drawn-end",
-        text: flightTime>sc.t1 ? T("rd.drawnEnd") : T("rd.drawnBefore"),
-        action: { label: flightTime>sc.t1 ? T("rd.drawNext") : T("rd.drawHere"), run: () => void tracker.request(drawFrom(),false) },
-      };
-    }
+    // (a playing picture goes on into the next seconds by itself; where it stands, and where nothing more could be made, one tap)
+    if(!visibleFlight)return tracker.message ? null : {
+      key: "drawn-end",
+      text: flightTime>sc.t1 ? T("rd.drawnEnd") : T("rd.drawnBefore"),
+      action: { label: flightTime>sc.t1 ? T("rd.drawNext") : T("rd.drawHere"), run: () => { const now=momentNow(); if(now)tracker.follow(now,{playing:ui.playing,rate,wanted:true,again:true}); } },
+    };
     if(!sc.more && !sc.projections?.A?.length && !sc.projections?.B?.length)return { key: "no-ball", text: T("rd.noBall") };
     return sc.club_cams?.length===1 ? { key: "one-cam", text: T("rd.oneCam") } : null;
   })();

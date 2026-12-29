@@ -2,7 +2,22 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-29, morning — Live, recordings, 3D and drawings open faster (branch `fast`, NOT deployed)
+## 2026-12-29, morning (2) — Drawings that keep up with a playing picture (branch `fast`, NOT deployed)
+
+The founder: the picture went on while the drawings were made, so they were always about seconds that had passed. The figures are in `padel_analytics/inout/COMMIT_LOG.md`, entry 74. In this project:
+
+- `lib/scene-shelf.ts` (new, with `scripts/checks/scene-shelf-check.ts`): the page keeps several stretches of drawings, not one. It asks for the next one 11 s before the present one ends, and knows when the picture has to wait.
+- `components/replay-console.tsx`: Drawings begin at the tapped second. Until they are there all pictures wait together (the same gate as a jump), and then play on by themselves; the button still says "playing". While somebody
+  watches, the next seconds are asked for before the tap (`soon`), for two minutes after the last touch.
+- `components/review-desk.tsx`: `useCallReview()` has `follow` and `holds`; an open 3D takes new stretches without being built anew. A word about the wait comes only after 0.35 s.
+- It needs the court website of the same day (`"on"` in `/api/calls/3d`): with an older one it does what it did before.
+
+Checked: scene-shelf-check 5, transport-check 44, easy-replay-check 9, opening-check 4, live-sync-check (28 ms), tablet-check on eight tablets, tsc, eslint.
+
+## 2026-12-29, morning — DEPLOYED: live, recordings, 3D and drawings open faster
+
+Public `cbf203c`, build `_9jPIoWQw1jzUzXV0FU_o`; only `web` was replaced (87 s); the way back on the server: the image `infra-web:before-20261229c`.
+No camera was sending at that time (branch 2's computer was off), so with real video over the real line it is still to be seen.
 
 The founder: "all of them should be 30x faster". The figures are in `padel_analytics/inout/COMMIT_LOG.md`, entry 73. In this project:
 
