@@ -153,7 +153,7 @@ export function useCallReview() {
   const shown = useRef<Review|null>(null);
   const wanted = useRef<Moment|null>(null);
   const stands = useRef(false);
-  const later = useRef({at:0,until:0});
+  const later = useRef<{at:number;until:number;/** nothing is recorded after it: only the asking ahead rests, not a moment that nothing shows */end?:boolean}>({at:0,until:0});
   const waiting = useRef({since:0,gaveUp:false});
   /** the timer of the first word about seconds that are being made, and whether one has been said */
   const word = useRef<number|undefined>(undefined), said = useRef(false);
@@ -197,7 +197,7 @@ export function useCallReview() {
       if(w && !showing(of(w.court),w.source) && of(w.court).some(k=>k.ctrl))say(T("rd.finding"),true);
     },SAY_AFTER_MS);
     if(at===null)return;
-    if(!how.again && Math.abs(at-later.current.at)<3 && Date.now()<later.current.until)return;
+    if(!how.again && Math.abs(at-later.current.at)<3 && Date.now()<later.current.until && !(later.current.end && at===t))return;
     if(how.wanted && !there && message && !busy)say("",false);     // (what was said about another place)
     void bring(m.court,Math.round(at*10)/10,how,at!==t);
   }
@@ -234,6 +234,8 @@ export function useCallReview() {
           Object.assign(k,{at:own,t0:d.scene.t0,t1:d.scene.t1,more:!!d.more,until:d.until,empty:false});
           k.scene.version=d.version??1;
           turned(court,k);
+          // (the recording ends there: the same seconds came once more, and nothing after them. The picture goes on behind the hole, and asks there)
+          if(!d.more && next && d.scene.t1<at+1.2)later.current={at,until:Date.now()+LATER_MS.none*4,end:true};
           if(!d.more)return;
         }else if(said.current && waited())say(T(stage[d.state]||"rd.stage.default")+(d.ahead?" · "+T("rd.ahead",{n:d.ahead}):""),true);
         for(;;){

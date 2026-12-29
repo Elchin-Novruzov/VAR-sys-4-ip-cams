@@ -2,7 +2,14 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-29, afternoon — NOT deployed: a 3D key for the players, a 3D as wide as the court's screen, no false "no recording"
+## 2026-12-29, afternoon (2) — DEPLOYED (15:40): at the end of a piece the page asks once
+
+`components/review-desk.tsx`: the court computer now makes a 3D up to the last second of a recording (`padel_analytics/inout/COMMIT_LOG.md`, entry 76). While a picture plays towards that end, the page asked for "the next seconds" on every
+look and got the same ones each time. Now such an answer lets the asking ahead rest for 6 s; a moment that nothing shows is still asked for at once.
+
+## 2026-12-29, afternoon — DEPLOYED: a 3D key for the players, a 3D as wide as the court's screen, no false "no recording"
+
+Public `1e2adf6`, build `NuxwBBChDnVGVczd1qf9L`, 15:15; only `web` was replaced (85 s); the way back on the server: the image `infra-web:before-20261229e`.
 
 Why, and what the founder saw: `padel_analytics/inout/COMMIT_LOG.md`, entry 75. In this project:
 
