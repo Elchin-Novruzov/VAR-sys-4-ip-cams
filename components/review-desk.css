@@ -117,7 +117,8 @@
 }
 .rd-court-art{
  display:block;position:relative;flex:none;width:min(74%,390px);width:min(76cqw,390px,115cqh);aspect-ratio:320/176;
- background:center/contain no-repeat url("/court-flight.svg");container:rd-flight/inline-size;
+ /* (made from court-flight.svg by a computer, not drawn by the device: the court's screen left black holes in the drawing, 25 and 29 December 2026) */
+ background:center/contain no-repeat url("/court-flight.webp");container:rd-flight/inline-size;
 }
 /* What moves over the court (review-desk.tsx, CourtFlight): every piece is painted once and then only moved, grown or faded. Never
    animate anything here but transform and opacity (nor the picture itself): all else paints the panel again on every frame. Each

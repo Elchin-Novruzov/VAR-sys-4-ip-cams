@@ -373,9 +373,10 @@ export function FlightWait({message,compact=false}:{message:string;compact?:bool
 /** Where the video is against the 3D's span: inside it, before it, after it while more is still being made, or after
  *  its end (2026-12-19, the owner: "after it finishes, ask to load more or close"). */
 type Side = "in"|"before"|"growing"|"after";
-function CourtModel({review,clock,message,busy,retry,here,close,back,camera}:{
+const TURN_MS = 5000;
+function CourtModel({review,clock,message,busy,retry,here,close,back,camera,plain}:{
   review: Review|null;clock:()=>number|null;message:string;busy:boolean;retry:()=>void;camera:string;
-  here?:()=>void;close?:()=>void;back?:()=>void;
+  here?:()=>void;close?:()=>void;back?:()=>void;plain?:boolean;
 }){
   const T=useT();
   const host=useRef<HTMLDivElement>(null);
@@ -418,7 +419,15 @@ function CourtModel({review,clock,message,busy,retry,here,close,back,camera}:{
   const mounted=review && result?.review===review;
   const failed=mounted&&result?.failed;
   const waiting=busy || (review&&!mounted);
-  return <div className="rd-stage">
+  // the players' 3D has no buttons of its own: one word says that a finger turns it, until somebody does or some seconds are over
+  const [turn,setTurn]=useState(true);
+  const tells=!!plain && turn && !!mounted && !failed && !waiting && side.side==="in";
+  useEffect(()=>{
+    if(!tells)return;
+    const t=setTimeout(()=>setTurn(false),TURN_MS);
+    return ()=>clearTimeout(t);
+  },[tells]);
+  return <div className="rd-stage" onPointerDown={plain?()=>setTurn(false):undefined}>
     {/* (data-camera: the 3D is seen from the end of the camera shown, sync3d.js; a moment has no contact to go to) */}
     <div className="rd-model" data-ready={!!mounted&&!failed} data-camera={camera} data-moment={review&&isMoment(review.call)?"":undefined} ref={host}/>
     {waiting ? <FlightWait message={message||T(stage.finishing)}/> :
@@ -436,7 +445,8 @@ function CourtModel({review,clock,message,busy,retry,here,close,back,camera}:{
         </div>
       </>}
     </div>}
-    {review&&mounted&&!failed&&side.side==="in"&&review.scene.club_cams?.length===1&&<div className="rd-onecam">{T("rd.oneCamShort")}</div>}
+    {tells&&<div className="ez-where" role="status">{T("ez.turn3d")}</div>}
+    {review&&mounted&&!failed&&!plain&&side.side==="in"&&review.scene.club_cams?.length===1&&<div className="rd-onecam">{T("rd.oneCamShort")}</div>}
   </div>;
 }
 
@@ -650,13 +660,14 @@ export function GoToTime({wall,seek,close,...opened}:{from:number;to:number;wall
   </dialog>
 }
 
-export function AnalysisPane({message,busy,review,clock,close,retry,back,here,camera}:{message:string;busy:boolean;review:Review|null;clock:()=>number|null;close:()=>void;retry:()=>void;back:()=>void;here?:()=>void;camera:string}){
+/** `plain`: beside the players' keys. It says what it is, as a camera's picture does, and the key that opened it closes it. */
+export function AnalysisPane({message,busy,review,clock,close,retry,back,here,camera,plain}:{message:string;busy:boolean;review:Review|null;clock:()=>number|null;close?:()=>void;retry:()=>void;back?:()=>void;here?:()=>void;camera:string;plain?:boolean}){
   const T=useT();
   return <section className="rd-analysis">
-    <div><Box size={17}/><span className="rd-pane-name">{T("rd.pane")}</span>
-      {review&&<button className="rd-return" onClick={back}><Crosshair size={15}/> {isMoment(review.call)?T("rd.goMoment"):T("rd.goContact")}</button>}
-      <button onClick={close} aria-label={T("rd.close3d")}><X size={18}/></button></div>
-    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry} here={here} close={close} back={back} camera={camera}/>
+    <div><Box size={17}/><span className="rd-pane-name">{T(plain?"rd.paneShort":"rd.pane")}</span>
+      {review&&back&&<button className="rd-return" onClick={back}><Crosshair size={15}/> {isMoment(review.call)?T("rd.goMoment"):T("rd.goContact")}</button>}
+      {close&&<button onClick={close} aria-label={T("rd.close3d")}><X size={18}/></button>}</div>
+    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry} here={here} close={close} back={back} camera={camera} plain={plain}/>
   </section>
 }
 

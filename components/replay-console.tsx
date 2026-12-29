@@ -158,7 +158,7 @@ const AGAIN_MS = 15_000;
 /** What a clip saved with one touch keeps: a rally and a little after it, else the seconds round the picture. */
 const RALLY_AFTER_MS = 3000;
 const ROUND: ClipLength = { before: 12_000, after: 6000 };
-/** The whole deck instead of the five keys, as somebody left it on his own phone. */
+/** The whole deck instead of the six keys, as somebody left it on his own phone. */
 const DECK_KEY = "var.deck";
 const noSubscribe = () => () => {};
 /** A frame step from a camera whose picture is behind the clock (`step`) finds that camera's frame at the clock's
@@ -209,7 +209,7 @@ type TilePreview = { url: string; id: number; ahead: number };
 type Stinger = (title: Key, sub?: string | { key: Key; vars?: Vars }, titleVars?: Vars) => void;
 
 /** `msg` is a dictionary key (`rc.tile.*`): the tile says it in the visitor's language when it is drawn. */
-type Tile = { kind: "none" | "loading" | "ok" | "gap" | "error"; msg?: Key; waiting?: boolean; preview?: TilePreview };
+type Tile = { kind: "none" | "loading" | "ok" | "gap" | "error"; msg?: Key; /** its last picture (court clock) */ last?: number; waiting?: boolean; preview?: TilePreview };
 
 /** Per camera, the moment a tile's preview stands for (court clock) and why: "jump" -- a jump, the opening, a
  *  camera shown again --, kept until that camera shows its own picture; "drag" -- the moment under a finger
@@ -227,11 +227,13 @@ type Ui = {
   /** As near to the newest moment as "Live" is (saysLive), playing or not; and how far behind it, as it is said (ms, saysBehind). */
   live: boolean;
   behind: number | null;
+  /** No camera on screen sends any more: so much later than the newest moment is it now (ms, in steps of ten seconds). Else 0. */
+  late: number;
   /** More than about a minute ago (longAgo): the score of now is not the score of this moment. */
   old: boolean;
 };
 
-const EMPTY_UI: Ui = { wall: null, playing: false, from: null, until: null, ranges: [], buffered: [], tiles: {}, live: false, behind: null, old: false };
+const EMPTY_UI: Ui = { wall: null, playing: false, from: null, until: null, ranges: [], buffered: [], tiles: {}, live: false, behind: null, late: 0, old: false };
 
 /** A running VAR review of one incident. "loop" plays the window again and
  *  again; "rock" plays it forward, then walks it backwards frame by frame
@@ -326,6 +328,7 @@ function sameTiles(a: Record<string, Tile>, b: Record<string, Tile>): boolean {
       b[k] &&
       a[k].kind === b[k].kind &&
       a[k].msg === b[k].msg &&
+      a[k].last === b[k].last &&
       !!a[k].waiting === !!b[k].waiting &&
       samePreview(a[k].preview, b[k].preview),
   );
@@ -578,7 +581,7 @@ export function ReplayConsole({
    *  many; from the first picture shown to the newest one there was then). */
   const stretch = useRef<Stretch | null>(null);
   const openBack = useRef<number | null>(null);
-  /** The players' five keys (components/easy-deck.tsx) in place of the whole deck: on a court's own screen and on phones, until somebody asks for
+  /** The players' six keys (components/easy-deck.tsx) in place of the whole deck: on a court's own screen and on phones, until somebody asks for
    *  the rest. A person's own phone remembers that, a court's screen begins with the five every time. */
   const phone = usePhone();
   const easyHere = !!screen || phone;
@@ -594,6 +597,8 @@ export function ReplayConsole({
   /** "Closer" is on and nobody has touched the picture yet; and the view before it. */
   const [aiming, setAiming] = useState(false);
   const beforeCloser = useRef<string>("all");
+  /** The players' 3D stands beside ONE camera: which one that is, and what was on the page before it. */
+  const before3d = useRef<{ shows: string; was: string } | null>(null);
   /** What this sheet asked the server, for which choice. */
   const asked = useRef<{ choice: string; body: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -881,6 +886,7 @@ export function ReplayConsole({
       for (const [path, ci] of Object.entries(data.cameras)) {
         const p = players.current[path];
         if (p && drafts.current[path] === undefined) p.setOffset(ci.offsetMs ?? 0);
+        p?.setOldest(ci.from);
       }
       infoRef.current = data.cameras;
       // the site is back: what failed meanwhile was no camera's fault
@@ -1174,6 +1180,7 @@ export function ReplayConsole({
       });
       players.current[cam.path] = p;
       p.setOffset(drafts.current[cam.path] ?? inf.offsetMs ?? 0);
+      p.setOldest(inf.from);
       p.video.muted = true;
       p.video.playbackRate = rateRef.current;
       // a hidden camera never downloads, but keeps its playlist current (it starts when shown, at the moment on
@@ -1259,6 +1266,7 @@ export function ReplayConsole({
       u.playing === next.playing &&
       u.live === next.live &&
       u.behind === next.behind &&
+      u.late === next.late &&
       u.old === next.old &&
       sameRanges(u.buffered, next.buffered) &&
       sameTiles(u.tiles, next.tiles);
@@ -1281,7 +1289,12 @@ export function ReplayConsole({
     const tick = () => {
       const vis = visiblePaths();
       const m = masterPlayer();
-      if (m) master.current = m.camera;
+      if (m) {
+        master.current = m.camera;
+        // it shows its own picture. (It may have followed another camera until now, at a moment it had nothing of, and "no recording at this
+        // moment" stood over its picture for good: 29 December 2026, the 3D opened on one camera of two)
+        gaps.current[m.camera] = false;
+      }
       const now = performance.now();
 
       const was = seen.current;
@@ -1561,8 +1574,13 @@ export function ReplayConsole({
         else if (cannotShow(c.path)) t = { kind: "error", msg: vis.every(cannotShow) ? undefined : "lg.noPicture" };
         else if (failures.current[c.path] && !p) t = { kind: "error", msg: "rc.tile.reconnect" };
         else if (!p) t = { kind: "loading" };
+        // (before "Loading": a camera that has nothing of this moment has nothing to load, also when the page was opened on it)
+        else if (gaps.current[c.path] && vis.includes(c.path)) {
+          // (it stopped before this moment, for good as far as anybody knows: "no recording at this moment" let people look for the fault here)
+          const over = ci.ended && ci.until !== null && lastWall.current !== null && lastWall.current > ci.until;
+          t = over ? { kind: "gap", msg: "rc.tile.stopped", last: ci.until! } : { kind: "gap", msg: "rc.tile.gap" };
+        }
         else if (shownFrame.current[c.path] !== p && p.video.readyState < 2) t = { kind: "loading" };
-        else if (gaps.current[c.path] && vis.includes(c.path)) t = { kind: "gap", msg: "rc.tile.gap" };
         else {
           const v = p.video;
           if (v.readyState >= 2 && shownFrame.current[c.path] !== p) {
@@ -1612,6 +1630,7 @@ export function ReplayConsole({
         tiles,
         live: saidLive.current === true,
         behind: saidBehind.current,
+        late: until === null || clockAhead.current === null || noPictureSince(vis.map((path) => inf[path])) === null ? 0 : Math.max(0, Math.floor((serverNow() - until) / 10_000) * 10_000),
         old: at !== null && until !== null && longAgo(at, Math.max(until, clockAhead.current === null ? until : serverNow())),
       });
       applyBudgets();
@@ -2420,9 +2439,14 @@ export function ReplayConsole({
   const closeModel = () => {
     setModelOpen(false);
     if (!overlays.drawings) tracker.clear();
+    // (the players' keys have no list of cameras: closed, it is as it was before)
+    const b = before3d.current;
+    before3d.current = null;
+    if (b && focusNow === b.shows) setFocus(b.was);
   };
   /** Out of the 3D by another button: what is still being made is wanted no more, unless Drawings is on. */
   const leaveModel = () => {
+    before3d.current = null;
     setModelOpen(false);
     if (modelOpen && tracker.busy && !overlays.drawings) tracker.clear();
   };
@@ -2624,13 +2648,19 @@ export function ReplayConsole({
   const open3d = (c:Target|undefined=currentCall??(visibleFlight && isMoment(view.call) ? view.call : momentNow())) => {
     if(!c){setCallList(true);setStats(false);return;}
     if(fullShown)leaveFull();
-    endReview();pause();setCallList(false);setDrawnOpen(false);setStats(false);
+    // (the players' key: what plays plays on, beside its 3D)
+    const plays = easy && ui.playing && isMoment(c);
+    endReview();if(!plays)pause();setCallList(false);setDrawnOpen(false);setStats(false);
     setDetail(false);setModelOpen(true);
-    const cam = shownCams.find(v=>v.group!=="detector" && info[v.path]?.segments)||shownCams.find(v=>info[v.path]?.segments)||shownCams[0];
-    if(cam) setFocus(cam.path);
+    // (one that has this moment: beside the 3D it leads, and one with a hole here took the page to its next picture, 21 s later)
+    const cam = shownCams.find(v=>v.group!=="detector" && info[v.path]?.segments && !gaps.current[v.path])||shownCams.find(v=>v.group!=="detector" && info[v.path]?.segments)||shownCams.find(v=>info[v.path]?.segments)||shownCams[0];
+    if(cam){
+      if(easy && !modelOpen)before3d.current={shows:cam.path,was:detail?beforeCloser.current:focusNow};
+      setFocus(cam.path);
+    }
     if(!isMoment(c)){void tracker.request(c,true);return;}
     const now = momentNow();
-    if(now)tracker.follow(now,{playing:false,rate,wanted:true,again:true});
+    if(now)tracker.follow(now,{playing:plays,rate,wanted:true,again:true});
   };
   const drawings = () => {
     if(overlays.drawings){
@@ -2752,7 +2782,7 @@ export function ReplayConsole({
   const timeline = scrubVisible && !sideways;
   const bare = sideways && fullShown;
 
-  // ---- the players' five keys (components/easy-deck.tsx) ----
+  // ---- the players' six keys (components/easy-deck.tsx) ----
   const touched = useRallies(court.slug, easy && barPoints.length === 0, score.played);
   const rallies = useMemo<Rally[]>(() => {
     const all = barPoints.length ? barPoints.map((p) => ({ key: `${p.run}:${p.n}`, from: p.start, at: p.at, team: p.team, score: p.score, ended: p.ended })) : touched;
@@ -2802,7 +2832,7 @@ export function ReplayConsole({
       setAiming(false);
       choose(beforeCloser.current);
     } else {
-      beforeCloser.current = focusNow;
+      beforeCloser.current = modelOpen && before3d.current ? before3d.current.was : focusNow;
       setAiming(true);
       choose(focusCam(), true);
     }
@@ -2823,7 +2853,9 @@ export function ReplayConsole({
   const deck = (all: boolean) => {
     if (!all) {
       if (review.current) endReview();
-      leaveModel();
+      closeModel();
+      // (the six keys cannot choose a camera: one that was chosen in the whole deck stayed alone on the page)
+      setFocus("all");
       setWriting(false); setStats(false); setCallList(false); setDrawnOpen(false);
       setAlign((a) => ({ ...a, open: false }));
       if (rateRef.current === 2 || rateRef.current === 0.1) changeRate(1);
@@ -2902,7 +2934,7 @@ export function ReplayConsole({
                 {T("c.live")}
               </>
             ) : wall !== null ? (
-              easy ? agoWords(ui.behind ?? ui.until - wall, T) : fmtBehind(ui.behind ?? ui.until - wall)
+              easy ? agoWords((ui.behind ?? ui.until - wall) + ui.late, T) : fmtBehind((ui.behind ?? ui.until - wall) + ui.late)
             ) : (
               T("rc.until", { clock: fmtClock(ui.until) })
             )
@@ -2949,7 +2981,9 @@ export function ReplayConsole({
         />
       ) : darkSince !== null && wall !== null && darkSince - wall < AT_THE_END_MS ? (
         // (the club's cameras are always on; the line cameras rest between two games)
-        <MomentNote bad={shownCams.some((c) => c.group !== "detector")} text={T("rc.noPicture", { clock: fmtClock(darkSince) })} />
+        shownCams.some((c) => c.group !== "detector") ? <MomentNote bad text={T("rc.camsStopped", { clock: fmtClock(darkSince) })} /> : <MomentNote text={T("rc.noPicture", { clock: fmtClock(darkSince) })} />
+      ) : !anyRecording && Object.keys(info).length > 0 && !infoError ? (
+        <MomentNote bad text={T("rc.camsSilent")} />
       ) : null}
       {stats && !bare && <div className="rd-stats">
         <b>{T("rc.matchStats")}</b>{(makesCalls||gamePoints.length>0)&&<span>{T("rc.nPoints",{n:gamePoints.length})}</span>}
@@ -3301,7 +3335,7 @@ export function ReplayConsole({
                   className="absolute inset-0 grid place-items-center text-sm pointer-events-none px-6 text-center"
                   style={{ color: "var(--muted)", background: t.kind === "gap" ? "rgba(0,0,0,0.55)" : undefined }}
                 >
-                  {t.kind === "loading" ? T("c.loadingDots") : t.msg ? T(t.msg) : ""}
+                  {t.kind === "loading" ? T("c.loadingDots") : t.msg ? T(t.msg, { h: court.retentionHours, clock: fmtClock(t.last ?? 0) }) : ""}
                 </div>
               ) : (
                 // (a first picture still coming under its preview: the spinner instead of "Loading…")
@@ -3319,7 +3353,7 @@ export function ReplayConsole({
           );
         })}
         {modelOpen&&!fullShown&&<AnalysisPane camera={shownCams[0]?.path ?? ""} message={tracker.message} busy={tracker.busy} review={view} clock={modelClock}
-          close={closeModel} retry={()=>open3d()} back={()=>view&&watchContact(view.call)}
+          plain={easy} close={easy?undefined:closeModel} retry={()=>open3d()} back={easy?undefined:()=>view&&watchContact(view.call)}
           here={clubCam?()=>open3d(momentNow()):undefined}/>}
         {callList && (
           // the court's calls as a sheet over the pictures, by the thumb and the strip, the pictures keep their
@@ -3374,6 +3408,9 @@ export function ReplayConsole({
             onPlay={togglePlay}
             onSlow={() => changeRate(rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1)}
             onCloser={closer}
+            model={modelOpen}
+            on3d={clubCam && (() => (modelOpen ? closeModel() : open3d()))}
+            late={ui.late}
             onSave={saveNow}
             onMore={() => deck(true)}
             onDrag={{ start: onScrubStart, to: onScrub, end: (ms) => onCommit(ms) }}

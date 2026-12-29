@@ -55,7 +55,12 @@
  :root .rd-console .rd-hole{font-size:calc(18*var(--u))!important}
 
  /* ---- the 3D under the picture ---- */
- :root .rd-console .rd-side{grid-template-rows:56.25vw minmax(0,1fr)!important}
+ /* (as wide as the screen, 1 : 0.62 as it is drawn, with its title and its views lying on it; the camera over it takes what is left. The founder,
+    29 December 2026: "it's so small, we can't see it properly". It was half as wide) */
+ :root .rd-console .rd-side{grid-template-rows:minmax(0,1fr) min(62vw,66%)!important}
+ :root .rd-console:not(.rd-easy) .rd-analysis>div:first-child{position:absolute!important;z-index:4!important;inset:0 0 auto!important;background:linear-gradient(rgba(8,9,10,.72),rgba(8,9,10,0))!important}
+ :root .rd-console:not(.rd-easy) .rd-model .c3d-bar.wrap{position:absolute!important;z-index:3!important;inset:auto 0 0!important;background:linear-gradient(rgba(8,9,10,0),rgba(8,9,10,.78))!important}
+ :root .rd-console .rd-model .c3d-stage{max-width:max(420px,calc(100cqh*1.613))!important}
  :root .rd-console .rd-analysis{border-radius:0!important;border-inline:0!important}
  :root .rd-console .rd-analysis>div:first-child{font-size:calc(17*var(--u))!important;min-height:calc(48*var(--u))!important}
  :root .rd-console .rd-analysis button{min-height:calc(48*var(--u))!important;min-width:calc(48*var(--u))!important;font-size:calc(17*var(--u))!important}
@@ -184,7 +189,7 @@
  :root .rd-console:is(:not([data-panes="1"]),:has(.rd-controls .controls-row~.controls-row)) .rd-film-row{display:none!important}
  :root .rd-console .rd-controls{gap:calc(8*var(--u))!important;padding-block:calc(8*var(--u)) calc(10*var(--u))!important}
  :root .rd-console:has(.rd-controls .controls-row~.controls-row) .rd-controls [role=slider]{height:calc(56*var(--u))!important}
- :root .rd-console .rd-side{grid-template-rows:minmax(0,1.1fr) minmax(0,1fr)!important}
+ :root .rd-console:not(.rd-easy) .rd-side{grid-template-rows:minmax(0,1fr) min(62vw,64%)!important}
  :root .rd-console:is([data-panes="1"],[data-panes="3"],[data-panes="4"])>.tiles{min-height:36vw!important}
  :root .rd-console:is([data-panes="5"],[data-panes="6"])>.tiles{min-height:54vw!important}
  :root .rd-console[data-panes="1"]:has(.rd-stats)>.tiles{min-height:31vw!important}

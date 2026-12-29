@@ -30,6 +30,16 @@ export const REPLAY = {
   "rc.hole": { en: "{len} without a picture", ru: "{len} без картинки", az: "{len} görüntü olmayıb" },
   "rc.minUnit": { en: "min", ru: "мин", az: "dəq" },
   // no camera on screen records any more
+  "rc.camsStopped": {
+    en: "The cameras stopped sending video at {clock}.",
+    ru: "Камеры не передают видео с {clock}.",
+    az: "Kameralardan görüntü gəlmir. Sonuncu çəkiliş: {clock}.",
+  },
+  "rc.camsSilent": {
+    en: "The cameras are not sending video right now. Please tell the staff.",
+    ru: "Камеры сейчас не передают видео. Сообщите администратору.",
+    az: "Kameralardan hazırda görüntü gəlmir. Zəhmət olmasa, administratora deyin.",
+  },
   "rc.noPicture": { en: "No picture since {clock}", ru: "Нет картинки с {clock}", az: "Görüntü yoxdur, sonuncu: {clock}" },
   "rc.layout": { en: "Camera layout", ru: "Раскладка камер", az: "Kameraların düzülüşü" },
   "rc.allN": { en: "All {n}", ru: "Все {n}", az: "Hamısı {n}" },
@@ -143,7 +153,8 @@ export const REPLAY = {
   "rc.copied": { en: "Copied", ru: "Скопировано", az: "Kopyalandı" },
   "rc.link": { en: "Link", ru: "Ссылка", az: "Link" },
   "rc.tileLoading": { en: "loading", ru: "загрузка", az: "yüklənir" },
-  "rc.tile.none": { en: "Nothing recorded yet", ru: "Пока ничего не записано", az: "Hələ çəkiliş yoxdur" },
+  "rc.tile.none": { en: "Nothing recorded in the last {h} hours", ru: "За последние {h} ч записи нет", az: "Son {h} saatda çəkiliş yoxdur" },
+  "rc.tile.stopped": { en: "This camera stopped at {clock}", ru: "Эта камера не передаёт видео с {clock}", az: "Bu kameradan görüntü gəlmir, sonuncu: {clock}" },
   "rc.tile.reconnect": { en: "reconnecting…", ru: "переподключение…", az: "yenidən qoşulur…" },
   "rc.tile.gap": { en: "no recording at this moment", ru: "в этот момент записи нет", az: "bu anda çəkiliş yoxdur" },
   "rc.badgeReview": { en: "VAR review", ru: "VAR-разбор", az: "VAR yoxlaması" },
@@ -345,14 +356,14 @@ export const REPLAY = {
   "rd.goContact": { en: "Go to contact", ru: "К касанию", az: "Toxunma anına keç" },
   "rd.close3d": { en: "Close 3D", ru: "Закрыть 3D", az: "3D görünüşü bağla" },
   "rd.oneCamShort": {
-    en: "One camera: the ball is an estimate, not always found",
-    ru: "Одна камера: путь мяча примерный, виден не всегда",
-    az: "Bir kamera: topun yolu təxminidir, həmişə tapılmır",
+    en: "The ball is an estimate, not always found",
+    ru: "Путь мяча примерный, виден не всегда",
+    az: "Topun yolu təxminidir, həmişə tapılmır",
   },
   "rd.oneCam": {
-    en: "One camera: the ball's path is an estimate, and it is not always found. For an exact path and the speed, a camera at each end is needed.",
-    ru: "Одна камера: траектория мяча приблизительная, и видна она не всегда. Для точной траектории и скорости нужны камеры с обеих сторон корта.",
-    az: "Bir kamera: topun yolu təxminidir və həmişə tapılmır. Dəqiq yol və sürət üçün kortun hər iki tərəfində kamera lazımdır.",
+    en: "The ball's path is an estimate, and it is not always found.",
+    ru: "Траектория мяча приблизительная, и видна она не всегда.",
+    az: "Topun yolu təxminidir və həmişə tapılmır.",
   },
   // ---- the drawings of a moment, on the picture ----
   "rd.pos.NL": { en: "North, left", ru: "Север, слева", az: "Şimal, sol" },
@@ -393,6 +404,7 @@ export const REPLAY = {
     ru: "Выберите время в пределах записи.",
     az: "Bu çəkilişin daxilində vaxt seçin.",
   },
+  "rd.paneShort": { en: "3D · approximate", ru: "3D · приблизительно", az: "3D · təxmini" },
   "rd.pane": { en: "3D court · Approximate", ru: "3D-корт · Приблизительно", az: "3D kort · Təxmini" },
   "rd.undoDrawing": { en: "Undo drawing", ru: "Отменить рисунок", az: "Son cizgini sil" },
 } satisfies Record<string, Entry>;

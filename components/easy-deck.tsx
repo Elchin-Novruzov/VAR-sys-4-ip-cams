@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Ellipsis, Loader2, Pause, Play, RotateCcw, Smartphone, ZoomIn, ZoomOut } from "lucide-react";
+import { Box, Ellipsis, Loader2, Pause, Play, RotateCcw, Smartphone, ZoomIn, ZoomOut } from "lucide-react";
 import { courtHeaders } from "@/lib/court-screen";
 import { useT } from "@/lib/i18n/client";
 import type { TFn } from "@/lib/i18n/translate";
@@ -11,8 +11,8 @@ import { useMedia, useWhenGone } from "./page-hooks";
 import "./easy-deck.css";
 
 /**
- * THE REPLAY FOR PLAYERS (2026-12-26, the UX review: about forty buttons, and they need five). Last rally again, Pause, Slow, Closer, Save to my
- * phone; the referees' whole deck is behind "More tools", one touch away and one touch back. On a court's own screen and on phones; tablets and
+ * THE REPLAY FOR PLAYERS (2026-12-26, the UX review: about forty buttons, and they need five). Last rally again, Pause, Slow, Closer, 3D (the founder,
+ * 29 December), Save to my phone; the referees' whole deck is behind "More tools", one touch away and one touch back. On a court's own screen and on phones; tablets and
  * computers have the whole deck, as the founder decided. It asks nothing of the player that the whole deck does not: the console
  * (components/replay-console.tsx) does the work, this only draws the keys.
  *
@@ -68,9 +68,10 @@ export function useRallies(court: string, on: boolean, score = ""): Rally[] {
   return list;
 }
 
-/** "12 s ago", "3 min ago". */
+/** "12 s ago", "3 min ago", "2 h ago". */
 export function agoWords(ms: number, t: TFn): string {
   const s = Math.max(0, Math.round(ms / 1000));
+  if (s >= 5400) return t("ez.agoHour", { n: Math.round(s / 3600) });
   return s < 90 ? t("ez.ago", { n: s }) : t("ez.agoMin", { n: Math.round(s / 60) });
 }
 
@@ -79,6 +80,9 @@ export type EasyProps = {
   playing: boolean;
   rate: number;
   closer: boolean;
+  /** The 3D is open; `on3d` is missing where no security camera sees the court. */
+  model: boolean;
+  on3d?: () => void;
   saving: boolean;
   /** It is drawn on the player's own phone. */
   phone: boolean;
@@ -87,6 +91,8 @@ export type EasyProps = {
   chosen: string | null;
   wall: number | null;
   newest: number | null;
+  /** So much later than `newest` is it now: no camera sends any more (ms, else 0). */
+  late: number;
   /** The points one can choose, the newest first. */
   rallies: Rally[];
   onAgain: () => void;
@@ -103,7 +109,7 @@ export type EasyProps = {
 export function EasyDeck(p: EasyProps) {
   const t = useT();
   const off = !p.ready;
-  const [again, ago] = [p.chosen ?? p.again?.rally?.key, (r: Rally) => (p.newest === null ? "" : agoWords(p.newest - r.at, t))];
+  const [again, ago] = [p.chosen ?? p.again?.rally?.key, (r: Rally) => (p.newest === null ? "" : agoWords(p.newest - r.at + p.late, t))];
   /** A round key with its word under it. `full`: what it says to whoever does not see it, where the word is short. */
   const key = (name: string, icon: ReactNode, word: string, press: () => void, more?: { on?: boolean; full?: string; rest?: boolean }) => (
     <button type="button" className={`ez-key ez-${name}`} onClick={press} disabled={more?.rest ?? off} aria-pressed={more?.on} aria-label={more?.full} title={more?.full}>
@@ -133,6 +139,7 @@ export function EasyDeck(p: EasyProps) {
         {key("play", p.playing ? <Pause aria-hidden fill="currentColor" strokeWidth={0} /> : <Play aria-hidden fill="currentColor" strokeWidth={0} />, t(p.playing ? "c.pause" : "c.play"), p.onPlay)}
         {key("slow", <b>{p.rate < 0.5 ? "¼" : "½"}</b>, t("ez.slow"), p.onSlow, { on: p.rate !== 1, full: t(p.rate < 0.5 ? "ez.slower" : "ez.slow") })}
         {key("closer", p.closer ? <ZoomOut aria-hidden strokeWidth={1.7} /> : <ZoomIn aria-hidden strokeWidth={1.7} />, t(p.closer ? "ez.whole" : "ez.closer"), p.onCloser, { on: p.closer })}
+        {p.on3d && key("3d", <Box aria-hidden strokeWidth={1.7} />, "3D", p.on3d, { on: p.model, full: t("rc.moment3d") })}
         {key("save", p.saving ? <Loader2 className="animate-spin" aria-hidden /> : <Smartphone aria-hidden strokeWidth={1.7} />, t(p.saving ? "rc.saving" : p.phone ? "c.save" : "ez.toPhone"), p.onSave, { full: t(p.saving ? "rc.saving" : "ez.save"), rest: off || p.saving })}
         {key("more", <Ellipsis aria-hidden strokeWidth={2.2} />, t("ez.moreShort"), p.onMore, { full: `${t("ez.more")}: ${t("ez.moreWhat")}`, rest: false })}
       </div>
@@ -142,7 +149,7 @@ export function EasyDeck(p: EasyProps) {
 }
 
 /** The minute round the rally as one line to pull: where it lies, and where the picture is. */
-function EasyLine({ again, wall, newest, ready, onDrag }: EasyProps) {
+function EasyLine({ again, wall, newest, late, ready, onDrag }: EasyProps) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
   /** Where the finger holds it (the picture follows a little later). */
@@ -158,8 +165,8 @@ function EasyLine({ again, wall, newest, ready, onDrag }: EasyProps) {
   let to = Math.min(newest, Math.max(at, (again?.to ?? newest) + 8000));
   if (newest - to < 40_000) to = newest;
   if (to - from < 20_000) from = to - 20_000;
-  const began = agoWords(newest - from, t);
-  const ends = newest - to < 3000 ? t("ez.now") : agoWords(newest - to, t);
+  const since = (ms: number) => (newest - ms + late < 3000 ? t("ez.now") : agoWords(newest - ms + late, t));
+  const [began, ends] = [since(from), since(to)];
   const pct = (ms: number) => Math.min(100, Math.max(0, (100 * (ms - from)) / (to - from)));
   const timeAt = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
@@ -190,7 +197,7 @@ function EasyLine({ again, wall, newest, ready, onDrag }: EasyProps) {
         aria-valuemin={0}
         aria-valuemax={Math.round((to - from) / 1000)}
         aria-valuenow={Math.round((at - from) / 1000)}
-        aria-valuetext={newest - at < 3000 ? t("ez.now") : agoWords(newest - at, t)}
+        aria-valuetext={since(at)}
         onKeyDown={key}
         onPointerDown={(e) => {
           if (e.button || !ready) return;

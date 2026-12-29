@@ -1,12 +1,14 @@
 // The rules behind the players' own screens, by themselves, a second, no site and no browser (2026-12-27): where a touched rally begins and which one
 // "Last rally again" plays (lib/touched-points.ts), how long its video is (lib/game-moments.ts), which court is free (lib/court-state.ts), and how this
-// site knows a court's own screen (lib/court-screen.ts). From var-replay run  pnpm exec tsx scripts/checks/easy-replay-check.ts
+// site knows a court's own screen (lib/court-screen.ts); what a camera that
+// stopped still has (lib/replay-player.ts). From var-replay run  pnpm exec tsx scripts/checks/easy-replay-check.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 import { SCREEN_COOKIE, SCREEN_KEY, SCREEN_SCRIPT, screenSlug } from "../../lib/court-screen";
 import { courtNow, hhmm, type PcSaid } from "../../lib/court-state";
 import { allPoints, pointSpans } from "../../lib/game-moments";
+import { CameraPlayer } from "../../lib/replay-player";
 import { courtOf, rallyAgain, touchedRallies } from "../../lib/touched-points";
 
 const GO = 1_798_350_000; // s
@@ -107,4 +109,22 @@ test("the browser's word becomes the cookie, and the page is asked for once more
   assert.deepEqual(early({ kept: "x; path=/evil" }), ["", 0]);
   assert.equal(screenSlug("kort-2"), "kort-2");
   assert.equal(screenSlug("../x"), null);
+});
+
+test("a camera that sends no more: what was deleted since is not offered, though its finished playlist still names it", () => {
+  // three pieces of 10 s, a hole of 20 s before the last one; its clock is 1 s behind the court's
+  const piece = (at: number, start: number) => ({ programDateTime: ms(at), duration: 10, start });
+  const fragments = [piece(0, 0), piece(10, 10), piece(40, 20)];
+  const p = Object.assign(Object.create(CameraPlayer.prototype), { engine: "hls", offsetMs: 1000, oldest: null, rangesCache: null, keptCache: null, hls: { levels: [{ details: { fragments } }] } }) as CameraPlayer;
+  assert.deepEqual(p.ranges(), [[ms(1), ms(21)], [ms(41), ms(51)]]);
+  assert.equal(p.timeAt(ms(5)), 4);
+  p.setOldest(ms(11));
+  assert.deepEqual(p.ranges(), [[ms(11), ms(21)], [ms(41), ms(51)]]);
+  assert.equal(p.timeAt(ms(5)), null, "deleted");
+  assert.equal(p.timeAt(ms(5), true), 10, "the next moment there is");
+  assert.equal(p.wallAt(4), ms(5), "the picture that is still on the screen keeps its time");
+  assert.equal(p.liveEdge(), ms(51));
+  p.setOldest(null);
+  assert.equal(p.ranges().length, 2);
+  assert.equal(p.timeAt(ms(5)), 4);
 });

@@ -21,6 +21,8 @@ export const EASY = {
   "ez.line": { en: "Where the picture is", ru: "Место в записи", az: "Çəkilişin yeri" },
   "ez.ago": { en: "{n} s ago", ru: "{n} сек назад", az: "{n} san əvvəl" },
   "ez.agoMin": { en: "{n} min ago", ru: "{n} мин назад", az: "{n} dəq əvvəl" },
+  "ez.agoHour": { en: "{n} h ago", ru: "{n} ч назад", az: "{n} saat əvvəl" },
+  "ez.turn3d": { en: "Turn the court with your finger", ru: "Поворачивайте корт пальцем", az: "Kortu barmağınızla çevirin" },
   "ez.now": { en: "now", ru: "сейчас", az: "indi" },
   "ez.game": { en: "Game {score}", ru: "Гейм, {score}", az: "Geym, {score}" },
   "ez.set": { en: "Set {score}", ru: "Сет, {score}", az: "Set, {score}" },

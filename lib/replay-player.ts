@@ -196,6 +196,8 @@ export class CameraPlayer {
   private loadEwma: number | null = null;
   private overlap = false;
   private rangesCache: { key: unknown; off: number; ranges: WallRange[] } | null = null;
+  private oldest: number | null = null;
+  private keptCache: { of: Fragment[]; oldest: number; list: Fragment[] } | null = null;
   /** This camera's clock correction (ms, lib/offsets.ts): added to every
    *  recorded time, so cameras of different systems show the same moment.
    *  Every wall-clock value this class returns or takes is on the court clock. */
@@ -385,9 +387,29 @@ export class CameraPlayer {
 
   // ------------------------------------------------------------- timeline
 
-  private fragments(): Fragment[] {
+  /** What the playlist names. */
+  private listed(): Fragment[] {
     const d = this.hls?.levels?.[0]?.details;
     return (d?.fragments as Fragment[] | undefined) ?? [];
+  }
+
+  /** ... and of that what the recorder still has (setOldest). */
+  private fragments(): Fragment[] {
+    const all = this.listed(), end = (f: Fragment) => (f.programDateTime ?? Infinity) + f.duration * 1000 + this.offsetMs;
+    if (this.oldest === null || !all.length || end(all[0]) > this.oldest) return all;
+    if (this.keptCache?.of !== all || this.keptCache.oldest !== this.oldest) {
+      const oldest = this.oldest;
+      this.keptCache = { of: all, oldest, list: all.filter((f) => end(f) > oldest) };
+    }
+    return this.keptCache.list;
+  }
+
+  /** The oldest moment the recorder has of this camera (court clock). A camera that sends no more has a finished playlist, which nobody asks for
+   *  again: hours later it still named what had been deleted since, and the bar led there (29 December 2026). */
+  setOldest(ms: number | null) {
+    if (ms === this.oldest) return;
+    this.oldest = ms;
+    this.rangesCache = null;
   }
 
   private startDate(): number | null {
@@ -402,7 +424,7 @@ export class CameraPlayer {
       const d = this.startDate();
       return d === null ? null : d + t * 1000 + this.offsetMs;
     }
-    const fs = this.fragments();
+    const fs = this.listed();
     const i = lastWhere(fs, (f) => f.start <= t + 1e-4);
     if (i < 0) return null;
     const f = fs[i];

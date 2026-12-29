@@ -38,8 +38,8 @@ body:has(.rd-easy) { background: #08090a; }
 .ez .ez-again:active:not(:disabled) { transform: scale(.985); } .ez .ez-again:focus-visible { border-radius: calc(var(--go) / 2); }
 .ez-again svg { flex: none; width: 1.1em; height: 1.1em; } .ez-again span { text-wrap: balance; }
 
-/* five round keys, each with its word */
-.ez-keys { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); justify-items: center; }
+/* the round keys, each with its word: six, or five where no security camera sees the court (then there is no 3D) */
+.ez-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-items: center; }
 .ez .ez-key { display: grid; justify-items: center; align-content: start; gap: calc(var(--round) * .14); width: 100%; min-width: 0; color: var(--t2); line-height: 1.2; }
 .ez-key i { display: grid; place-items: center; width: var(--round); height: var(--round); border-radius: 50%; background: rgba(244, 244, 241, .1); color: var(--t1); font-style: normal; transition: background .2s, color .2s, transform .12s; }
 .ez-key:active:not(:disabled) i { transform: scale(.94); background: rgba(244, 244, 241, .2); }
@@ -74,6 +74,15 @@ body:has(.rd-easy) { background: #08090a; }
   :root .rd-console.rd-easy .tile-full svg { width: 19px !important; height: 19px !important; stroke-width: 1.7 !important; }
   /* a very small phone: two pictures beside each other, lower than their places: the key stays on its picture */
   @media (max-width: 650px) and (max-height: 600px) { :root .rd-console.rd-easy[data-panes="2"] .tile-full { bottom: max(6px, calc(50% - 14vw + 4px)) !important; right: 6px !important; } }
+  /* the 3D is the second picture: its name lies on it, no line over it and no row of buttons under it (a finger turns it, and its key closes it) */
+  :root .rd-console.rd-easy .rd-side { min-height: 0 !important; }
+  :root .rd-console.rd-easy .rd-analysis, :root .rd-console.rd-easy .rd-stage .rd-wait { border: 0 !important; border-radius: 0 !important; background: var(--ink) !important; }
+  :root .rd-console.rd-easy .rd-analysis > div:first-child { position: absolute !important; z-index: 4 !important; left: 10px !important; top: 10px !important; display: block !important; min-height: 0 !important; padding: .32em .8em !important; border-radius: 99px !important; background: rgba(8, 9, 10, .62) !important; color: var(--t1) !important; font: 500 calc(var(--s) * .93)/1.3 var(--font-inter), system-ui, sans-serif !important; pointer-events: none !important; }
+  :root .rd-console.rd-easy .rd-model .c3d-bar { display: none !important; }
+  :root .rd-console.rd-easy .rd-model .c3d-stage { max-width: max(420px, calc(100cqh * 1.613)) !important; }
+  :root .rd-console.rd-easy .rd-model .c3d-call { left: auto !important; right: 10px !important; top: 10px !important; }
+  :root .rd-console.rd-easy .rd-analysis :is(.rd-outside, .rd-retry) { gap: 14px !important; background: rgba(8, 9, 10, .94) !important; color: var(--t2) !important; font-size: var(--s) !important; }
+  :root .rd-console.rd-easy .rd-analysis :is(.rd-outside, .rd-retry) button { min-height: 48px !important; padding: 0 22px !important; border: 0 !important; border-radius: 99px !important; background: var(--t1) !important; color: var(--ink) !important; font-size: var(--s) !important; font-weight: 600 !important; }
   :root .rd-console.rd-easy .rd-controls { display: block !important; padding: calc(var(--gap) * .5) var(--pad) max(var(--gap), env(safe-area-inset-bottom)) !important; background: none !important; }
 
   /* what has to be said: a dot and the words */
@@ -104,23 +113,32 @@ body:has(.rd-easy) { background: #08090a; }
   /* (two sets are over, or the score says "now": that needs the room of "32 s ago", which the line under the picture says too) */
   .rd-easy .rd-top:has(.cs-chip) .pill:not(.pill-live) { display: none; }
   /* (two pictures touch each other, whatever room is left over) */
-  @layer base { :root .rd-console.rd-easy[data-panes="2"] .tiles { grid-template-rows: repeat(2, minmax(0, 56.25vw)) !important; align-content: center !important; } }
+  @layer base {
+    :root .rd-console.rd-easy[data-panes="2"] .tiles { grid-template-rows: repeat(2, minmax(0, 56.25vw)) !important; align-content: center !important; }
+    :root .rd-console.rd-easy[data-panes="3d"] .tiles { grid-template-rows: minmax(0, 56.25vw) minmax(0, max(62vw, 260px)) !important; align-content: center !important; }
+  }
   .ez-where { left: 12px; max-width: calc(100% - 76px); border-radius: 18px; text-align: left; transform: none; }
+  .rd-analysis .ez-where { left: 50%; max-width: calc(100% - 24px); text-align: center; transform: translateX(-50%); }
+  /* (six words beside each other: the longest is the Russian "Сохранить") */
+  .rd-easy { --word: min(13px, 3.1vw); } .ez-keys { margin-inline: calc(var(--pad) * -.5); }
 }
-@media (max-width: 379px) { .rd-easy { --go: 50px; --round: 44px; --word: 11.5px; --pts: 21px; --gap: 5px; } }
+@media (max-width: 379px) { .rd-easy { --go: 50px; --round: 44px; --pts: 21px; --gap: 5px; } }
 
 /* a phone on its side: the picture, and one row of keys */
 @media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
   .rd-easy { --go: 46px; --round: 44px; --pad: 14px; }
   .ez { flex-direction: row; align-items: center; } .ez-line, .ez-points, .ez-key span { display: none; }
-  .ez .ez-again { flex: 1 1 auto; width: auto; } .ez-keys { flex: none; gap: 10px; }
-  @layer base { :root .rd-console.rd-easy[data-panes="2"] .tiles { grid-template-rows: minmax(0, 28.125vw) !important; } }
+  .ez .ez-again { flex: 1 1 auto; width: auto; } .ez-keys { flex: none; gap: 10px; margin-inline: 0; }
+  @layer base {
+    :root .rd-console.rd-easy[data-panes="2"] .tiles { grid-template-rows: minmax(0, 28.125vw) !important; }
+    :root .rd-console.rd-easy[data-panes="3d"] .tiles { grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)) !important; }
+  }
 }
 
 /* ── a tablet: the last rally again, and the five keys beside it ── */
 @media (min-width: 640px) and (min-height: 521px) {
-  .rd-easy { --pad: 24px; --clock: 34px; --s: 16px; --pts: 32px; --go: 72px; --round: 60px; --word: 14.5px; --gap: 14px; --head: 18px; }
-  .ez { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; column-gap: 28px; } .ez-line, .ez-points { grid-column: 1 / -1; } .ez-points { justify-content: flex-start; gap: 34px; }
+  .rd-easy { --pad: 24px; --clock: 34px; --s: 16px; --pts: 32px; --go: 72px; --round: 60px; --word: min(14.5px, 1.72vw); --gap: 14px; --head: 18px; }
+  .ez { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; column-gap: 24px; } .ez-line, .ez-points { grid-column: 1 / -1; } .ez-points { justify-content: flex-start; gap: 34px; }
   .rd-easy .rd-top > .display { display: none; }
 }
 
@@ -131,13 +149,17 @@ body:has(.rd-easy) { background: #08090a; }
   .ez-line { min-height: calc(48 * var(--u)); } .ez-rail::before, .ez-rail i:not(.ez-head) { height: calc(4 * var(--u)); margin-top: calc(-2 * var(--u)); }
   .ez-points { margin-top: calc(-6 * var(--u)); } .ez .ez-again { margin-bottom: calc(6 * var(--u)); }
   /* a court with one camera: the rest of the glass is theirs, and they are as large as START */
-  .rd-easy[data-cams="1"] { --clock: calc(46 * var(--u)); --go: calc(108 * var(--u)); --round: calc(96 * var(--u)); --word: calc(19 * var(--u)); --gap: calc(30 * var(--u)); --pts: calc(50 * var(--u)); }
+  .rd-easy[data-cams="1"]:not([data-panes="3d"]) { --clock: calc(46 * var(--u)); --go: calc(108 * var(--u)); --round: calc(96 * var(--u)); --word: calc(19 * var(--u)); --gap: calc(30 * var(--u)); --pts: calc(50 * var(--u)); }
   /* (one picture of two: the keys stay where they were, at the lower edge) */
   .rd-easy[data-panes="1"] .ez { justify-content: flex-end; } .rd-easy[data-panes="1"] .ez-line { margin-bottom: auto; }
   @layer base {
     :root .rd-console.rd-easy.rd-easy[data-panes] .tiles { flex: 0 1 auto !important; min-height: 0 !important; height: 56.25vw !important; }
     :root .rd-console.rd-easy.rd-easy:is([data-panes="2"], [data-closer]) .tiles { height: calc(112.5vw + 2px) !important; }
-    :root .rd-console.rd-easy.rd-easy:not([data-panes="1"], [data-panes="2"]) .tiles { flex: 1 1 0 !important; height: auto !important; }
+    :root .rd-console.rd-easy.rd-easy:not([data-panes="1"], [data-panes="2"], [data-panes="3d"]) .tiles { flex: 1 1 0 !important; height: auto !important; }
+    /* (the camera, and under it the 3D as wide as the glass: it is drawn 1 : 0.62. Where the browser's bars take room, the camera gives it) */
+    :root .rd-console.rd-easy.rd-easy[data-panes="3d"] .tiles { height: calc(118.25vw + 2px) !important; grid-template-rows: minmax(0, 1fr) min(62vw, 61%) !important; }
+    :root .rd-console.rd-easy.rd-easy .rd-analysis > div:first-child { left: calc(14 * var(--u)) !important; top: calc(14 * var(--u)) !important; }
+    :root .rd-console.rd-easy.rd-easy .rd-model .c3d-call { right: calc(14 * var(--u)) !important; top: calc(14 * var(--u)) !important; }
     :root .rd-console.rd-easy.rd-easy[data-panes] > .rd-controls { flex: 1 0 auto !important; display: flex !important; flex-direction: column !important; padding: calc(3 * var(--u)) var(--pad) calc(14 * var(--u)) !important; }
     :root .rd-console.rd-easy.rd-easy .rd-controls > .ez { flex: 1 1 auto !important; }
     :root .rd-console.rd-easy.rd-easy .rd-top { padding: 0 var(--pad) calc(10 * var(--u)) !important; }

@@ -2,7 +2,22 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-29, morning (2) — Drawings that keep up with a playing picture (branch `fast`, NOT deployed)
+## 2026-12-29, afternoon — NOT deployed: a 3D key for the players, a 3D as wide as the court's screen, no false "no recording"
+
+Why, and what the founder saw: `padel_analytics/inout/COMMIT_LOG.md`, entry 75. In this project:
+
+- `components/replay-console.tsx`: the leading camera's gap mark is cleared with every step of the clock (it was only ever set and cleared for the ones that follow). A gap is said before "Loading". `open3d()` takes a camera that has this
+  moment: one with a hole took the page 21 s further. `before3d` remembers what was on the screen, and closing the 3D brings it back. `Ui.late`: when no camera sends any more, how long ago the newest picture is. New notes `rc.camsStopped`,
+  `rc.camsSilent`; new tile words `rc.tile.stopped` and `rc.tile.none` with the hours.
+- `lib/replay-player.ts`: `setOldest()`. A finished playlist is never asked for again, so it went on naming pieces the server had deleted.
+- `components/easy-deck.tsx` / `.css`: the sixth key; five where no security camera sees the court. `components/review-desk.tsx`: `plain` = the 3D without its bar and buttons.
+- `components/upright-replay.css`, `easy-deck.css`: the 3D's rows on the court's screen, on phones (never lower than 260 px, where there is room: `court3d.js` draws no lower) and on their side.
+- `public/court-flight.webp` in the place of the drawn svg.
+- Checks: `easy-replay-check.ts` has the deleted minutes, `club-mode-check.mjs` part 25 counts six keys.
+
+## 2026-12-29, morning (2) — DEPLOYED: drawings that keep up with a playing picture
+
+Public `f47252c`, build `QnLMbfd3gP-PXVcdFlIm7`, 13:49; only `web` was replaced (83 s); the way back on the server: the image `infra-web:before-20261229d`.
 
 The founder: the picture went on while the drawings were made, so they were always about seconds that had passed. The figures are in `padel_analytics/inout/COMMIT_LOG.md`, entry 74. In this project:
 

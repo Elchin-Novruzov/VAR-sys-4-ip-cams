@@ -893,7 +893,7 @@ And without a line of its own:
 | `lib/replay-ahead.ts` | the replay's likely next jumps, fetched while the line is free |
 | `components/replay-console.tsx` | Shared clock, multi-camera layouts, transport, save and keyboard controls |
 | `components/review-desk.tsx`, `review-desk.css` | Elapsed match rail, on-demand call analysis, 3D pane, manual ink and projected flight. The rail is the browser's own range input: its line and button have one rule for Chrome and Safari (`-webkit-slider-…`) and one for Firefox (`-moz-range-…`), a change goes into both; after a press it gives the keyboard back to the page (Space, arrows, J) |
-| `public/court-flight.svg`, `CourtFlight` in `components/review-desk.tsx` | The loading illustration: the court is a still picture, the ball and its line are pieces that are only moved and faded (never an animation inside the picture: it paints the whole page again on every frame) |
+| `public/court-flight.webp` (made from `court-flight.svg`: the court's screen drew dark squares into the drawing), `CourtFlight` in `components/review-desk.tsx` | The loading illustration: the court is a still picture, the ball and its line are pieces that are only moved and faded (never an animation inside the picture: it paints the whole page again on every frame) |
 | `components/live-rewind.ts`, `live-station.css`, `lib/live-transport.ts` | Buffered rewind, live layout, replay handoff and shared HLS delay |
 | `components/scrubber.tsx` | Recording filmstrip and zoom controls |
 | `components/zoom-pan.tsx` | Edge double taps, pinch and wheel zoom, pan |

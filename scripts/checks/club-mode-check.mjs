@@ -3477,7 +3477,7 @@ async function fiveKeys() {
   /** What a finger cannot use, or an eye not read: a key off the screen or under something, lower than `least`, words over its edge. */
   const wrong = (page, least) => page.evaluate((least) => {
     const odd = [], keys = [...document.querySelectorAll(".ez-key, .ez-again, .ez-point")].filter((e) => e.offsetParent);
-    if (document.querySelectorAll(".ez-key").length !== 5) odd.push(`${document.querySelectorAll(".ez-key").length} keys`);
+    if (document.querySelectorAll(".ez-key").length !== 6) odd.push(`${document.querySelectorAll(".ez-key").length} keys`);
     if (document.documentElement.scrollWidth > innerWidth) odd.push("slides sideways");
     for (const e of keys) {
       const r = e.getBoundingClientRect(), t = document.createRange(), name = e.innerText.replace(/\s+/g, " ").slice(0, 24);
@@ -3494,7 +3494,7 @@ async function fiveKeys() {
     for (const lang of ["en", "ru", "az"]) {
       const page = await open(NOW, { lang, size: [390, 844] });
       await page.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
-      await table(`a phone (${lang}): five keys, each in reach, its words inside`, [[360, 640], [375, 667], [390, 664], [390, 844], [430, 932], [844, 390]], async (w, h) => { await page.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `five_${lang}_${w}x${h}.png`) }); } return [`${w} x ${h}`, await wrong(page, h < 500 ? 44 : 52)]; });
+      await table(`a phone (${lang}): six keys, each in reach, its words inside`, [[360, 640], [375, 667], [390, 664], [390, 844], [430, 932], [844, 390]], async (w, h) => { await page.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `five_${lang}_${w}x${h}.png`) }); } return [`${w} x ${h}`, await wrong(page, h < 500 ? 44 : 52)]; });
       await page.context().close();
       const screen = await open(NOW, { lang, size: [720, 1280], who: SCREEN });
       await screen.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
