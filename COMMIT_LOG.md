@@ -2,6 +2,11 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
+## 2026-12-29, afternoon (3) — DEPLOYED (16:25): /tv leads to the TV page
+
+`next.config.ts`: `/tv` goes to `/court/tv` (307), before `proxy.ts` asks who is there: whoever is not signed in connects the TV on that page. Until now `/tv` asked for the login and then found no page, and a court's own account landed on START.
+The rest is in `padel_analytics/inout/COMMIT_LOG.md`, entry 78. Checked: a production build, `/tv` signed out and with a court's account.
+
 ## 2026-12-29, afternoon (2) — DEPLOYED (15:40): at the end of a piece the page asks once
 
 `components/review-desk.tsx`: the court computer now makes a 3D up to the last second of a recording (`padel_analytics/inout/COMMIT_LOG.md`, entry 76). While a picture plays towards that end, the page asked for "the next seconds" on every

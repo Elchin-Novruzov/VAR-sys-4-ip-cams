@@ -38,6 +38,11 @@ const nextConfig: NextConfig = {
   // inout/court_web): the two share one origin, so every VAR page gets a baseline -- never framed by another
   // site, no plugins, no <base>, forms only to this site. Scripts are not restricted here (Next's own inline
   // scripts would need nonces); the court pages send their own strict policy.
+  // The TV at a court (the court part's #/tv): the shortest address one can type with a remote. Taken here, before proxy.ts: whoever is not
+  // signed in connects the TV there (29 December 2026)
+  async redirects() {
+    return [{ source: "/tv", destination: "/court/tv", permanent: false }];
+  },
   async headers() {
     return [
       {
