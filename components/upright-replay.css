@@ -27,7 +27,8 @@
  :root .rd-console .rd-tabs button{min-height:calc(56*var(--u))!important;font-size:calc(19*var(--u))!important;padding:0 calc(8*var(--u))!important;white-space:nowrap!important}
  :root .rd-console .rd-top:not(:has(.rd-extras)) .rd-tabs{order:0!important;width:auto!important;margin:0 0 0 auto!important}
  :root .rd-console .rd-top:not(:has(.rd-extras)) .rd-tabs button{flex:none!important}
- :root .rd-console .rd-top:has(.rd-extras) .rd-tabs{order:8!important;width:auto!important;flex:1 1 auto!important;margin:0!important}
+ /* (half a row at least: they stand beside the list of cameras. Two of them fitted beside the clock, and the list had a row for itself) */
+ :root .rd-console .rd-top:has(.rd-extras) .rd-tabs{order:8!important;width:auto!important;flex:1 1 50%!important;margin:0!important}
  :root .rd-console .rd-top:has(.rd-extras) .rd-tabs button{flex:none!important}
  :root .rd-console .rd-extras{order:9!important;width:auto!important;margin:0 0 0 auto!important;padding:0!important;gap:calc(6*var(--u))!important;flex-wrap:nowrap!important}
  :root .rd-console .rd-extras :is(select,button){min-height:calc(56*var(--u))!important;height:calc(56*var(--u))!important;min-width:calc(56*var(--u))!important;width:auto!important;font-size:calc(18*var(--u))!important;max-width:calc(330*var(--u))!important}

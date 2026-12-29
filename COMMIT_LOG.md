@@ -2,7 +2,15 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-29, afternoon (3) — DEPLOYED (16:25): /tv leads to the TV page
+## 2026-12-29, evening — NOT deployed: no "Stats" on a court without line cameras
+
+The founder on the court's screen: "what is that even statistics for in the game, when I click nothing happens". On Premium Court it opened a heading, "Match stats", and one button, "Analytics", for a card that exists only after the night's analysis (`panel` in the drawings;
+what the court computer sends during a game has none). The Drawings switch turns the same card on anyway, the score is in the row below, and the figures of a game are on its own page. So the tab is there only where the cameras make calls (`makesCalls` in `components/replay-console.tsx`), where it has the
+number of points and calls and the drawn video. `club-mode-check.mjs`: a court with no line camera and no call yet offers 2 of the 4, not 3.
+With two tabs left they moved up beside the clock on the court's standing screen, and the list of cameras stood alone: they take half a row at least now (`upright-replay.css`), so both share one.
+Checked: types, eslint, the 49 small checks, a production build at five sizes in three languages, `club-mode-check`.
+
+## 2026-12-29, afternoon (3) — DEPLOYED (16:22): /tv leads to the TV page
 
 `next.config.ts`: `/tv` goes to `/court/tv` (307), before `proxy.ts` asks who is there: whoever is not signed in connects the TV on that page. Until now `/tv` asked for the login and then found no page, and a court's own account landed on START.
 The rest is in `padel_analytics/inout/COMMIT_LOG.md`, entry 78. Checked: a production build, `/tv` signed out and with a court's account.

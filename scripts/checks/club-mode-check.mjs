@@ -1165,9 +1165,9 @@ async function withoutLineCameras(pc, staff) {
     return `${["3D", ...NEED.map((k) => words(k, lang))].filter((w) => has.includes(w)).length} of 4, ${has.includes(words("rc.annotate", lang)) ? "Annotate" : "no Annotate"}, ${menu}`;
   };
   await table("a court without line cameras offers nothing that needs them", [
-    // (court2 has no detector camera and no call yet: its Calls wait for the first one, 2026-12-27)
-    ["nothing said", {}, "4 of 4, Annotate, Highlights", "3 of 4, Annotate, Highlights"],
-    ["one court of three", { court1: false }, "0 of 4, Annotate, Highlights", "3 of 4, Annotate, Highlights"],
+    // (court2 has no detector camera and no call yet: its Calls wait for the first one, 2026-12-27, and so do its Stats, 2026-12-29)
+    ["nothing said", {}, "4 of 4, Annotate, Highlights", "2 of 4, Annotate, Highlights"],
+    ["one court of three", { court1: false }, "0 of 4, Annotate, Highlights", "2 of 4, Annotate, Highlights"],
     ["said to have them", { court1: true, court2: false }, "4 of 4, Annotate, Highlights", "0 of 4, Annotate, Highlights"],
     ["none has", { court1: false, court2: false, court10: false }, "0 of 4, Annotate, none", "0 of 4, Annotate, none"],
   ], async (name, calls, one, two) => {

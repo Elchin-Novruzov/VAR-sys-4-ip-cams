@@ -2863,7 +2863,7 @@ export function ReplayConsole({
     setTools(all);
     if (!screen) HIS.set(DECK_KEY, all ? "all" : "easy");
   };
-  /** A court whose cameras make calls: only there are "0 calls" a number, and the list of them a list. */
+  /** A court whose cameras make calls: only there are "0 calls" a number, the list of them a list, and the statistics something to open. */
   const makesCalls = barCalls.length > 0 || cams.some((c) => c.group === "detector");
   const actions = (
     <div className="rd-actions">
@@ -2949,7 +2949,9 @@ export function ReplayConsole({
         {hasCalls && <div className="rd-tabs" aria-label={T("rc.layout")}>
           {many&&<button aria-pressed={focusNow==="all"&&!modelOpen&&!stats} onClick={()=>choose("all")}><Grid3x2/>{T("rc.allN",{n:here.length})}</button>}
           <button aria-pressed={modelOpen} onClick={()=>{if(modelOpen)closeModel();else open3d();}}><Box/>3D</button>
-          <button aria-pressed={stats} onClick={()=>{leaveModel();setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>
+          {/* (without line cameras it held a heading and a button that did nothing during a game: the score is in the row below,
+              the players' figures are on the game's own page. The founder, 29 December 2026) */}
+          {makesCalls&&<button aria-pressed={stats} onClick={()=>{leaveModel();setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>}
         </div>}
         {(many || choosing) && <div className="rd-extras">
             {choice ? choosing && !fullShown && <CameraButton choice={pick} all={choice} onOpen={()=>{setDrawnOpen(false);setCallList(false);}} /> : <select aria-label={T("rc.chooseCamera")} value={focusNow} onChange={e=>{choose(e.target.value);e.target.blur();}}>
@@ -2985,9 +2987,9 @@ export function ReplayConsole({
       ) : !anyRecording && Object.keys(info).length > 0 && !infoError ? (
         <MomentNote bad text={T("rc.camsSilent")} />
       ) : null}
-      {stats && !bare && <div className="rd-stats">
-        <b>{T("rc.matchStats")}</b>{(makesCalls||gamePoints.length>0)&&<span>{T("rc.nPoints",{n:gamePoints.length})}</span>}
-        {makesCalls&&<span>{T("rc.nCalls",{n:barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length})}</span>}
+      {stats && makesCalls && !bare && <div className="rd-stats">
+        <b>{T("rc.matchStats")}</b><span>{T("rc.nPoints",{n:gamePoints.length})}</span>
+        <span>{T("rc.nCalls",{n:barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length})}</span>
         {gamePoints.filter(p=>wall!==null && p.at<=wall).slice(-1).map(p=><span key={p.n}>{T("rc.afterPoint",{n:p.n,score:p.score})}</span>)}
         {screen ? null : activeGame ? <a href={`${courtSite}/#/game/${encodeURIComponent(activeGame.g.run)}`}>{T("rc.report")}</a>:<a href={`${courtSite}/#/games`}>{T("rc.recorded")}</a>}
         <button aria-pressed={overlays.analytics} onClick={()=>toggleOverlay("analytics")}>{T("rc.analytics")}</button>
