@@ -38,12 +38,16 @@ body:has(.rd-easy) { background: #08090a; }
 .ez .ez-again:active:not(:disabled) { transform: scale(.985); } .ez .ez-again:focus-visible { border-radius: calc(var(--go) / 2); }
 .ez-again svg { flex: none; width: 1.1em; height: 1.1em; } .ez-again span { text-wrap: balance; }
 
-/* the round keys, each with its word: six, or five where no security camera sees the court (then there is no 3D) */
-.ez-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); justify-items: center; }
+/* the round keys, each with its word, in six places (lib/easy-keys.ts). Two keys may share one: which of them is seen depends on whether the picture runs or
+   stands, and the row keeps its height. Without a security camera there is no 3D: seven places then, and the five keys of a running picture stand evenly on them */
+.ez-keys { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); justify-items: center; }
+.ez-keys.no-3d { grid-template-columns: repeat(7, minmax(0, 1fr)); } .ez-key { grid-row: 1; }
+.ez .ez-key { transition: opacity .18s; } .ez .ez-key.is-off { visibility: hidden; opacity: 0; transition: none; }
+.ez :is(.ez-frameback, .ez-frameon) { touch-action: none; }
 .ez .ez-key { display: grid; justify-items: center; align-content: start; gap: calc(var(--round) * .14); width: 100%; min-width: 0; color: var(--t2); line-height: 1.2; }
 .ez-key i { display: grid; place-items: center; width: var(--round); height: var(--round); border-radius: 50%; background: rgba(244, 244, 241, .1); color: var(--t1); font-style: normal; transition: background .2s, color .2s, transform .12s; }
 .ez-key:active:not(:disabled) i { transform: scale(.94); background: rgba(244, 244, 241, .2); }
-.ez-key svg { width: 42%; height: 42%; } .ez-key b { font-size: calc(var(--round) * .4); font-weight: 500; line-height: 1; }
+.ez-key svg { width: 42%; height: 42%; } :is(.ez-back1, .ez-frameback, .ez-frameon, .ez-on1) svg { width: 54%; height: 54%; stroke-width: 1.4; } .ez-key b { font-size: calc(var(--round) * .4); font-weight: 500; line-height: 1; }
 .ez-key span { max-width: 100%; text-wrap: balance; text-align: center; }
 .ez .ez-key[aria-pressed="true"] { color: var(--t1); } .ez-key[aria-pressed="true"] i { background: var(--t1); color: var(--ink); }
 
@@ -128,7 +132,7 @@ body:has(.rd-easy) { background: #08090a; }
 @media (max-height: 520px) and (min-width: 480px) and (orientation: landscape) {
   .rd-easy { --go: 46px; --round: 44px; --pad: 14px; }
   .ez { flex-direction: row; align-items: center; } .ez-line, .ez-points, .ez-key span { display: none; }
-  .ez .ez-again { flex: 1 1 auto; width: auto; } .ez-keys { flex: none; gap: 10px; margin-inline: 0; }
+  .ez .ez-again { flex: 1 1 auto; width: auto; } .ez-keys { flex: none; gap: 10px; margin-inline: 0; } .ez-keys.no-3d { gap: 4px; }
   @layer base {
     :root .rd-console.rd-easy[data-panes="2"] .tiles { grid-template-rows: minmax(0, 28.125vw) !important; }
     :root .rd-console.rd-easy[data-panes="3d"] .tiles { grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr)) !important; }

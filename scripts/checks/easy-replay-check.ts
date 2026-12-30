@@ -1,12 +1,13 @@
 // The rules behind the players' own screens, by themselves, a second, no site and no browser (2026-12-27): where a touched rally begins and which one
 // "Last rally again" plays (lib/touched-points.ts), how long its video is (lib/game-moments.ts), which court is free (lib/court-state.ts), and how this
 // site knows a court's own screen (lib/court-screen.ts); what a camera that
-// stopped still has (lib/replay-player.ts). From var-replay run  pnpm exec tsx scripts/checks/easy-replay-check.ts
+// stopped still has (lib/replay-player.ts), and which keys the row has while the picture runs or stands (lib/easy-keys.ts). From var-replay run  pnpm exec tsx scripts/checks/easy-replay-check.ts
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import vm from "node:vm";
 import { SCREEN_COOKIE, SCREEN_KEY, SCREEN_SCRIPT, screenSlug } from "../../lib/court-screen";
 import { courtNow, hhmm, type PcSaid } from "../../lib/court-state";
+import { Hold, HOLD_AFTER_MS, HOLD_EVERY_MS, keysNow, placeOf } from "../../lib/easy-keys";
 import { allPoints, pointSpans } from "../../lib/game-moments";
 import { CameraPlayer } from "../../lib/replay-player";
 import { courtOf, rallyAgain, touchedRallies } from "../../lib/touched-points";
@@ -85,6 +86,46 @@ test("a court website that names our courts is believed before any name", () => 
   const s = courtNow({ courts: [{ slug: "a", name: "Kort 2", var_court: "court4" }], status: {} }, COURTS[3], COURTS, "court1");
   assert.deepEqual(s, { kind: "free", start: "court/a" });
   assert.equal(hhmm(Date.UTC(2026, 11, 27, 13, 53) / 1000), "17:53");
+});
+
+const row = (stands: boolean, model = false, has3d = true) => keysNow({ stands, model, has3d }).map((k) => `${placeOf(k, has3d)} ${k}`).join(", ");
+
+test("while the picture stands four keys make room for the steps; Closer and Play never move", () => {
+  assert.equal(row(false), "1 closer, 2 slow, 3 3d, 4 play, 5 save, 6 more");
+  assert.equal(row(true), "1 closer, 2 back1, 3 frameback, 4 play, 5 frameon, 6 on1");
+  assert.equal(row(false, false, false), "1 closer, 2 / span 2 slow, 4 play, 5 / span 2 save, 7 more", "no security camera, no 3D: no hole in the row");
+  assert.equal(row(true, false, false), row(true), "the steps need no security camera");
+  // its key is the only way to close the 3D
+  assert.equal(row(true, true), row(false, true));
+  assert.match(row(true, true), /3d/);
+});
+
+test("a picture key: a touch is one step, a held one goes on eight times a second, and its click is not one more", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const hold = new Hold();
+  let n = 0;
+  const step = () => void n++;
+  const click = () => { hold.stop(); if (hold.counts()) step(); };
+  hold.start(step);
+  t.mock.timers.tick(HOLD_AFTER_MS - 1);
+  click();
+  assert.equal(n, 1, "a slow finger");
+  t.mock.timers.tick(5000);
+  assert.equal(n, 1, "let go is let go");
+  hold.start(step);
+  t.mock.timers.tick(HOLD_AFTER_MS);
+  assert.equal(n, 2);
+  for (let i = 0; i < 8; i++) t.mock.timers.tick(HOLD_EVERY_MS);
+  assert.equal(n, 10, "eight in a second");
+  click();
+  assert.equal(n, 10);
+  click();
+  assert.equal(n, 11, "the keyboard's click after it");
+  // the row changed under the finger (the picture plays again), or the page went: no click comes
+  hold.start(step);
+  hold.stop();
+  t.mock.timers.tick(5000);
+  assert.equal(n, 11);
 });
 
 /** The page's first script in a made-up browser: what the cookie is after it, and whether the page is asked for again. */

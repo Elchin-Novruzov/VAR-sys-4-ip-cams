@@ -219,6 +219,8 @@ type Preview = { wall: number; kind: "jump" | "drag"; id: number };
 type Ui = {
   wall: number | null;
   playing: boolean;
+  /** Somebody stopped it (or opened it so): not the moment a playing picture waits for a jump, nor while a finger drags it. */
+  stands: boolean;
   from: number | null;
   until: number | null;
   ranges: WallRange[];
@@ -233,7 +235,7 @@ type Ui = {
   old: boolean;
 };
 
-const EMPTY_UI: Ui = { wall: null, playing: false, from: null, until: null, ranges: [], buffered: [], tiles: {}, live: false, behind: null, late: 0, old: false };
+const EMPTY_UI: Ui = { wall: null, playing: false, stands: false, from: null, until: null, ranges: [], buffered: [], tiles: {}, live: false, behind: null, late: 0, old: false };
 
 /** A running VAR review of one incident. "loop" plays the window again and
  *  again; "rock" plays it forward, then walks it backwards frame by frame
@@ -522,7 +524,9 @@ export function ReplayConsole({
   const [noteClosed, setNoteClosed] = useState<string | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [gen, setGen] = useState(0);
-  const [ui, setUi] = useState<Ui>(EMPTY_UI);
+  // (opened standing: the players' keys are the ones for that from the first look on, components/easy-deck.tsx)
+  const [firstUi] = useState<Ui>(() => ({ ...EMPTY_UI, stands: query.get("paused") === "1" }));
+  const [ui, setUi] = useState<Ui>(firstUi);
   const [rate, setRateState] = useState(1);
   const [focus, setFocusState] = useState<string>("all");
   // the drawn replay of the detector cameras (components/drawn-panel.tsx) in place of the pictures
@@ -719,7 +723,7 @@ export function ReplayConsole({
    *  replaces a preview (onFrame). */
   const viewRef = useRef<(() => void) | null>(null);
   /** What the screen shows (the `ui` state): the tick publishes only what changed. */
-  const uiRef = useRef<Ui>(EMPTY_UI);
+  const uiRef = useRef<Ui>(firstUi);
   const publishedAt = useRef(0);
   const rangesMemo = useRef<{ inputs: WallRange[][]; out: WallRange[] } | null>(null);
   /** Outside the club: the cameras the players were made for last. */
@@ -1264,6 +1268,7 @@ export function ReplayConsole({
     const same =
       sameWall(u.wall, next.wall) &&
       u.playing === next.playing &&
+      u.stands === next.stands &&
       u.live === next.live &&
       u.behind === next.behind &&
       u.late === next.late &&
@@ -1623,6 +1628,7 @@ export function ReplayConsole({
       publish({
         wall: at,
         playing: !!m && (!m.video.paused || waitsForDrawings.current),
+        stands: !wantPlay.current,
         from: ranges.length ? ranges[0][0] : null,
         until,
         ranges,
@@ -3396,6 +3402,7 @@ export function ReplayConsole({
           <EasyDeck
             ready={ready}
             playing={ui.playing}
+            stands={ui.stands}
             rate={rate}
             closer={detail}
             saving={save.status === "saving"}
@@ -3408,6 +3415,8 @@ export function ReplayConsole({
             onAgain={again}
             onRally={chooseRally}
             onPlay={togglePlay}
+            onSecond={nudge}
+            onPicture={step}
             onSlow={() => changeRate(rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1)}
             onCloser={closer}
             model={modelOpen}

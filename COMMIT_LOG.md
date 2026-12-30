@@ -2,7 +2,16 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-29, evening — NOT deployed: no "Stats" on a court without line cameras
+## 2026-12-30 — DEPLOYED in the evening: the players' replay steps by a second and by a picture while the picture stands
+
+The founder: people should be able to move back and to the next seconds. In the players' replay (`easy-deck.tsx`) the row had no steps; only the staff's console had them.
+**While the picture stands** the row is Closer, « 1 s, ‹ 1 frame, Play, 1 frame ›, 1 s ». A frame key held down goes on, about eight pictures a second. With two cameras both go along. Play brings back the usual row: Closer, Slow, 3D, Pause, Save, More.
+**Play has moved from the first to the fourth place**, so that it stands between the steps and stays under the finger that has just stopped the picture. Slow, Save, 3D and More need one touch on Play first while the picture stands; with the 3D open its six keys stay, because its key is the only way to close it.
+Only a stop by hand changes the row: a jump that loads, or a finger that pulls the line while it plays, does not. Which key stands where is decided in `lib/easy-keys.ts`.
+Checked: types, eslint, `easy-replay-check` 12 of 12, `transport-check` 44 of 44, `club-mode-check` part 25 52 of 52 (nine sizes, three languages), all parts 989 of 990. The one that failed is in part 12 ("without club mode nobody is outside", it compares the sizes of two pages); it fails without this change too, each time on another page.
+Not tried on the court's own touch screen, on a real phone, or with a security camera's large pictures.
+
+## 2026-12-29, evening — DEPLOYED 20:56 (public bb629bb, build Btf5wouBdxMBTlex6qZEk): no "Stats" on a court without line cameras
 
 The founder on the court's screen: "what is that even statistics for in the game, when I click nothing happens". On Premium Court it opened a heading, "Match stats", and one button, "Analytics", for a card that exists only after the night's analysis (`panel` in the drawings;
 what the court computer sends during a game has none). The Drawings switch turns the same card on anyway, the score is in the row below, and the figures of a game are on its own page. So the tab is there only where the cameras make calls (`makesCalls` in `components/replay-console.tsx`), where it has the

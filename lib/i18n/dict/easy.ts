@@ -1,6 +1,6 @@
 import type { Entry } from "../translate";
 
-/** What the UX round of 26 December 2026 added for people who see the site for the first time: the replay's five keys (components/easy-deck.tsx),
+/** What the UX round of 26 December 2026 added for people who see the site for the first time: the replay's keys (components/easy-deck.tsx),
  *  the list of the courts, the front door. Words: padel_analytics inout/WORDS_RU_AZ.md; a rally one watches is a розыгрыш, an epizod. */
 export const EASY = {
   "ez.again": { en: "Last rally again", ru: "Последний розыгрыш ещё раз", az: "Son epizodu yenidən göstər" },
@@ -28,6 +28,10 @@ export const EASY = {
   "ez.set": { en: "Set {score}", ru: "Сет, {score}", az: "Set, {score}" },
   "ez.turn": { en: "Turn your phone", ru: "Поверните телефон", az: "Telefonu çevirin" },
   "ez.seconds": { en: "{n} s", ru: "{n} сек", az: "{n} san" },
+  // under the four keys that step while the picture stands: how far (the sign says which way), and the whole of it for whoever does not see the sign
+  "ez.frame": { en: "1 frame", ru: "1 кадр", az: "1 kadr" },
+  "ez.secondBack": { en: "back one second", ru: "назад на одну секунду", az: "bir saniyə geri" },
+  "ez.secondOn": { en: "forward one second", ru: "вперёд на одну секунду", az: "bir saniyə irəli" },
   "ez.keptTill": { en: "We keep the clip, and its link works until {date}.", ru: "Клип хранится у нас, ссылка на него работает до {date}.", az: "Klip bizdə qalır, linki bu tarixə qədər işləyir: {date}." },
   "ez.openClip": { en: "Open the clip", ru: "Открыть клип", az: "Klipi aç" },
   // the court's name over the replay and the live picture (components/court-switch.tsx)

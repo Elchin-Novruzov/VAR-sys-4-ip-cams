@@ -35,8 +35,8 @@
 //   23 nobody leaves the court's screen (Chrome): no link away, no window, no download, no menu at a long press; the whole
 //      glass at a touch, also while one camera is large; as an app it is the game's website, anybody else's is this one
 //   24 the court's standing touch screen: every page of the replay fits it (Chrome)
-//   25 the players' five keys on a phone and on the court's screen, and the way to the whole deck and back (Chrome). All other parts ask for
-//      "More tools" by themselves
+//   25 the players' keys on a phone and on the court's screen, the steps while the picture stands, and the way to the whole deck and back
+//      (Chrome). All other parts ask for "More tools" by themselves
 //
 //   pnpm build
 //   node scripts/checks/club-mode-check.mjs
@@ -3444,18 +3444,25 @@ async function standingScreen() {
   }
 }
 
-/** The players' five keys (components/easy-deck.tsx): on a phone and on the court's own screen, with the points somebody touched there; behind "More
- *  tools" the whole deck, and one touch back. A tablet and a computer have that from the start. SHOTS=<folder> keeps the pictures. */
+/** The players' keys (components/easy-deck.tsx): on a phone and on the court's own screen, with the points somebody touched there; while the picture
+ *  stands four of them are steps; behind "More tools" the whole deck, and one touch back. A tablet and a computer have that from the start. SHOTS=<folder> keeps the pictures. */
 async function fiveKeys() {
   const chrome = await plainChrome();
   if (!chrome) return;
-  const pc = computer("five", {}, {});
+  const pc = computer("five", {}, {}), lines = computer("lines", {}, {});
   const CAM = "court1-north";
-  fs.writeFileSync(pc.at("courts.json"), JSON.stringify({ courts: [{ slug: "court1", name: "Kort 1", club: "Test", retentionHours: 4, cameras: [{ path: CAM, label: "North end", fps: 25, group: "var" }] }] }));
-  const then = Math.floor(Date.now() / 1000) * 1000 - 600_000;
-  fs.rmSync(pc.at("recordings", CAM), { recursive: true, force: true });
-  fs.mkdirSync(pc.at("recordings", CAM));
-  for (let i = 0, first = null; i < 6; i++) { const next = film(pc.at("recordings", CAM), then + i * 20_000, 20, first); first ??= next; }
+  /** The only court of this computer: these cameras, and two minutes they recorded ten minutes ago (from when, ms). */
+  const begins = (on, slug, cams) => {
+    fs.writeFileSync(on.at("courts.json"), JSON.stringify({ courts: [{ slug, name: "Kort 1", club: "Test", retentionHours: 4, cameras: cams.map((c) => ({ path: c, label: c === CAM ? "North end" : `Line camera ${c.at(-1)}`, fps: 25, group: c === CAM ? "var" : "detector" })) }] }));
+    const from = Math.floor(Date.now() / 1000) * 1000 - 600_000;
+    for (const cam of cams) {
+      fs.rmSync(on.at("recordings", cam), { recursive: true, force: true });
+      fs.mkdirSync(on.at("recordings", cam));
+      for (let i = 0, first = null; i < 6; i++) { const next = film(on.at("recordings", cam), from + i * 20_000, 20, first); first ??= next; }
+    }
+    return from;
+  };
+  const then = begins(pc, "court1", [CAM]);
   await pc.start();
   const HERE = `http://127.0.0.1:${PORT.site}`, OWN = "http://192.168.66.20:8080", GAME = "multi_20261227-101500";
   // touched 40, 70 and 78 s after the recording began: the last rally cannot have begun before 60
@@ -3476,8 +3483,8 @@ async function fiveKeys() {
   const goes = (page, from, to) => until(async () => { const n = await second(page); return n >= from && n <= to; }, 5000);
   /** What a finger cannot use, or an eye not read: a key off the screen or under something, lower than `least`, words over its edge. */
   const wrong = (page, least) => page.evaluate((least) => {
-    const odd = [], keys = [...document.querySelectorAll(".ez-key, .ez-again, .ez-point")].filter((e) => e.offsetParent);
-    if (document.querySelectorAll(".ez-key").length !== 6) odd.push(`${document.querySelectorAll(".ez-key").length} keys`);
+    const odd = [], keys = [...document.querySelectorAll(".ez-key, .ez-again, .ez-point")].filter((e) => e.offsetParent && getComputedStyle(e).visibility === "visible");
+    if (keys.filter((e) => e.matches(".ez-key")).length !== 6) odd.push(`${keys.filter((e) => e.matches(".ez-key")).length} keys`);
     if (document.documentElement.scrollWidth > innerWidth) odd.push("slides sideways");
     for (const e of keys) {
       const r = e.getBoundingClientRect(), t = document.createRange(), name = e.innerText.replace(/\s+/g, " ").slice(0, 24);
@@ -3490,21 +3497,102 @@ async function fiveKeys() {
     return odd.join(", ");
   }, least);
   const NOW = `/courts/court1?at=${then + 100_000}&paused=1`;
+  const RUNS = "closer slow 3d play save more", STANDS = "closer back1 frameback play frameon on1";
+  /** The keys one sees, from left to right, and where everything on the page is. */
+  const row = (page) => page.evaluate(() => [...document.querySelectorAll(".ez-key")].filter((e) => getComputedStyle(e).visibility === "visible").sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((e) => /ez-(?!key)(\w+)/.exec(e.className)[1]).join(" "));
+  const places = (page) => page.evaluate(() => [".tiles", ".ez-line", ".ez-points", ".ez-again", ".ez-keys", ".ez-closer", ".ez-play"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? `${s} ${[r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2).join(" ")}` : `${s} -`; }).join(", "));
+  /** The row in its two states at this size: every key in reach, and nothing on the page moves. */
+  const both = async (page, least, shot) => {
+    const said = [], seen = [];
+    for (const want of [STANDS, RUNS]) {
+      if (await until(async () => (await row(page)) === want, 4000) === null) said.push(`the row is ${await row(page)}`);
+      await sleep(250);
+      if (shot) await shot(want === STANDS ? "stands" : "runs");
+      const w = await wrong(page, least);
+      if (w) said.push(`${want === STANDS ? "stands" : "runs"}: ${w}`);
+      seen.push(await places(page));
+      await page.locator(".ez-play").click();
+    }
+    if (seen[0] !== seen[1]) said.push(`something moved: ${seen.join(" / ")}`);
+    return said.join("; ");
+  };
   try {
     for (const lang of ["en", "ru", "az"]) {
       const page = await open(NOW, { lang, size: [390, 844] });
       await page.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
-      await table(`a phone (${lang}): six keys, each in reach, its words inside`, [[360, 640], [375, 667], [390, 664], [390, 844], [430, 932], [844, 390]], async (w, h) => { await page.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `five_${lang}_${w}x${h}.png`) }); } return [`${w} x ${h}`, await wrong(page, h < 500 ? 44 : 52)]; });
+      await table(`a phone (${lang}): six keys, standing and playing, each in reach, its words inside, and nothing moves`, [[360, 640], [375, 667], [390, 664], [390, 844], [430, 932], [844, 390]], async (w, h) => { await page.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) fs.mkdirSync(keep, { recursive: true }); return [`${w} x ${h}`, await both(page, h < 500 ? 44 : 52, keep && ((s) => page.screenshot({ path: path.join(keep, `phone_${lang}_${w}x${h}_${s}.png`) })))]; });
       await page.context().close();
       const screen = await open(NOW, { lang, size: [720, 1280], who: SCREEN });
       await screen.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
-      await table(`the court's own screen (${lang}): the same, for a hand on glass`, [[720, 1280], [720, 1152], [1194, 834]], async (w, h) => { await screen.setViewportSize({ width: w, height: h }); await sleep(250); if (keep) await screen.screenshot({ path: path.join(keep, `five_screen_${lang}_${w}x${h}.png`) }); return [`${w} x ${h}`, await wrong(screen, 60)]; });
+      await table(`the court's own screen (${lang}): the same, for a hand on glass`, [[720, 1280], [720, 1152], [1194, 834]], async (w, h) => { await screen.setViewportSize({ width: w, height: h }); await sleep(250); return [`${w} x ${h}`, await both(screen, 60, keep && ((s) => screen.screenshot({ path: path.join(keep, `screen_${lang}_${w}x${h}_${s}.png`) })))]; });
       await screen.context().close();
     }
 
     // ---- what they do
     const page = await open(NOW, { size: [390, 844] });
     await page.locator(".ez-point").nth(2).waitFor({ timeout: 8000 }).catch(() => {});
+
+    // the steps, while it stands
+    const at = (p) => p.evaluate(() => [...document.querySelectorAll("video")].filter((v) => v.offsetParent && v.readyState >= 2).map((v) => v.currentTime));
+    /** By how much every picture on the page moved, in frames of 1/25 s. */
+    const moved = async (p, press) => { const a = await at(p); await press(); await sleep(700); return (await at(p)).map((x, i) => Math.round((x - a[i]) * 25)).join(); };
+    const tap = (p, name) => moved(p, () => p.locator(`.ez-${name}`).click());
+    const steps = [];
+    await tap(page, "frameon"); // (it opened on the edge of a picture: the first step leads into the middle of the next one)
+    for (const k of ["frameon", "frameon", "frameback", "on1", "back1"]) steps.push(await tap(page, k));
+    check(steps.join(" ") === "1 1 -1 25 -25" && (await row(page)) === STANDS, "a picture on, on and back, a second on and back; it goes on standing", steps.join(" "));
+    const press = async (p, name, ms) => { const b = await p.locator(`.ez-${name}`).boundingBox(); await p.mouse.move(b.x + b.width / 2, b.y + 20); await p.mouse.down(); await sleep(ms); await p.mouse.up(); };
+    const held = await moved(page, () => press(page, "frameback", 1500));
+    // (and a real finger: Chrome has a menu of its own for a long touch)
+    const glassy = await page.context().newCDPSession(page), key = await page.locator(".ez-frameon").boundingBox();
+    const touched = await moved(page, async () => {
+      await glassy.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: key.x + key.width / 2, y: key.y + 20 }] });
+      await sleep(900);
+      await glassy.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: key.x + key.width / 2 + 6, y: key.y + 34 }] });
+      await sleep(600);
+      await glassy.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    });
+    const about8 = (n) => n >= 7 && n <= 11;
+    check(about8(-held) && about8(Number(touched)), "a picture key that is held goes on, about eight in a second, and stops with the finger", `mouse ${held}, finger ${touched}`);
+    const said = await page.locator(".ez-key:not(.is-off)").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label") ?? e.innerText.trim()).join(", "));
+    check(said === "Closer, back one second, back one frame, Play, forward one frame, forward one second", "each says what it does to whoever does not see its sign", said);
+    // nothing but a stop brings them: not a jump that loads, not a finger on the line
+    await page.locator(".ez-play").click();
+    await until(async () => (await row(page)) === RUNS, 4000);
+    await page.evaluate(() => { window.__flash = 0; window.__look = setInterval(() => { if (!document.querySelector(".ez-back1").matches(".is-off")) window.__flash++; }, 15); });
+    await page.locator(".ez-point").first().click();
+    await sleep(900);
+    const rail = await page.locator(".ez-rail").boundingBox();
+    await page.mouse.move(rail.x + rail.width * 0.3, rail.y + rail.height / 2);
+    await page.mouse.down();
+    for (const x of [0.35, 0.4, 0.45]) { await page.mouse.move(rail.x + rail.width * x, rail.y + rail.height / 2); await sleep(150); }
+    await page.mouse.up();
+    await sleep(700);
+    const flash = await page.evaluate(() => { clearInterval(window.__look); return window.__flash; });
+    check(flash === 0 && (await row(page)) === RUNS, "a jump and a pull on the line leave the row of a playing picture alone", String(flash));
+    // the keyboard: a key that goes hands over to Play
+    await page.locator(".ez-slow").focus();
+    await page.keyboard.press("k");
+    const stoodRow = await until(async () => (await row(page)) === STANDS, 4000);
+    await sleep(150);
+    const focus = await page.evaluate(() => document.activeElement?.className ?? "");
+    check(!!stoodRow && /ez-play/.test(focus), "stopped with the keyboard: the steps are there, and it goes on at Play", focus);
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Enter"); // (from anywhere in the picture it stood on into the middle of the next)
+    await sleep(700);
+    const typed = await moved(page, () => page.keyboard.press("Enter"));
+    check(typed === "1", "and the next key is a picture on", typed);
+    // the 3D is closed by its own key: that one stays
+    await page.locator(".ez-play").click();
+    await until(async () => (await row(page)) === RUNS, 4000);
+    await page.locator(".ez-3d").click();
+    await page.locator('.ez-3d[aria-pressed="true"]').waitFor({ timeout: 4000 }).catch(() => {});
+    if (await page.evaluate(() => ![...document.querySelectorAll("video")].every((v) => v.paused))) await page.locator(".ez-play").click();
+    await sleep(500);
+    const model = await row(page);
+    await page.locator(".ez-3d").click();
+    check(model === RUNS && !!(await until(async () => (await row(page)) === STANDS, 4000)), "with the 3D open the row stays, and closing it brings the steps", model);
+
     const named = await page.locator(".ez-point").evaluateAll((all) => all.map((e) => /\d+–\d+/.exec(e.innerText)?.[0]).join());
     check(named === "15–0,15–15,30–15", "the points somebody touched, in the order they were played", named);
     await page.locator(".ez-point").last().click();
@@ -3526,6 +3614,7 @@ async function fiveKeys() {
     const stood = await second(page);
     await sleep(700);
     check((await second(page)) === stood, "Pause stands still");
+    await page.locator(".ez-play").click(); // (Save is there while it plays)
     await page.locator(".ez-save").click();
     const kept = await page.locator("[role=dialog]", { hasText: words("rc.saved") }).waitFor({ timeout: 25_000 }).then(() => true, () => false);
     const clip = pc.clips().map((id) => JSON.parse(fs.readFileSync(pc.at("clips", id, "clip.json"), "utf8")))[0];
@@ -3558,9 +3647,44 @@ async function fiveKeys() {
       check((await deck(p)) === "all" && !(await p.locator(".ez-more, .ez-less").count()), `${what} has the referees' whole deck, and no other`, await deck(p));
       await p.context().close();
     }
+
+    // two cameras, and none of them a security camera
+    await pc.stop();
+    const its = begins(lines, "court9", ["court9-det-a", "court9-det-b"]);
+    await lines.start();
+    const two = await open(`/courts/court9?at=${its + 100_000}&paused=1`, { size: [720, 1280], who: { ...SCREEN, court: "court9" } });
+    await until(() => two.evaluate(() => [...document.querySelectorAll("video")].filter((v) => v.offsetParent && v.readyState >= 2).length === 2), 10_000);
+    await sleep(500);
+    const along = [await row(two)];
+    await tap(two, "frameon");
+    for (const k of ["frameon", "on1", "frameback", "back1"]) along.push(await tap(two, k));
+    check(along.join(" ") === `${STANDS} 1,1 25,25 -1,-1 -25,-25`, "two cameras: both go along, picture by picture", along.join(" "));
+    const x = () => two.locator(".ez-play").boundingBox().then((b) => Math.round(b.x));
+    const was = await x();
+    if (keep) await two.screenshot({ path: path.join(keep, "no3d_stands.png") });
+    await two.locator(".ez-play").click();
+    const five = await until(async () => (await row(two)) === "closer slow play save more", 4000);
+    await sleep(250);
+    if (keep) await two.screenshot({ path: path.join(keep, "no3d_runs.png") });
+    check(!!five && was === (await x()), "without a security camera there is no 3D, and Play stays where it is", `${await row(two)}, ${was} ${await x()}`);
+    await two.context().close();
+    // (seven places on a small phone)
+    for (const lang of ["ru", "az"]) {
+      const small = await open(`/courts/court9?at=${its + 100_000}&paused=1`, { lang, size: [360, 640] });
+      const cut = async () => small.evaluate(() => [...document.querySelectorAll(".ez-key:not(.is-off)")].filter((e) => { const r = document.createRange(); r.selectNodeContents(e.querySelector("span")); const w = r.getBoundingClientRect(), b = e.getBoundingClientRect(); return w.left < b.left - 0.5 || w.right > b.right + 0.5 || e.querySelector("i").offsetWidth > b.width + 0.5; }).map((e) => e.innerText).join());
+      const stands = await cut();
+      if (keep) await small.screenshot({ path: path.join(keep, `no3d_${lang}_360_stands.png`) });
+      await small.locator(".ez-play").click();
+      await until(async () => (await row(small)) === "closer slow play save more", 4000);
+      await sleep(250);
+      if (keep) await small.screenshot({ path: path.join(keep, `no3d_${lang}_360_runs.png`) });
+      check(stands === "" && (await cut()) === "", `and every word is inside its key on a small phone (${lang})`, `${stands} ${await cut()}`);
+      await small.context().close();
+    }
   } finally {
     await chrome.close();
     await pc.stop();
+    await lines.stop();
   }
 }
 
@@ -3578,7 +3702,7 @@ const PARTS = [
   [22, "phones, one camera and the ways through the pages", phonesAndWays],
   [23, "nobody leaves the court's screen", nobodyLeaves],
   [24, "the court's standing touch screen", standingScreen],
-  [25, "the players' five keys", fiveKeys],
+  [25, "the players' keys", fiveKeys],
 ];
 
 /** One part, in its own process: what it found goes to the check that started it. */
