@@ -2,7 +2,60 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-31 — DEPLOYED about 11:20: the Replay page right after START, and names for the line cameras
+## 2026-12-31 — Replay on the court's screen and on phones: the two court cameras as large as they can be (not live yet)
+
+The founder at the court's screen: "The replay videos are kinda small. Maybe we can make them bigger, but only if we can without breaking anything." Since Premium Court has line cameras, its Replay page shows four pictures: four equal ones, two and two, and under them nearly half of the upright screen was empty.
+
+**In the players' replay** (`easy-deck.css`, `[data-inset]`), with exactly two security cameras and at least one line camera, the two that show the court lie one above the other over the whole width, just as on a court without line cameras; on a wide screen beside each other. Each line camera lies small in the upper corner
+of the picture of its own end, with its name, and a touch anywhere on it opens it in full. (Where nobody has said which side is left, its name there is only "Glass", not "Glass · North end": the picture under it says the rest.)
+
+| One court picture, wide x high | before | now |
+|---|---|---|
+| the court's upright screen, 720 x 1280 | 345 x 194 | 714 x 402 |
+| a phone, 412 x 839 | 205 x 115 | 412 x 232 |
+| a phone with the browser's bars, 390 x 664 | 194 x 109 | 261 x 147 |
+| a phone on its side, 844 x 390 | 238 x 134 | 421 x 237 |
+| a tablet that is a court's screen, 1180 x 820 | 395 x 222 | 589 x 332 |
+| the same, standing | 409 x 230 | 700 x 394 |
+
+- **Which line camera lies where** (`spotsOf`, `lib/glass.ts`): the court's computer says which glass each camera stands at, and the end of that side has the name of a security camera ("North end"). Before the first of that is known, each goes to the half that has none yet. Two at one end take its two corners and are a fifth smaller.
+- **How small:** 25 % of the picture's width on large screens, 28 % on phones. Measured on Premium Court's two cameras: so no part of the court lies under it. At a third of the width it hid whoever stood on the far side of the net beside the glass.
+- The line cameras begin some seconds after START. The two large pictures, the line and the keys do not move when they come.
+- The one that made the call has a white name; the words for it have no room there and stand on it in full. Without a picture its small one says why, under the name ("This camera stopped at ...").
+
+**As before:** a picture in full, Closer, the 3D, everything behind "More", tablets and computers with the whole deck, every other number of cameras (one; two; one security camera with line cameras; three security cameras; three line cameras at one glass), and a phone held upright with 600 px of height or less, where the two would hardly be larger.
+
+**The last point in the row was cut off at the edge of the screen ("GAM...").** For a game with line cameras the court's computer sends its own English line for a point, "GAME [1]-0". The row now says "geym 1–0" / "гейм 1–0" / "game 1–0", the word small before the number (`plainScore`, `rallyName` in `lib/touched-points.ts`),
+and a saved clip is called "Geym, 1–0", not "Geym, GAME [1]-0". The gaps between the points may shrink to 8 px, so four of them fit down to a width of 320.
+
+Checked: types, eslint, eight offline checks (100 tests; new in them: where each picture lies in `glass-names-check.ts`, the words of a point in `easy-replay-check.ts`), and a production build (fNgbNAgpapo1ty1o1xw9J) on the practice site with the game kept from 29 December:
+the upright screen in three languages, also with the browser's bars, four phones, a phone on its side, tablets, a laptop; one to six cameras; a finger at three places of each small picture at four sizes (it opens in full, and afterwards every picture is back in its place to the pixel);
+the end of a game, when only the security cameras go on. Not tried: the court's own touch screen, a real phone, Safari.
+
+**A line camera opened in full on the court's screen** left black at both sides, its arrows hung half outside the picture, and the switch "120 fps" lay on one of them. It fills the whole width now (648 x 405 before, 720 x 450 now: its picture is higher than a security camera's; `data-one`), and with the players' keys the switch is not there any more
+(the finer picture comes by itself as before); behind "More" it is. Parts 22 and 25 of the browser check once more on that build (tyHVXUj2GAuJa5Y3TG6LD): 172 checks, none failed.
+
+**What a fresh reader found in it, repaired** (four things; a second one could not disprove any):
+- Both security cameras away from this moment (it happened in the founder's game of this morning): the two large places were black, and the game was only in the two small pictures. When neither of them has anything for a minute around the moment, or the browser cannot show them, the four share the room evenly again (`showsNothing` in `lib/glass.ts`, with its test in `glass-names-check.ts`).
+- Two line cameras at one end, on a phone: a small picture without a recording of this moment showed its last one, bright and without a word. It is dark now; the words are there when it is opened.
+- Two line cameras at one end had the same name ("Glass" twice, or cut off on a phone). They are "Glass 1" and "Glass 2" / "Стекло 1" / "Şüşə 1" (`smallName`).
+- On a very low phone, where the four are of one size, the line cameras had the short name and no words. There they have the whole name and the words again.
+
+Seen on the way: with all the buttons, a point of a game with line cameras was called "GAME [1]-0" in every language. It is "Game 1–0" / "Гейм, 1–0" / "Geym, 1–0" there too, as on the players' keys (`pointScore`).
+
+Looked at with six cameras, with a gap, with both security cameras stopped, and with both off for three minutes and back again. Parts 22 and 25 of the browser check on the last build (PSyEzMwY-M8yEzaTd69Sv, with the score of a point in the visitor's language): 172 checks, none failed.
+
+`club-mode-check.mjs`, all 25 parts on that build: 999 checks, none failed (each part's last run; the parts ran one by one, between other work on the computer).
+New in part 25: two court cameras and two line cameras on the court's screen, a tablet and four phone sizes: the two large, the others in their corners, each in full at a touch and everything back in its place; behind "More" four of one size.
+The check had last run on 30 December and did not know what this morning's version (live since 11:13) does. The pages are right, the check was repaired: the line "The cameras stopped sending video" comes two seconds after the page, and the picture makes room for it (part 25);
+a camera without a recording stands in the list but cannot be chosen (22), and outside the club it is not offered at all (12, 22).
+The one step of part 12 that failed now and then since 30 December compared the lengths of two pages. Next cuts a page into pieces by the moment and sends the title with the head or after it; the check compares what the page is drawn from now, and passed eight times in a row.
+
+## 2026-12-31 — The front door says how somebody new gets a page (not live yet)
+
+Under "My page": "No page yet? The same button makes one." A new player looked for "register" and found only a login for the staff. A wrong password in the staff's fields now adds "If you play here, use My page".
+
+## 2026-12-31 — DEPLOYED 11:13 (public 36e0a39, build j7xxjUtDziFC5Ubcqd-59): the Replay page right after START, and names for the line cameras
 
 On the founder's word, together with the court website of the same day (it sends the names). Way back: `padel_analytics/inout/ops/golive/replay_site.py back 44c108d`.
 

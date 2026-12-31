@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { TFn } from "@/lib/i18n/translate";
 import { teamName } from "@/lib/team-name";
+import { pointScore } from "@/lib/touched-points";
 import { useCourtSite, useSiteMode } from "./site-mode";
 
 /** A call or a point of the court PC's marks (lib/marks.ts) on the console's court clock: `at` = its time on
@@ -185,7 +186,7 @@ export function PointsStrip({
               <span className="max-[479px]:hidden">{teamName(cur.team_name, cur.team, t)}</span>
               <span className="min-[480px]:hidden">{teamName(cur.team_name, cur.team, t, true)}</span>{" "}
               <span className="muted max-[479px]:!hidden">· {pointText(cur, t)} ·</span>{" "}
-              <span className="font-semibold tabular-nums">{cur.score}</span>
+              <span className="font-semibold tabular-nums">{pointScore(cur, t)}</span>
             </span>
           </>
         ) : (

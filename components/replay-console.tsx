@@ -72,7 +72,7 @@ import { CannotShow } from "./cannot-show";
 import { cannotShow } from "@/lib/video-format";
 import { StandStill } from "@/lib/stand-still";
 import { gameHere, HIS, keptWith, type Kept } from "@/lib/kept";
-import { glassNames } from "@/lib/glass";
+import { glassNames, showsNothing, smallName, spotsOf } from "@/lib/glass";
 import { useStayAwake } from "@/lib/stay-awake";
 import { DrawnPanel } from "./drawn-panel";
 import { OverlayCanvas } from "./overlay-canvas";
@@ -83,7 +83,7 @@ import "./review-desk.css";
 import "./upright-replay.css";
 import { useScoreSheet } from "./court-score";
 import { agoWords, EasyDeck, usePhone, useRallies } from "./easy-deck";
-import { rallyAgain, type Rally } from "@/lib/touched-points";
+import { plainScore, pointScore, rallyAgain, rallyName, type Rally } from "@/lib/touched-points";
 import { CourtSwitch } from "./court-switch";
 import { layOnItsSide, TurnHint } from "./turn-hint";
 import { KeepSheet } from "./keep-sheet";
@@ -2132,7 +2132,7 @@ export function ReplayConsole({
     endReview();
     leaveContactSpeed();
     seekWall(p.start, true);
-    showStinger("rc.stPoint", `${teamName(p.team_name, p.team, T)} · ${p.score}`, { n: p.n });
+    showStinger("rc.stPoint", `${teamName(p.team_name, p.team, T)} · ${pointScore(p, T)}`, { n: p.n });
   };
   /** Stop on a call's contact frame; paused there, its verdict shows (verdictNow). At 1× the speed goes to 0.25×,
    *  so Play goes on slowly past the contact; a speed the referee chose stays (UX C140). */
@@ -2644,6 +2644,10 @@ export function ReplayConsole({
   const badge = reviewMode ? T("rc.badgeReview") : atLive ? T("c.live") : T("c.replay");
   const fullShown = fullCam !== null && shownCams.some((c) => c.path === fullCam);
   const gridClass = gridFor(fullShown ? 1 : shownCams.length);
+  // (the players' keys: the two that show the court as large as they can be, the line cameras small on them; easy-deck.css [data-inset])
+  // (not while neither of the two has a picture: then the line cameras are all there is of the game)
+  const courtGone = shownCams.filter((c) => c.group !== "detector").every((c) => showsNothing(ui.tiles[c.path], info[c.path]?.ranges, wall));
+  const spots = easy && !modelOpen && !fullShown && !courtGone ? spotsOf(shownCams, markGames) : null;
 
   // ---- why nothing is drawn: a line under the top strip while a switch is on and the moment on screen has
   // nothing to draw (2026-12-07: "I clicked and nothing happened"), with the one tap that fixes it ----
@@ -2900,7 +2904,7 @@ export function ReplayConsole({
   // ---- the players' six keys (components/easy-deck.tsx) ----
   const touched = useRallies(court.slug, easy && barPoints.length === 0, score.played);
   const rallies = useMemo<Rally[]>(() => {
-    const all = barPoints.length ? barPoints.map((p) => ({ key: `${p.run}:${p.n}`, from: p.start, at: p.at, team: p.team, score: p.score, ended: p.ended })) : touched;
+    const all = barPoints.length ? barPoints.map((p) => ({ key: `${p.run}:${p.n}`, from: p.start, at: p.at, team: p.team, score: plainScore(p.score), ended: p.ended })) : touched;
     return all.filter((r) => (ui.from === null || r.from >= ui.from) && (ui.until === null || r.at <= ui.until + 5000));
   }, [barPoints, touched, ui.from, ui.until]);
   const againAt = rallyAgain({ chosen: rally, opened, exact: !!opened?.exact, rallies, oldest: ui.from });
@@ -2960,9 +2964,7 @@ export function ReplayConsole({
     const r = againAt && w >= againAt.from - 3000 && w <= againAt.to + 12_000 ? againAt : null;
     if (!r) return void saveMoment("", ROUND, w);
     const to = r.to + RALLY_AFTER_MS;
-    const s = r.rally;
-    const label = !s?.score ? "" : s.ended === "game" ? T("ez.game", { score: s.score }) : s.ended ? T("ez.set", { score: s.score }) : s.score;
-    void saveMoment(label, { before: r.to - Math.max(r.from, to - CLIP_MAX_MS), after: RALLY_AFTER_MS }, r.to);
+    void saveMoment(rallyName(r.rally, T), { before: r.to - Math.max(r.from, to - CLIP_MAX_MS), after: RALLY_AFTER_MS }, r.to);
   };
   /** The other deck, and what belongs to the one that goes. */
   const deck = (all: boolean) => {
@@ -3003,9 +3005,12 @@ export function ReplayConsole({
       data-plays={ui.playing && !atLive ? "" : undefined}
       // how many pictures share the page (upright-replay.css: the court's standing screen gives the keys what they leave)
       data-panes={fullShown ? 1 : modelOpen ? "3d" : shownCams.length}
+      // (a line camera's picture is higher than a security camera's, 8:5: in full it gets that height, easy-deck.css)
+      data-one={fullShown && cams.some((c) => c.path === fullCam && c.group === "detector") ? "line" : undefined}
       // (the players' keys: how many cameras the court has, and whether one of them is looked at closer; easy-deck.css)
       data-cams={here.length}
       data-closer={easy && detail ? "" : undefined}
+      data-inset={spots ? "" : undefined}
       // (not known before the scripts run on a phone: the style sheet leaves the deck's place empty until then)
       data-deck={awake || screen ? (easy ? "easy" : "all") : undefined}
       className={`console rd-console ${easy?"rd-easy":""} ${modelOpen?"rd-has-model":""} ${bare?"rd-bare":""} flex flex-col overflow-y-auto select-none ${covers ? "fixed inset-0 z-[60]" : ""}`}
@@ -3106,7 +3111,7 @@ export function ReplayConsole({
       {stats && makesCalls && !bare && <div className="rd-stats">
         <b>{T("rc.matchStats")}</b><span>{T("rc.nPoints",{n:gamePoints.length})}</span>
         <span>{T("rc.nCalls",{n:barCalls.filter(c=>!activeGame||c.run===activeGame.g.run).length})}</span>
-        {gamePoints.filter(p=>wall!==null && p.at<=wall).slice(-1).map(p=><span key={p.n}>{T("rc.afterPoint",{n:p.n,score:p.score})}</span>)}
+        {gamePoints.filter(p=>wall!==null && p.at<=wall).slice(-1).map(p=><span key={p.n}>{T("rc.afterPoint",{n:p.n,score:pointScore(p,T)})}</span>)}
         {screen ? null : activeGame ? <a href={`${courtSite}/#/game/${encodeURIComponent(activeGame.g.run)}`}>{T("rc.report")}</a>:<a href={`${courtSite}/#/games`}>{T("rc.recorded")}</a>}
         <button aria-pressed={overlays.analytics} onClick={()=>toggleOverlay("analytics")}>{T("rc.analytics")}</button>
         {!!detectorHere.length && <button aria-pressed={drawnOpen} onClick={()=>{
@@ -3318,6 +3323,7 @@ export function ReplayConsole({
           const isFull = fullCam === cam.path;
           const shown = shownIn(focusNow, cam) && isHere(cam, info);
           const ov = shown ? overlayOf(cam.path) : undefined;
+          const spot = spots?.get(cam.path);
           const getPlayer = () => players.current[cam.path];
           return (
             <div
@@ -3325,6 +3331,9 @@ export function ReplayConsole({
               ref={(el) => {
                 tileRefs.current[cam.path] = el;
               }}
+              data-half={spot?.half}
+              data-small={spot?.small}
+              data-two={spot?.two ? "" : undefined}
               className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
               style={{ background: "#000", border: isFull || easy ? "none" : "1px solid var(--line)", order: half(cam.path) === 1 ? 1 : undefined }}
             >
@@ -3407,7 +3416,8 @@ export function ReplayConsole({
                 </label>
               ) : (
                 <div className="absolute left-2 top-2 tile-label pointer-events-none">
-                  {nameOf(cam)}
+                  {/* (a small one has a short name; where the four share the room evenly, on a very low phone, the whole one: easy-deck.css) */}
+                  {spot?.small ? <><span className="tile-near">{camLabel(lang, smallName(called(cam).label, spot))}</span><span className="tile-far">{nameOf(cam)}</span></> : nameOf(cam)}
                   <span className="tile-extra">{rateOf(cam, isFull)}</span>
                   {align.open && align.camera === cam.path ? ` · ${T("rc.aligning")}` : ""}
                   {/* (one label, not two: a second one under the name lay over it on the court's upright screen, where names are larger) */}
@@ -3420,7 +3430,8 @@ export function ReplayConsole({
                   {verdictBody}
                 </div>
               )}
-              {isFull && cam.group === "detector" && (
+              {/* (the players' keys have no switch for it: on the court's own screen it lay on the arrow to the next camera) */}
+              {isFull && !easy && cam.group === "detector" && (
                 <HiFpsPill on={hifpsOn} status={hifps?.path === cam.path ? hifps.status : null} onToggle={toggleHifps} />
               )}
               <button

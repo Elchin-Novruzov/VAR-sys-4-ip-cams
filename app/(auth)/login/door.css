@@ -80,6 +80,14 @@
   min-height: 3.5rem;
   font-size: 1.0625rem;
 }
+.door-new {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
 
 .door-work {
   display: grid;
@@ -213,6 +221,9 @@
   }
   .door-words p {
     font-size: 1.375rem;
+  }
+  .door-new {
+    font-size: 1.1875rem;
   }
   .door-work h2 + p,
   .stage .door-work .alert {

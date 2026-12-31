@@ -7,7 +7,7 @@ import { Hold, keysNow, placeOf, type EasyKey } from "@/lib/easy-keys";
 import { useT } from "@/lib/i18n/client";
 import type { TFn } from "@/lib/i18n/translate";
 import { gameWatched } from "@/lib/kept";
-import { courtOf, touchedRallies, type Rally } from "@/lib/touched-points";
+import { courtOf, rallyName, touchedRallies, type Rally } from "@/lib/touched-points";
 import { useMedia, useWhenGone } from "./page-hooks";
 import "./easy-deck.css";
 
@@ -152,7 +152,9 @@ export function EasyDeck(p: EasyProps) {
         <div className="ez-points no-scrollbar" role="group" aria-label={t("ez.earlier")}>
           {/* (the oldest first, as on the line over them) */}
           {[...p.rallies].reverse().map((r) => (
-            <button key={r.key} type="button" className={`ez-point${r.team ? ` is-${r.team.toLowerCase()}` : ""}`} aria-pressed={again === r.key} aria-label={`${r.score || t("ez.earlier")}, ${ago(r)}`} onClick={() => p.onRally(r)} disabled={off}>
+            <button key={r.key} type="button" className={`ez-point${r.team ? ` is-${r.team.toLowerCase()}` : ""}`} aria-pressed={again === r.key} aria-label={`${rallyName(r, t) || t("ez.earlier")}, ${ago(r)}`} onClick={() => p.onRally(r)} disabled={off}>
+              {/* (a game or a set that ended with it: its number is another kind of number) */}
+              {r.score && r.ended && <i>{t(r.ended === "game" ? "ez.gameWord" : "ez.setWord")}</i>}
               <b>{r.score || "·"}</b>
               <small>{ago(r)}</small>
             </button>

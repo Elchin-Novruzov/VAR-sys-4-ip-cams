@@ -27,10 +27,10 @@ body:has(.rd-easy) { background: #08090a; }
 .ez-rail:focus-visible .ez-head { box-shadow: 0 0 0 5px rgba(244, 244, 241, .25); }
 
 /* the points one can choose: only numbers, as the minutes on START */
-.ez-points { display: flex; justify-content: space-between; gap: 18px; overflow-x: auto; }
+.ez-points { display: flex; justify-content: space-between; gap: 8px; overflow-x: auto; }
 .ez .ez-point { flex: none; display: flex; align-items: baseline; gap: .4em; color: var(--t3); transition: color .2s; }
 .ez-point b { font-size: var(--pts); font-weight: 400; line-height: 1.25; letter-spacing: -.04em; }
-.ez-point small { display: none; font-size: var(--s); color: var(--t2); white-space: nowrap; }
+.ez-point small { display: none; font-size: var(--s); color: var(--t2); white-space: nowrap; } .ez-point i { font-style: normal; }
 .ez .ez-point[aria-pressed="true"] { color: var(--t1); } .ez-point[aria-pressed="true"] b { font-weight: 500; }
 
 /* the last rally again */
@@ -158,8 +158,9 @@ body:has(.rd-easy) { background: #08090a; }
   .rd-easy[data-panes="1"] .ez { justify-content: flex-end; } .rd-easy[data-panes="1"] .ez-line { margin-bottom: auto; }
   @layer base {
     :root .rd-console.rd-easy.rd-easy[data-panes] .tiles { flex: 0 1 auto !important; min-height: 0 !important; height: 56.25vw !important; }
-    :root .rd-console.rd-easy.rd-easy:is([data-panes="2"], [data-closer]) .tiles { height: calc(112.5vw + 2px) !important; }
-    :root .rd-console.rd-easy.rd-easy:not([data-panes="1"], [data-panes="2"], [data-panes="3d"]) .tiles { flex: 1 1 0 !important; height: auto !important; }
+    :root .rd-console.rd-easy.rd-easy:is([data-panes="2"], [data-closer], [data-inset]) .tiles { height: calc(112.5vw + 2px) !important; }
+    :root .rd-console.rd-easy.rd-easy[data-panes][data-one="line"]:not([data-closer]) .tiles { height: 62.5vw !important; }
+    :root .rd-console.rd-easy.rd-easy:not([data-panes="1"], [data-panes="2"], [data-panes="3d"], [data-inset]) .tiles { flex: 1 1 0 !important; height: auto !important; }
     /* (the camera, and under it the 3D as wide as the glass: it is drawn 1 : 0.62. Where the browser's bars take room, the camera gives it) */
     :root .rd-console.rd-easy.rd-easy[data-panes="3d"] .tiles { height: calc(118.25vw + 2px) !important; grid-template-rows: minmax(0, 1fr) min(62vw, 61%) !important; }
     :root .rd-console.rd-easy.rd-easy .rd-analysis > div:first-child { left: calc(14 * var(--u)) !important; top: calc(14 * var(--u)) !important; }
@@ -170,10 +171,54 @@ body:has(.rd-easy) { background: #08090a; }
     :root .rd-console.rd-easy.rd-easy .tile-label { left: calc(14 * var(--u)) !important; top: calc(14 * var(--u)) !important; }
     :root .rd-console.rd-easy.rd-easy .tile-full { right: calc(12 * var(--u)) !important; bottom: calc(12 * var(--u)) !important; width: calc(56 * var(--u)) !important; height: calc(56 * var(--u)) !important; }
     :root .rd-console.rd-easy.rd-easy .tile-full svg { width: calc(24 * var(--u)) !important; height: calc(24 * var(--u)) !important; }
+    /* (the line under two pictures is as low as the two leave it; upright-replay.css has it higher under four) */
+    :root .rd-console.rd-easy.rd-easy[data-inset] .rd-controls [role="slider"] { height: calc(46 * var(--u)) !important; }
   }
   .ez-where { padding: .7em 1.3em; font-size: calc(22 * 100vw / 720); }
   /* (the score, the calls, the drawings and the pen beside it: the sign alone) */
   .rd-console .rd-actions:has(.cs-chip):has(> :nth-child(5)) .ez-less span { display: none; }
+}
+
+/* ── two security cameras and line cameras (lib/glass.ts spotsOf; 31 December 2026, the founder at the court's screen: "the replay videos are kinda small") ──
+   The court twice, as on a court with two cameras: one above the other, on a wide screen beside each other. Each line camera lies small in the upper corner of
+   the picture of its own end, and a touch anywhere on it opens it in full. How small: measured on Premium Court's two cameras, so that no part of the court is
+   under it (at a third of the width it hid whoever stood on the far side of the net beside the glass). Not on a very low phone: there the four share the room evenly, as they did */
+@media (orientation: landscape), (min-height: 601px) {
+  .rd-easy { --one: 28vw; }
+  .rd-easy .tile { --small: var(--one); } .rd-easy .tile[data-two] { --small: calc(var(--one) * .78); }
+  @layer base {
+    :root .rd-console.rd-easy[data-inset] .tiles { grid-template: repeat(2, minmax(0, 56.25vw)) / minmax(0, 1fr) !important; align-content: center !important; }
+    :root .rd-console.rd-easy[data-inset] .tile { grid-area: 1 / 1 !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-half="2"] { grid-area: 2 / 1 !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-small] { z-index: 5 !important; place-self: start end !important; width: var(--small) !important; height: calc(var(--small) / 1.6) !important; background: var(--ink) !important; box-shadow: 0 0 0 calc(var(--s) / 6) var(--ink) !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-small="left"] { place-self: start !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-two] .tile-label { left: calc(var(--small) + var(--s) * .9) !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-small] .tile-label { z-index: 1 !important; left: calc(var(--s) * .3) !important; top: calc(var(--s) * .3) !important; max-width: calc(100% - var(--s) * .6) !important; padding: .32em .5em !important; font-size: calc(var(--s) * .8) !important; }
+    /* (the one that made the call has a white name: the words for it have no room there) */
+    :root .rd-console.rd-easy[data-inset] .tile[data-small]:has(.tile-called) .tile-label { background: var(--t1) !important; color: var(--ink) !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-small] .tile-full { inset: 0 !important; width: 100% !important; height: 100% !important; border-radius: 0 !important; background: none !important; outline-offset: -4px !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-small] .tile-full:active { background: rgba(244, 244, 241, .14) !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-small] .tile-full svg { position: absolute !important; right: calc(var(--s) * .45) !important; bottom: calc(var(--s) * .45) !important; width: var(--s) !important; height: var(--s) !important; stroke-width: 2 !important; filter: drop-shadow(0 0 2px #08090a) !important; }
+  }
+  .rd-easy[data-inset] .tile[data-small] :is(.tile-extra, .tile-called, .tile-badge, .tile-far) { display: none; }
+  .rd-easy[data-inset] .tile[data-small] .tile-near { display: inline; }
+  /* (what it says without a picture, and the ring while one comes: under its name, and no sign to enlarge it) */
+  .rd-easy[data-inset] .tile[data-small]:has(> .place-items-center) .tile-full svg { display: none; }
+  .rd-easy[data-inset] .tile[data-small] > .place-items-center { padding: calc(var(--s) * 1.85) 4px 0; font-size: calc(var(--s) * .72); line-height: 1.2; }
+  .rd-easy[data-inset] .tile[data-small] > .place-items-center > .rounded-full { width: calc(var(--s) * 1.3); height: calc(var(--s) * 1.3); border-width: 2px; }
+  /* (always the whole picture, however large somebody made it in full) */
+  .rd-easy[data-inset] .tile[data-small] > :first-child > :first-child { transform: none !important; }
+  /* (two at one end on a phone: no room for a sentence. The old picture under it stays dark, so nobody takes it for this moment; in full the words are there) */
+  @media (max-width: 639px), (max-height: 500px) { .rd-easy[data-inset] .tile[data-small][data-two] > .place-items-center:not(:has(.rounded-full)) { font-size: 0; } }
+}
+.tile-near { display: none; }
+@media (min-width: 640px) and (orientation: portrait) { .rd-easy { --one: 25vw; } }
+@media (orientation: landscape) {
+  .rd-easy { --one: 14vw; }
+  @layer base {
+    :root .rd-console.rd-easy[data-inset] .tiles { grid-template: minmax(0, 28.125vw) / repeat(2, minmax(0, 1fr)) !important; }
+    :root .rd-console.rd-easy[data-inset] .tile[data-half="2"] { grid-area: 1 / 2 !important; }
+  }
 }
 @media (prefers-reduced-motion: reduce) { .rd-easy *, .screen-bar * { transition: none !important; animation: none !important; } }
 

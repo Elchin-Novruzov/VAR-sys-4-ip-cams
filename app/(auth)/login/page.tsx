@@ -65,6 +65,8 @@ export default async function LoginPage({
           <span className="btn btn-accent">
             {t("login.mine")}
           </span>
+          {/* (somebody new does not look for "register": the page asks for a name, and a new one makes a page) */}
+          <p className="door-new">{t("login.new")}</p>
         </a>
 
         <form action={login} className="card door-work rise" style={{ ["--d" as string]: "140ms" }}>

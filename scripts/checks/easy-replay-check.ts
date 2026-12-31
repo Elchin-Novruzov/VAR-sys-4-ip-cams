@@ -11,7 +11,8 @@ import { Hold, HOLD_AFTER_MS, HOLD_EVERY_MS, keysNow, placeOf } from "../../lib/
 import { allPoints, pointSpans } from "../../lib/game-moments";
 import { goesOnAt, isHere, reviewSpan } from "../../lib/replay-opening";
 import { CameraPlayer } from "../../lib/replay-player";
-import { courtOf, rallyAgain, touchedRallies } from "../../lib/touched-points";
+import { makeT } from "../../lib/i18n/translate";
+import { courtOf, plainScore, pointScore, rallyAgain, rallyName, touchedRallies } from "../../lib/touched-points";
 import type { CameraConfig } from "../../lib/types";
 
 const GO = 1_798_350_000; // s
@@ -30,6 +31,18 @@ test("a touched rally begins 25 s before the touch, not before the one before it
 test("a rally is named by the score after it, a game and a set by theirs", () => {
   const r = touchedRallies(said(tap(10), tap(40, { ended: "game", after: { points: ["0", "0"], games: [3, 2], sets: [] } }), tap(80, { ended: "set", after: { points: ["0", "0"], games: [0, 0], sets: [[6, 2]] } })));
   assert.deepEqual(r.map((x) => x.score), ["15–0", "3–2", "6–2"]);
+});
+
+test("a game with line cameras says it the same way: no brackets, no English word", () => {
+  assert.deepEqual(["[AD]-40", "40-[40]", "GAME [1]-1", "GAME 0-[1]", "SET [6]-4", "MATCH 6-[7]", "[10]-9", "0-[15]"].map(plainScore), ["AD–40", "40–40", "1–1", "0–1", "6–4", "6–7", "10–9", "0–15"]);
+  assert.equal(plainScore(""), "");
+  const r = { key: "1", from: 0, at: 1, score: "3–2", ended: "game" as const };
+  assert.deepEqual((["en", "ru", "az"] as const).map((l) => rallyName(r, makeT(l))), ["Game 3–2", "Гейм, 3–2", "Geym, 3–2"]);
+  assert.equal(rallyName({ ...r, ended: "match" }, makeT("az")), "Set, 3–2");
+  assert.equal(rallyName({ ...r, ended: null }, makeT("ru")), "3–2");
+  assert.equal(rallyName({ ...r, score: "" }, makeT("en")), "");
+  assert.equal(rallyName(null, makeT("en")), "");
+  assert.deepEqual([pointScore({ score: "GAME 0-[1]", ended: "game" }, makeT("az")), pointScore({ score: "SET [6]-4", ended: "set" }, makeT("ru")), pointScore({ score: "30-[40]", ended: null }, makeT("en"))], ["Geym, 0–1", "Сет, 6–4", "30–40"]);
 });
 
 test("the court comes from the game's own link", () => {

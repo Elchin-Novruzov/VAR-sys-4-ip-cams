@@ -5,6 +5,7 @@
  * Pure: the page asks (components/easy-deck.tsx useRallies), scripts/checks/easy-replay-check.ts tries it.
  */
 import { tapBegin, TAP_LATE_MS } from "./game-moments";
+import type { TFn } from "./i18n/translate";
 
 /** A rally one can watch again: from its first stroke, as near as it is known, to the moment it was given. */
 export type Rally = { key: string; from: number; at: number; team?: "A" | "B"; score: string; ended: "game" | "set" | "match" | null };
@@ -22,6 +23,21 @@ function scoreOf(p: NonNullable<Said["points"]>[number]): string {
   const pair = p.ended === "set" || p.ended === "match" ? a.sets?.at(-1) : p.ended === "game" ? a.games : a.points;
   return pair && pair.length === 2 ? pair.join("–") : "";
 }
+
+/** The same from the court computer's own line about a point of a game with line cameras ("30-[40]", "GAME 0-[1]", "SET [6]-4": court_web/score.py
+ *  point_text, the winner's part in brackets, English): "30–40", "0–1", "6–4". What ended with it is in `ended`, and said in the visitor's language. */
+export function plainScore(line: string): string {
+  return line.replace(/^(?:GAME|SET|MATCH) |[[\]]/g, "").replace("-", "–");
+}
+
+/** What a rally is called where there is room for a word: its score, "Geym, 3–2", "Set, 6–4"; "" where it has none. */
+export function rallyName(r: Pick<Rally, "score" | "ended"> | null, t: TFn): string {
+  if (!r?.score) return "";
+  return r.ended ? t(r.ended === "game" ? "ez.game" : "ez.set", { score: r.score }) : r.score;
+}
+
+/** The score of a point of a game with line cameras, said in the visitor's language: "GAME 0-[1]" is "Geym, 0–1". */
+export const pointScore = (p: Pick<Rally, "score" | "ended">, t: TFn) => rallyName({ score: plainScore(p.score), ended: p.ended }, t);
 
 /** The court computer's answer as rallies, the oldest first. */
 export function touchedRallies(said: Said | null | undefined): Rally[] {

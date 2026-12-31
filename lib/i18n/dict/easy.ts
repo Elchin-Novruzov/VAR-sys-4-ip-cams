@@ -26,6 +26,9 @@ export const EASY = {
   "ez.now": { en: "now", ru: "сейчас", az: "indi" },
   "ez.game": { en: "Game {score}", ru: "Гейм, {score}", az: "Geym, {score}" },
   "ez.set": { en: "Set {score}", ru: "Сет, {score}", az: "Set, {score}" },
+  // small, before the number, in the row of points one can choose
+  "ez.gameWord": { en: "game", ru: "гейм", az: "geym" },
+  "ez.setWord": { en: "set", ru: "сет", az: "set" },
   "ez.turn": { en: "Turn your phone", ru: "Поверните телефон", az: "Telefonu çevirin" },
   "ez.seconds": { en: "{n} s", ru: "{n} сек", az: "{n} san" },
   // under the four keys that step while the picture stands: how far (the sign says which way), and the whole of it for whoever does not see the sign

@@ -132,6 +132,11 @@ export const SHELL = {
   "login.play": { en: "I play here", ru: "Я здесь играю", az: "Mən burada oynayıram" },
   "login.playSub": { en: "My games, my level, my videos.", ru: "Мои игры, мой уровень, мои видео.", az: "Oyunlarım, səviyyəm, videolarım." },
   "login.mine": { en: "My page", ru: "Моя страница", az: "Səhifəm" }, // (the players' pages call it so: court_web club_i18n.js cl_mypage)
+  "login.new": {
+    en: "No page yet? The same button makes one.",
+    ru: "Страницы ещё нет? Эта же кнопка её создаст.",
+    az: "Hələ səhifəniz yoxdur? Elə bu düymə ilə yarada bilərsiniz.",
+  },
   "login.work": { en: "I work here", ru: "Я здесь работаю", az: "Mən burada işləyirəm" },
   "login.workSub": {
     en: "With the name and password the club gave you.",
@@ -147,7 +152,11 @@ export const SHELL = {
     ru: "Слишком много попыток: подождите пять минут, затем повторите.",
     az: "Həddən çox cəhd etdiniz: beş dəqiqə gözləyin, sonra yenidən yoxlayın.",
   },
-  "login.wrong": { en: "Wrong email, name or password.", ru: "Неверный email, имя или пароль.", az: "E-poçt, ad və ya şifrə yanlışdır." },
+  "login.wrong": {
+    en: "Wrong name or password. If you play here, use “My page”.",
+    ru: "Неверное имя или пароль. Если вы здесь играете, нажмите «Моя страница».",
+    az: "Ad və ya şifrə yanlışdır. Burada oynayırsınızsa, «Səhifəm» düyməsinə toxunun.",
+  },
   "login.id": { en: "Email or name", ru: "Email или имя", az: "E-poçt və ya ad" },
   "login.password": { en: "Password", ru: "Пароль", az: "Şifrə" },
   "login.remember": { en: "Keep me signed in for 30 days", ru: "Оставаться в системе 30 дней", az: "Məni 30 gün yadda saxla" },

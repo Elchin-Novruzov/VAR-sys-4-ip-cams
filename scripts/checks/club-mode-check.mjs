@@ -1450,7 +1450,8 @@ async function outsideTheClub() {
   check(inside.videos >= 4 && live.videos === 5 && !inside.names && !live.names && inside.count === null && inside.outside === null, "in the club: every camera, no choice, and the pages are not told of one", `${inside.videos} and ${live.videos} pictures`);
   const n = inside.videos;
   const [out, outLive] = [await ask("/courts/court1"), await ask("/courts/court1/live")].map(pictures);
-  check(out.videos === 2 && out.names === "North end + South end" && out.count === `2 of ${n}` && out.outside === true && out.loads === "court1-north court1-south", "outside, the replay has two players: the court's ends; and nothing of another camera is fetched", JSON.stringify(out));
+  // (one camera of the court has no recording: the replay does not offer it, the live page does)
+  check(out.videos === 2 && out.names === "North end + South end" && out.count === `2 of ${n - 1}` && out.outside === true && out.loads === "court1-north court1-south", "outside, the replay has two players: the court's ends; and nothing of another camera is fetched", JSON.stringify(out));
   check(outLive.videos === 2 && outLive.names === "North end + South end" && outLive.count === "2 of 5", "the live page too", JSON.stringify(outLive));
   await table("the address says which, two at most", [
     ["?cams=court1-cam3,court1-det-cam1", "Camera 3 + cam1", 2], ["?cams=court1-cam3", "Camera 3", 1], ["?cams=court1-cam3,court1-south,court1-north", "Camera 3 + South end", 2], ["?cams=court2-north,x", "North end + South end", 2],
@@ -1505,7 +1506,9 @@ async function outsideTheClub() {
   const user = new Visitor({ cookies: await minted({ sub: "65f000000000000000000001", id: "65f000000000000000000001", email: "a@b.example", name: "Anna", role: "admin", remember: true }) });
   await table("without club mode nobody is outside", [["/courts/court1?cams=court1-cam3"], ["/courts/court1/live?cams=court1-cam3"], ["/api/live/cameras?court=court1&cams=court1-cam3"], ["/api/replay/court1-north/thumb/at/now.jpg"]], async (p) => {
     const [a, b] = [await user.get(p), await user.get(p, { headers: FROM_OUTSIDE })];
-    const same = (r) => JSON.stringify([r.status, pictures(r), r.json ? r.json : null, r.text.length]);
+    // (what a page is drawn from, without its seams: how Next cuts it, and whether the title comes with the head or after it, is another thing every time)
+    const data = (r) => [...r.text.matchAll(/self\.__next_f\.push\(\[1,"((?:[^"\\]|\\.)*)"\]\)/g)].map((m) => m[1]).join("") || r.text;
+    const same = (r) => JSON.stringify([r.status, pictures(r), r.json ? r.json : null, data(r).length]);
     const asBefore = /thumb/.test(p) ? b.status === 404 : b.json ? b.json.cameras.length === 5 && !("all" in b.json) : pictures(b).videos >= 4 && pictures(b).outside === null && !/cam-open|cam-name/.test(b.text);
     return [p, same(a) === same(b) && asBefore ? "" : `${same(a)} ${same(b)}`];
   });
@@ -3102,8 +3105,9 @@ async function phonesAndWays() {
     await page.goto(`${HERE}${paused}`);
     await ready(page);
     {
-      const two = await tabs(page), angles = page.locator(".rd-extras select"), offered = await angles.locator("option").allInnerTexts(), shown = async () => page.locator("video:visible").count(), seenNow = [await shown()];
-      await angles.selectOption({ index: offered.length - 1 }); await page.waitForTimeout(400); seenNow.push(await shown());
+      const two = await tabs(page), angles = page.locator(".rd-extras select"), offered = await angles.locator("option:enabled").allInnerTexts(), shown = async () => page.locator("video:visible").count(), seenNow = [await shown()];
+      // (a camera without a recording stands in the list too, and cannot be chosen)
+      await angles.selectOption({ label: offered.at(-1) }); await page.waitForTimeout(400); seenNow.push(await shown());
       await angles.selectOption({ index: 0 }); await page.waitForTimeout(400); seenNow.push(await shown());
       check(/^All \d \| 3D \| /.test(two) && two.split(" | ").length === 3 && (await seen(button(page, "rc.align"))) && offered[0] === words(seenNow[0] > 2 ? "rc.allCams" : "rc.bothCams") && seenNow[1] === 1 && seenNow[2] === seenNow[0], "several: All, the 3D and the statistics; one camera, and all of them again, from the list", `${two}; ${offered.join(" / ")}; ${seenNow.join()} pictures`);
     }
@@ -3171,7 +3175,7 @@ async function phonesAndWays() {
     await gone(whole);
     await away.locator(".cam-open:visible").first().click();
     const opened = await seen(list);
-    await list.locator(".cam-still[aria-pressed=false]").first().click();
+    await list.locator(".cam-still").first().click(); // (only cameras with a recording are offered: here both are shown, and a tap takes one away)
     await until(async () => (await names()) !== had, 5000);
     const chose = await names();
     await away.goBack({ waitUntil: "commit" }).catch(() => {});
@@ -3453,7 +3457,7 @@ async function fiveKeys() {
   const CAM = "court1-north";
   /** The only court of this computer: these cameras, and two minutes they recorded ten minutes ago (from when, ms). */
   const begins = (on, slug, cams) => {
-    fs.writeFileSync(on.at("courts.json"), JSON.stringify({ courts: [{ slug, name: "Kort 1", club: "Test", retentionHours: 4, cameras: cams.map((c) => ({ path: c, label: c === CAM ? "North end" : `Line camera ${c.at(-1)}`, fps: 25, group: c === CAM ? "var" : "detector" })) }] }));
+    fs.writeFileSync(on.at("courts.json"), JSON.stringify({ courts: [{ slug, name: "Kort 1", club: "Test", retentionHours: 4, cameras: cams.map((c) => (/-det-/.test(c) ? { path: c, label: `Line camera ${c.at(-1)}`, fps: 25, group: "detector" } : { path: c, label: c.endsWith("south") ? "South end" : "North end", fps: 25, group: "var" })) }] }));
     const from = Math.floor(Date.now() / 1000) * 1000 - 600_000;
     for (const cam of cams) {
       fs.rmSync(on.at("recordings", cam), { recursive: true, force: true });
@@ -3476,6 +3480,8 @@ async function fiveKeys() {
     await page.route((u) => u.href.startsWith(`${HERE}/court/`) || u.href.startsWith(OWN), (r) => (r.request().url().includes("/api/points") ? r.fulfill({ json: POINTS }) : r.request().url().includes("/api/") ? r.fulfill({ json: {} }) : r.fulfill({ contentType: "text/html", body: "<h1>The court website</h1>" })));
     await page.goto(HERE + door(ticket(who), to));
     await page.waitForFunction(() => document.querySelector("[data-deck]") && [...document.querySelectorAll("video")].some((v) => v.offsetParent && v.readyState >= 2 && !v.seeking), null, { timeout: 20_000 });
+    // (the line "the cameras stopped sending video" comes two seconds after the page, and the picture makes room for it: not in the middle of a measurement)
+    await page.locator(".rd-note").waitFor({ timeout: 5000 }).catch(() => {});
     return page;
   };
   const deck = (page) => page.locator("[data-deck]").getAttribute("data-deck");
@@ -3680,6 +3686,43 @@ async function fiveKeys() {
       if (keep) await small.screenshot({ path: path.join(keep, `no3d_${lang}_360_runs.png`) });
       check(stands === "" && (await cut()) === "", `and every word is inside its key on a small phone (${lang})`, `${stands} ${await cut()}`);
       await small.context().close();
+    }
+
+    // two security cameras and a line camera at each end: the two that show the court are as large as they can be, each line camera lies small in the
+    // upper corner of the one at its end, and a touch shows it in full (lib/glass.ts spotsOf, components/easy-deck.css [data-inset])
+    await lines.stop();
+    const four = begins(lines, "court9", ["court9-north", "court9-south", "court9-det-a", "court9-det-b"]);
+    await lines.start();
+    const tiles = (p) => p.evaluate(() => [...document.querySelectorAll(".tile")].filter((e) => e.offsetParent).map((e) => { const r = e.getBoundingClientRect(), n = e.querySelector(".tile-label"); return { x: r.x, y: r.y, w: r.width, h: r.height, half: e.dataset.half, small: "small" in e.dataset, name: n?.innerText.trim() ?? "", cut: !!n && n.scrollWidth > n.clientWidth + 1 }; }));
+    for (const [what, sizes, who] of [["the court's screen", [[720, 1280], [720, 1152], [1180, 820]], { ...SCREEN, court: "court9" }], ["a phone", [[390, 844], [412, 839], [390, 664], [844, 390]], {}]]) {
+      const p = await open(`/courts/court9?at=${four + 100_000}&paused=1`, { size: sizes[0], who });
+      await until(() => p.evaluate(() => [...document.querySelectorAll("video")].filter((v) => v.offsetParent && v.readyState >= 2).length === 4), 10_000);
+      await table(`${what}, two court cameras and two line cameras: the two large, the others small in their corners, in full at a touch and back`, sizes, async (w, h) => {
+        await p.setViewportSize({ width: w, height: h });
+        await sleep(350);
+        if (keep) await p.screenshot({ path: path.join(keep, `inset_${w}x${h}.png`) });
+        const all = await tiles(p), big = all.filter((t) => !t.small), odd = [];
+        if (big.length !== 2 || all.length !== 4) return [`${w} x ${h}`, `${big.length} large ones of ${all.length}`];
+        // (four of one size are at most 0.5 of the width, on a phone on its side 0.28; the line above the pictures takes some room too)
+        for (const b of big) if (Math.min(b.w, (b.h * 16) / 9) < w * (w > h ? 0.45 : 0.62)) odd.push(`${b.name} is ${Math.round(b.w)} x ${Math.round(b.h)}`);
+        for (const t of all.filter((x) => x.small)) {
+          const b = big.find((x) => x.half === t.half);
+          if (!b || t.x < b.x + b.w / 2 || t.x + t.w > b.x + b.w + 1 || t.y < b.y - 1 || t.y + t.h > b.y + b.h * 0.6) odd.push(`${t.name} is not in its corner`);
+          if (t.cut || !t.name) odd.push(`the name ${t.name} is cut`);
+          await p.touchscreen.tap(t.x + t.w / 2, t.y + t.h / 2);
+          const full = await until(async () => { const now = await tiles(p); return now.length === 1 && now[0].w > w * 0.98 && now[0].name.startsWith(t.name); }, 4000);
+          if (!full) odd.push(`a touch does not show ${t.name} in full`);
+          await p.locator(".tile-full:visible").first().click();
+          if (!(await until(async () => JSON.stringify(await tiles(p)) === JSON.stringify(all), 4000))) odd.push(`after ${t.name} in full the pictures lie elsewhere`);
+        }
+        return [`${w} x ${h}`, odd.join(", ")];
+      });
+      await p.setViewportSize({ width: sizes[0][0], height: sizes[0][1] });
+      await p.locator(".ez-play").click(); // ("More tools" is there while it plays)
+      await p.locator(".ez-more").click();
+      const even = await until(async () => { const now = await tiles(p); return now.length === 4 && now.every((t) => !t.small && Math.abs(t.w - now[0].w) < 2); }, 4000);
+      check(!!even, `${what}: behind "More tools" the four are of one size, as before`, JSON.stringify((await tiles(p)).map((t) => [Math.round(t.w), Math.round(t.h)])));
+      await p.context().close();
     }
   } finally {
     await chrome.close();
