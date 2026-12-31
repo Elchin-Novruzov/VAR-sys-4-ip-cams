@@ -40,6 +40,14 @@ export const REPLAY = {
     ru: "Камеры сейчас не передают видео. Сообщите администратору.",
     az: "Kameralardan hazırda görüntü gəlmir. Zəhmət olmasa, administratora deyin.",
   },
+  // a game that has just been started: the line cameras begin with it
+  "rc.justBegan": {
+    en: "The game has just begun. The first pictures will be here in a moment.",
+    ru: "Игра только началась. Первые кадры сейчас появятся.",
+    az: "Oyun yeni başlayıb. İlk görüntülər bir azdan burada olacaq.",
+  },
+  // in the list of cameras: one that recorded nothing
+  "rc.camNone": { en: "{camera}: no recording", ru: "{camera}: записи нет", az: "{camera}: çəkiliş yoxdur" },
   "rc.noPicture": { en: "No picture since {clock}", ru: "Нет картинки с {clock}", az: "Görüntü yoxdur, sonuncu: {clock}" },
   "rc.layout": { en: "Camera layout", ru: "Раскладка камер", az: "Kameraların düzülüşü" },
   "rc.allN": { en: "All {n}", ru: "Все {n}", az: "Hamısı {n}" },

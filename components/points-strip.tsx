@@ -1,7 +1,7 @@
 "use client";
 
 import { Box, ChevronsLeft, ChevronsRight, Crosshair, ExternalLink, Trophy } from "lucide-react";
-import type { MarkCall, MarkPoint } from "@/lib/types";
+import type { CourtMarks, MarkCall, MarkPoint } from "@/lib/types";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import type { TFn } from "@/lib/i18n/translate";
@@ -28,11 +28,13 @@ const CONTACT_NEAR_MS = 6000;
 const KIND: Record<MarkCall["kind"], Key> = { in: "ps.kind.in", wall: "ps.kind.wall", double: "ps.kind.double" };
 
 /** The court profile's stored end names ("n" / "s", the same on every language's page) as words. */
-const ENDS: Record<string, Key> = { n: "ps.north", s: "ps.south" };
+const ENDS: Record<string, Key> = { n: "ps.north", s: "ps.south", north: "ps.north", south: "ps.south" };
 
-/** A side's name as the court PC gave it (data), else "side 1" in the visitor's language. */
-export function sideLabel(sides: Record<string, string>, side: number | null, t: TFn): string {
+/** The glass a call was at, called as its camera is ("Left glass", lib/glass.ts); where nobody has said which side is left: the side's
+ *  name as the court PC gave it (data), else "side 1" in the visitor's language. */
+export function sideLabel({ sides, left }: Pick<CourtMarks, "sides" | "left">, side: number | null, t: TFn): string {
   if (side === null) return "";
+  if (left) return t(side === left ? "ps.glassLeft" : "ps.glassRight");
   const n = (sides[String(side)] ?? "").trim();
   if (!n) return t("ps.side", { n: side });
   const end = ENDS[n.toLowerCase()];

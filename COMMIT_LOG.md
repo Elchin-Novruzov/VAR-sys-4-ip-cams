@@ -2,12 +2,51 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-31 — DEPLOYED in the morning: the reason under IN / OUT in the visitor's language
+## 2026-12-31 — DEPLOYED about 11:20: the Replay page right after START, and names for the line cameras
+
+On the founder's word, together with the court website of the same day (it sends the names). Way back: `padel_analytics/inout/ops/golive/replay_site.py back 44c108d`.
+
+The founder started a test game on the court's screen and opened Replay at once: "I pressed start, but I see this". The page showed two security cameras "no recordings in the last 4 hours" and nothing of the game. Three causes, all of them also there on a real evening when a security camera is off:
+
+- **A page opened right after START never learned of the line cameras.** They begin some seconds later, and the list of cameras came with the page only. `/api/replay/state` names every camera; when it names one that records and the page does not have, the page gets a new copy of itself (`router.refresh()`, at most every 10 s;
+  the pictures that play go on).
+- **Security cameras that are off kept the upper half.** A camera with recordings is here; one without any only while no camera of the court has one (`isHere`, `lib/replay-opening.ts`). In the list of cameras the others stand as "no recordings".
+- **In the first minute it said "tell the staff".** Now: "The game has just begun. The first pictures will be here in a moment."
+
+**A line camera goes by the glass it stands at:** Left glass, Right glass (Левое / Правое стекло, Sol / Sağ şüşə; two at one glass get a number), on the live page, the replay, the list of cameras, in saved clips and in the line of a call, instead of "Detector · cam1". The court computer says it with the game's calls
+(`left`, `glass` in `PUT /api/overlay/agent/marks`, `lib/glass.ts`); a court computer that does not say it yet leaves the names as they were, and where nobody has said which side is left it is "Glass · North end". On the replay page the name comes with the calls, on the live page within 6 s of them.
+Also: the call row said "North" in Azerbaijani; "This camera made the call" lay over the camera's name on the upright screen and is in the name's own label now; in full screen a line camera's rate stood there twice.
+
+New check, a second: `node --import tsx scripts/checks/glass-names-check.ts`.
+
+**After a review the same morning** (a reader and a checker, AI helpers; all seven faults hold and are repaired):
+
+- "The game has just begun" could not come while the game was still starting, which is just when it is needed: the page asked for the score, heard "starting" and looked again after 15 s. It takes the game's beginning from that answer now, and asks every 3 s until the cameras are ready (`court-score.tsx`).
+- It came on courts without line cameras too, where no camera begins with a game (`plain`).
+- **A second game within four hours:** the page opened on the last 15 s of the game before and stood there. Now the line says that the new one has just begun, and the picture goes on with it as soon as the cameras record (`ranOut`, `goesOnAt` in `lib/replay-opening.ts`). Not when somebody stopped the picture or opened a certain moment.
+- Somebody who had opened a dead security camera alone got two tiles "Loading..." for good when the line cameras came.
+- One of two security cameras off: nothing on the page said so any more. The list of cameras is there then too, with "no recordings" behind the name.
+- "Drawn replay" and the list for visitors kept "Detector · cam1"; Court 1's line cameras had one name live and another in the replay.
+
+**Looked at in a browser** (the practice site on this PC, a game of 29 December played again and again; Premium Court with both security cameras off, then with one of them on; production build YKoA6u1i2ByEUmOvxowZl), and a second review of these repairs. What they found is repaired too:
+
+- The second line camera came 10 s after the first: a page asks for one more camera at once now, and only for the same ones every 10 s. "No recordings" in red stood on the page for a third of a second before "The game has just begun": the red lines wait two seconds.
+- **Whoever touches the picture keeps it.** A picture that ran out by itself goes on with the next game (13 s after START in the test). It also did so when somebody had gone a second back, dragged the line, chosen a camera, started a review or opened the 3D meanwhile. Now only a picture nobody has touched since goes on.
+- **A security camera records all day, and that is no new game.** Whoever chose all cameras at the end of a game to see the last ball was thrown to live. Now it stays at the ball, and Play goes on from there with the camera that has it. The same for one of two cameras that stopped: the clock goes on with the other one, without a leap.
+- **Rock and Loop at the end of a recording** (an old fault): the window reaches one second past the mark, the recording ended before that, and the review stood still; with a next game behind it, Rock stood on that one's first picture for as long as the pause had been. The window ends with the recording now (`reviewSpan`).
+- A picture that stood at the very end of a game showed the first one of the next game once that began (the new player opens at the border of two recordings, and the browser takes the later picture).
+- Going on with a new game also puts back what belonged to the old one: the slow speed of a touched ball, and the point that was chosen ("This rally again" led into the old game).
+
+Tried: a page opened right after START (three pages: only looked at, a dead camera opened alone, one chosen in the list), a second game right after the first with six pages (untouched, a second back, Rock, Loop, one camera alone, Play), one security camera on; EN / RU / AZ on the upright screen, phone, tablet, laptop.
+Checked: types, eslint, `easy-replay-check` 14, `opening-check`, `glass-names-check`. Not tried: a phone's own player (Safari), the court's real cameras.
+
+## 2026-12-31 — DEPLOYED 07:08 (public 44c108d, build Vj_1_NXt3hrySQF-gSI6G): the reason under IN / OUT in the visitor's language
 
 In the drawings a call has its reason under the word. The court's computer sends it in English ("GLASS FIRST", "fixed by the players (was OUT)"), and everybody got it so, also with the site in Russian or Azerbaijani. `reasonWords` in `lib/overlay-draw.ts` now says it in the words both websites
 use (`padel_analytics/inout/WORDS_RU_AZ.md`): сначала стекло, əvvəl şüşəyə dəydi. What is not in its list stays as it came. It is on both canvases (the live / replay page and the review desk) and on the card of a line camera's last call.
 New check, a second: `node --import tsx scripts/checks/call-words-check.ts`. It reads the court program's own list, so a new reason there without words here fails. The burned-in video of a call stays English: OpenCV cannot write these letters.
 Checked: types, eslint, the new check.
+Way back: `padel_analytics/inout/ops/golive/replay_site.py back 6173b5e` (about a minute). The images `before-…` that the entries below name are no way back for longer than a day: the server clears unused images every night at 04:02.
 
 ## 2026-12-30 — DEPLOYED 19:06 (public 6173b5e, build MBFx2ZIoz7vVnxA8VmAT2): the players' replay steps by a second and by a picture while the picture stands
 

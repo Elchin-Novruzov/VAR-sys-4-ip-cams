@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ArrowLeftRight,
@@ -55,7 +55,7 @@ import { AHEAD, BEHIND, CameraPlayer, pickEngine, type Engine, type WallRange } 
 // where the page opens and which camera leads: shared with the server, which preloads that camera's first segment
 import {
   CLIP_MAX_MS, expiredMoment, holeBetween, inStretch, isHere, leapt, leftBehind, LIVE_LAG_SEC, longAgo, neverRecorded, nextClock, noPictureSince, OPEN_LEAD_SEC, openingFromQuery, openingLeader,
-  openingMoment, saysBehind, saysLive, shownIn, type Stretch,
+  goesOnAt, openingMoment, REVIEW_AFTER_MS, REVIEW_BEFORE_MS, reviewSpan, saysBehind, saysLive, shownIn, type Stretch,
 } from "@/lib/replay-opening";
 export { openingFromQuery, openingLeader } from "@/lib/replay-opening";
 import { ZoomPan } from "./zoom-pan";
@@ -72,6 +72,7 @@ import { CannotShow } from "./cannot-show";
 import { cannotShow } from "@/lib/video-format";
 import { StandStill } from "@/lib/stand-still";
 import { gameHere, HIS, keptWith, type Kept } from "@/lib/kept";
+import { glassNames } from "@/lib/glass";
 import { useStayAwake } from "@/lib/stay-awake";
 import { DrawnPanel } from "./drawn-panel";
 import { OverlayCanvas } from "./overlay-canvas";
@@ -88,10 +89,8 @@ import { layOnItsSide, TurnHint } from "./turn-hint";
 import { KeepSheet } from "./keep-sheet";
 
 const SPEEDS = [1, 0.5, 0.25, 0.1, 2] as const;
-/** VAR review window around an incident: from 2 s before to 1 s after, the
- *  stretch a review rocks back and forth over. */
-const REVIEW_BEFORE_MS = 2000;
-const REVIEW_AFTER_MS = 1000;
+/** How far before its end a picture is opened again that stood at the end of a recording, once another one follows it (refreshInfo). */
+const BEFORE_END_MS = 100;
 /** The picture stands still this long before the court computer is told that somebody has stopped there. */
 const SOON_AFTER_MS = 350;
 /** A playing picture is looked at this often: the seconds it comes to are asked for before it is there. */
@@ -101,6 +100,10 @@ const TOUCHED_MS = 120_000;
 /** So often it is looked whether there is something to fetch before it is asked for. */
 const AHEAD_LOOK_MS = 250;
 const STATE_EVERY_MS = 5000;
+/** A new copy of the page, for a camera it does not know yet, at most this often. */
+const ASK_PAGE_MS = 10_000;
+/** So long after START nobody is told that the cameras are silent: their first pictures are on their way. */
+const JUST_BEGAN_MS = 60_000;
 const TICK_MS = 100;
 /** A tile shows its spinner only after waiting this long (no flicker on
  *  seeks inside downloaded video). */
@@ -473,7 +476,9 @@ export function ReplayConsole({
   const { staff, home, courts } = useSiteMode();
   const toGame = fromLive && club && !screen && !staff;
   const WayBack = toGame ? "a" : Link;
-  const cams = court.cameras;
+  // (a new copy of the page brings a new list each time: another one only when it says something else, or every player below looks at it again)
+  const [cams, setCams] = useState(court.cameras);
+  if (cams !== court.cameras && JSON.stringify(cams) !== JSON.stringify(court.cameras)) setCams(court.cameras);
   /** No line cameras, no calls: then none of the buttons that need them (they led nowhere, or said the court computer
    *  was unavailable). */
   const hasCalls = court.calls !== false;
@@ -537,6 +542,13 @@ export function ReplayConsole({
   const [overlays, setOverlays] = useState<{ drawings: boolean; analytics: boolean }>({ drawings: false, analytics: false });
   /** The court PC's line calls and points, per game (lib/marks.ts), on each mark's camera clock. */
   const [markGames, setMarkGames] = useState<CourtMarks[]>([]);
+  /** A line camera goes by the glass it stands at (lib/glass.ts). The page's own list may not know it yet: the game's calls say it, and they
+   *  begin some seconds after the camera. */
+  const glass = useMemo(() => glassNames(markGames), [markGames]);
+  const called = <C extends { path: string; label: string }>(c: C): C => (glass.has(c.path) ? { ...c, label: glass.get(c.path) as string } : c);
+  const nameOf = (c: { path: string; label: string }) => camLabel(lang, called(c).label);
+  /** The rate beside a camera's name; on a line camera in full screen its own button says it (HiFpsPill). */
+  const rateOf = (c: CameraConfig, full: boolean) => (shownFps(c.path) > 30 && !(full && c.group === "detector") ? ` · ${shownFps(c.path)} fps` : "");
   const [courtMarksIn, setCourtMarksIn] = useState(false);
   const tracker = useCallReview();
   /** which cameras have a whole game's drawings (drawnAlready), asked once a minute at most */
@@ -642,14 +654,18 @@ export function ReplayConsole({
    *  (their closures would otherwise keep the first render's copies). */
   const act = useRef<{
     seekWall: (ms: number, play?: boolean, lazy?: "settle" | "throttle") => void;
+    setFocus: (f: string) => void;
     showStinger: Stinger;
     onFragLoaded: (p: CameraPlayer, start: number, end: number) => void;
     onFrame: (p: CameraPlayer, mediaTime: number) => void;
+    leaveContactSpeed: () => void;
   }>({
     seekWall: () => {},
+    setFocus: () => {},
     showStinger: () => {},
     onFragLoaded: () => {},
     onFrame: () => {},
+    leaveContactSpeed: () => {},
   });
   /** Align panel: which camera is being lined up, its unsaved offset, status. */
   const [align, setAlign] = useState<{ open: boolean; camera: string; msg?: string; busy?: boolean }>({
@@ -669,6 +685,9 @@ export function ReplayConsole({
   const master = useRef<string | null>(null);
   /** What the user asked for; the tick makes the videos follow it. */
   const wantPlay = useRef(true);
+  /** The picture ran out by itself (its camera stopped), and nobody has touched it since: when the cameras record again it goes on with
+   *  them. Whatever somebody does with the picture ends this: then he is looking at it, and it stays. */
+  const ranOut = useRef(false);
   /** Set below: does the picture at this moment wait for its next drawings? And whether it does now. */
   const drawHold = useRef<((wall: number) => boolean) | null>(null);
   const waitsForDrawings = useRef(false);
@@ -678,6 +697,16 @@ export function ReplayConsole({
   const infoReady = useRef(false);
   /** The last polled JSON texts: an unchanged answer sets no state (no re-render). */
   const infoText = useRef<string | null>(null);
+  // the line cameras begin with a game. A page opened right after START knew the security cameras only, and showed
+  // nothing of the game until somebody left it and came back (the founder's test game, 31 December 2026): the state
+  // names every camera of the court, so one the page does not have is fetched with a new copy of the page
+  const router = useRouter();
+  const onPage = useRef<Set<string>>(new Set());
+  const fetchedAt = useRef(-Infinity);
+  const newsAsked = useRef("");
+  useEffect(() => {
+    onPage.current = new Set([...(choice ?? []), ...cams].map((c) => c.path));
+  }, [choice, cams]);
   const waitingSince = useRef<Record<string, number>>({});
   const gaps = useRef<Record<string, boolean>>({});
   /** Followers told to wait while the leading camera downloads a jump. */
@@ -758,6 +787,7 @@ export function ReplayConsole({
   }, [visiblePaths]);
 
   // ---- engine and recorder state ----
+  const linked = useRef(false);
   useEffect(() => {
     let live = true;
     void pickEngine().then((e) => {
@@ -766,7 +796,9 @@ export function ReplayConsole({
       // angle. Only it downloads video. All other playlists stay available
       // for Compare / All, and a missing recording falls back to the grid.
       const camera = new URLSearchParams(window.location.search).get("camera");
-      if (camera && infoRef.current[camera]?.segments > 0 && cams.some(c => c.path === camera)) {
+      // (once: when the list of cameras changes later, the viewer may be on another one)
+      if (camera && !linked.current && infoRef.current[camera]?.segments > 0 && cams.some(c => c.path === camera)) {
+        linked.current = true;
         focusRef.current = camera;
         setFocusState(camera);
       }
@@ -880,6 +912,8 @@ export function ReplayConsole({
         const p = players.current[path];
         const edge = p?.liveEdge() ?? null;
         if (p && p.ended() && !ci.ended && ci.until !== null && edge !== null && ci.until > edge + 3000) {
+          // (a picture that stands at the very end: a little before it, or the new player shows the first one of what follows)
+          if (lastWall.current !== null && Math.abs(lastWall.current - edge) < BEFORE_END_MS) lastWall.current = edge - BEFORE_END_MS;
           p.destroy();
           delete players.current[path];
           restart = true;
@@ -891,6 +925,13 @@ export function ReplayConsole({
         const p = players.current[path];
         if (p && drafts.current[path] === undefined) p.setOffset(ci.offsetMs ?? 0);
         p?.setOldest(ci.from);
+      }
+      // (at once for one more camera, else every ASK_PAGE_MS: the second line camera can begin some seconds after the first)
+      const news = Object.entries(data.cameras).filter(([path, ci]) => ci.segments > 0 && !onPage.current.has(path)).map(([path]) => path).join();
+      if (news && (news !== newsAsked.current || performance.now() - fetchedAt.current > ASK_PAGE_MS)) {
+        newsAsked.current = news;
+        fetchedAt.current = performance.now();
+        router.refresh();
       }
       infoRef.current = data.cameras;
       // the site is back: what failed meanwhile was no camera's fault
@@ -912,7 +953,7 @@ export function ReplayConsole({
       // one question without an answer is a short hole in the line, and the pictures wait it out (lib/replay-player.ts)
       if (!first || !infoReady.current || why === "HTTP 401") setInfoError(why);
     }
-  }, [court.slug, keptMs]);
+  }, [court.slug, keptMs, router]);
 
   useEffect(() => {
     // the server's state starts the players at hydration, one round trip and the state's work earlier (readers
@@ -1100,12 +1141,51 @@ export function ReplayConsole({
       const had = hadCams.current;
       hadCams.current = has;
       if (had && had.join() !== has.join()) {
+        ranOut.current = false;
         focusRef.current = "all";
         still.current.again();
         for (const path of had.filter((p) => !has.includes(p))) {
           players.current[path]?.destroy();
           for (const byCamera of [players, held, gaps, waitingSince, previews, shownFrame, failures]) delete byCamera.current[path];
         }
+      }
+    }
+    // somebody had opened one camera alone, and it has no place any more (isHere: it recorded nothing, others did). All of them are
+    // drawn then (`focusNow`), so all of them play: the players made below were parked, each waiting to be shown
+    const placed = cams.filter((c) => isHere(c, info));
+    if (placed.length && !placed.some((c) => shownIn(focusRef.current, c))) {
+      focusBeforeFull.current = null;
+      const ran = ranOut.current;
+      if (Object.keys(players.current).length) act.current.setFocus("all");
+      else focusRef.current = "all";
+      ranOut.current = ran; // (nobody chose this)
+      setTimeout(() => { setFullCam(null); setFocusState("all"); }, 0);
+    }
+    // the line cameras rest between two games: the picture ran out at the end of the game before, and now they record again. On with
+    // the new game, as if the page had been opened now (it stood still on the old one until somebody pressed Live). Not under a
+    // review, nor beside a 3D somebody opened
+    if (ranOut.current && !openedExact.current && !review.current && !before3d.current) {
+      const now = cams.filter((c) => shownIn(focusRef.current, c) && (info[c.path]?.segments ?? 0) > 0 && !info[c.path].ended);
+      const on = goesOnAt(now, info, LIVE_LAG_SEC, lastWall.current ?? 0);
+      // (one that has its player already waits at the old moment: it is moved as soon as its own list has the new one)
+      const had = now.map((c) => players.current[c.path]).filter((p) => !!p);
+      const has = on !== null && had.some((p) => p.timeAt(on.at) !== null);
+      if (on !== null && (has || !had.length)) {
+        ranOut.current = false;
+        wantPlay.current = true;
+        seen.current = null;
+        if (on.anew) stretch.current = null;
+        lastWall.current = on.at;
+        master.current = openingLeader(now.map((c) => c.path), info, on.at);
+        setTimeout(() => {
+          if (on.anew) {
+            // (nor the slow speed of a ball of the old game, nor the point of it that was chosen)
+            act.current.leaveContactSpeed();
+            setRally(null);
+            setOpened({ from: on.at, to: on.at + LIVE_LAG_SEC * 1000, exact: false });
+          }
+          if (has) act.current.seekWall(on.at, true);
+        }, 0);
       }
     }
     // the opening (no player yet): every camera opens at ONE moment of the court clock (?at= and ?back= go the
@@ -1343,7 +1423,17 @@ export function ReplayConsole({
         }
         // the end of a camera that stopped streaming: stay there. (play() on
         // an ended video restarts it from the oldest recorded moment.)
-        if (mv.ended) wantPlay.current = false;
+        if (mv.ended) {
+          // another camera on screen has what comes next (a security camera records on after the game; one of two is gone): on with that
+          // one. (a second of it at least: two that stopped together would play their last pictures for ever)
+          const next = (m.liveEdge() ?? 0) + 100;
+          if (wantPlay.current && !scrub.current && vis.some((p) => p !== m.camera && (players.current[p]?.timeAt(next + 1000) ?? null) !== null)) {
+            act.current.seekWall(next);
+            return;
+          }
+          if (wantPlay.current && !scrub.current && !review.current) ranOut.current = true;
+          wantPlay.current = false;
+        }
 
         // a jump's first pictures: over once every shown camera shows the moment; a playing replay waits on it
         // (at most GATE_MS after the leading camera shows it) so the cameras start together
@@ -1484,15 +1574,14 @@ export function ReplayConsole({
       // (rock), never while the user drags the bar or a jump is loading
       const rv = review.current;
       if (rv && m && wall !== null && !scrub.current && !m.video.seeking && !document.hidden) {
-        const a = rv.mark - REVIEW_BEFORE_MS;
-        const b = rv.mark + REVIEW_AFTER_MS;
+        const [a, b] = reviewSpan(rv.mark, spansShown(), 2 * TICK_MS * rateRef.current);
         if (rv.phase === "fwd") {
-          if (wall >= b) {
+          if (wall >= b || m.video.ended) {
             if (rv.mode === "loop") act.current.seekWall(a, true);
             else {
               rv.phase = "back";
-              rv.target = wall;
-              act.current.seekWall(wall, false);
+              rv.target = Math.min(wall, b);
+              act.current.seekWall(rv.target, false);
             }
           }
         } else {
@@ -1784,6 +1873,7 @@ export function ReplayConsole({
     if (later) {
       if (lazy === "settle" || followAt.current === null) followAt.current = now + SETTLE_MS;
     } else followAt.current = null;
+    ranOut.current = false;
     if (play !== undefined) {
       wantPlay.current = play;
       if (!play) for (const p of ps) p.video.pause();
@@ -1884,7 +1974,7 @@ export function ReplayConsole({
     if (m && until !== null && w !== null && until - w < 1500) seekWall(until - LIVE_LAG_SEC * 1000);
   };
   const pause = () => {
-    wantPlay.current = false;
+    wantPlay.current = ranOut.current = false;
     // (paused by choice: "Tap to play" has nothing left to ask)
     if (blocked) setBlocked(false);
     for (const p of Object.values(players.current)) {
@@ -2033,7 +2123,10 @@ export function ReplayConsole({
     setActiveMark(rest.length ? rest[rest.length - 1] : null);
   };
   // ---- the court PC's points (components/points-strip.tsx) ----
-  const labelOf = (path: string) => camLabel(lang, (choice ?? cams).find((c) => c.path === path)?.label) ?? path;
+  const labelOf = (path: string) => {
+    const c = (choice ?? cams).find((x) => x.path === path);
+    return c ? nameOf(c) : path;
+  };
   /** A point from LEAD_MS before its deciding contact, playing at the speed chosen. */
   const goToPoint = (p: CourtPoint) => {
     endReview();
@@ -2087,6 +2180,7 @@ export function ReplayConsole({
   };
 
   const setFocus = (f: string) => {
+    ranOut.current = false;
     const before = masterPlayer();
     // Read the outgoing camera before changing the visible set. Otherwise
     // currentWall() reads the parked camera's old frame and undoes the seek.
@@ -2191,7 +2285,7 @@ export function ReplayConsole({
   // ---- the bar ----
   const onScrubStart = () => {
     endReview();
-    stepping.current = false;
+    stepping.current = ranOut.current = false;
     scrub.current = { wasPlaying: wantPlay.current, timer: null };
     for (const p of Object.values(players.current)) p.video.pause();
   };
@@ -2375,7 +2469,7 @@ export function ReplayConsole({
 
   // the interval tick, the players' callbacks and the mount effects call the latest actions
   useEffect(() => {
-    act.current = { seekWall, showStinger, onFragLoaded, onFrame };
+    act.current = { seekWall, setFocus, showStinger, onFragLoaded, onFrame, leaveContactSpeed };
   });
 
   type FsDoc = Document & { webkitFullscreenElement?: Element | null; webkitExitFullscreen?: () => Promise<void> | void };
@@ -2459,6 +2553,19 @@ export function ReplayConsole({
   // the score of the game that is on, with its sheet, and the "Go to time" window: here and not where their buttons stand, which change their place or
   // go away when the phone is turned
   const score = useScoreSheet({ court: court.slug, variant: "replay", moment: ui.wall, old: ui.old });
+  const [justBegan, setJustBegan] = useState(false);
+  // (whether a game has just begun is heard a moment after the page is there: no alarm before that)
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(true), 2000);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    // (a game without line cameras brings no pictures of its own)
+    const left = score.began === null || score.plain ? 0 : score.began + JUST_BEGAN_MS - serverNow();
+    const ids = [setTimeout(() => setJustBegan(left > 0), 0), ...(left > 0 ? [setTimeout(() => setJustBegan(false), left)] : [])];
+    return () => ids.forEach(clearTimeout);
+  }, [score.began, score.plain, serverNow]);
   const [goingTo, setGoingTo] = useState(false);
   /** When (on the court clock) somebody drew on the picture: a clip saved round it is without the drawing, and says so. */
   const [inkedAt, setInkedAt] = useState<number | null>(null);
@@ -2495,13 +2602,13 @@ export function ReplayConsole({
         if (m.type !== "call") continue;
         const at = m.t + off(m.cam);
         callAt.set(m.key, at);
-        calls.push({ ...m, at, run:g.run, sideName: sideLabel(g.sides, m.side, T) });
+        calls.push({ ...m, at, run:g.run, sideName: sideLabel(g, m.side, T) });
       }
       for (const m of g.marks) {
         if (m.type !== "point") continue;
         const at = m.t + off(m.cam);
         const contact = m.key ? (callAt.get(m.key) ?? null) : null;
-        points.push({ ...m, at, contact, start: (contact ?? at - 6000) - LEAD_MS, sideName: sideLabel(g.sides, m.side, T), run: g.run });
+        points.push({ ...m, at, contact, start: (contact ?? at - 6000) - LEAD_MS, sideName: sideLabel(g, m.side, T), run: g.run });
       }
     }
     const inBuf = (t: number) => ui.from === null || ui.until === null || (t >= ui.from && t <= ui.until);
@@ -2783,6 +2890,8 @@ export function ReplayConsole({
   const covers = fullShown && !screen;
   /** One camera, one picture: "all of them", "one of them" and a list to choose from say nothing then. */
   const many = here.length > 1;
+  /** The security cameras that recorded nothing: no picture here (isHere), so the list says it, also when it has only one other to offer. */
+  const dark = choice || !here.length ? [] : cams.filter((c) => c.group !== "detector" && !here.includes(c));
   /** A phone on its side is turned for the picture: no timeline there (the viewer's own switch stays as he left it),
    *  what stands beside it goes into the top line, and full screen is the picture and the row of buttons. */
   const timeline = scrubVisible && !sideways;
@@ -2959,13 +3068,14 @@ export function ReplayConsole({
               the players' figures are on the game's own page. The founder, 29 December 2026) */}
           {makesCalls&&<button aria-pressed={stats} onClick={()=>{leaveModel();setStats(!stats);setCallList(false);}}><Activity/>{T("rc.stats")}</button>}
         </div>}
-        {(many || choosing) && <div className="rd-extras">
-            {choice ? choosing && !fullShown && <CameraButton choice={pick} all={choice} onOpen={()=>{setDrawnOpen(false);setCallList(false);}} /> : <select aria-label={T("rc.chooseCamera")} value={focusNow} onChange={e=>{choose(e.target.value);e.target.blur();}}>
-              <option value="all">{T(here.length>2 ? "rc.allCams" : "rc.bothCams")}</option>
+        {(many || choosing || dark.length > 0) && <div className="rd-extras">
+            {choice ? choosing && !fullShown && <CameraButton choice={pick} all={choice.map(called)} onOpen={()=>{setDrawnOpen(false);setCallList(false);}} /> : <select aria-label={T("rc.chooseCamera")} value={many ? focusNow : here[0]?.path} onChange={e=>{choose(e.target.value);e.target.blur();}}>
+              {many && <option value="all">{T(here.length>2 ? "rc.allCams" : "rc.bothCams")}</option>}
               {groups.length>1 && groups.map(g=><option key={g} value={"group:"+g}>{g==="var"?T("rc.fullCourt"):T("rc.inOut")}</option>)}
               {/* (two cameras in all: both of them is "All cameras") */}
-              {here.length>2 && pairs.map((pair,n)=><option key={pairKey(n)} value={pairKey(n)}>{pair.map(c=>camLabel(lang, c.label)).join(" + ")}</option>)}
-              {here.map(c=><option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
+              {here.length>2 && pairs.map((pair,n)=><option key={pairKey(n)} value={pairKey(n)}>{pair.map(c=>nameOf(c)).join(" + ")}</option>)}
+              {here.map(c=><option key={c.path} value={c.path}>{nameOf(c)}</option>)}
+              {dark.map(c=><option key={c.path} disabled>{T("rc.camNone", { camera: nameOf(c) })}</option>)}
             </select>}
             {mayAlign && many && <button
               // (under 480 px the header holds the court's name and the labelled back control instead)
@@ -2988,10 +3098,10 @@ export function ReplayConsole({
           onClose={() => setMissed(null)}
         />
       ) : darkSince !== null && wall !== null && darkSince - wall < AT_THE_END_MS ? (
-        // (the club's cameras are always on; the line cameras rest between two games)
-        shownCams.some((c) => c.group !== "detector") ? <MomentNote bad text={T("rc.camsStopped", { clock: fmtClock(darkSince) })} /> : <MomentNote text={T("rc.noPicture", { clock: fmtClock(darkSince) })} />
+        // (the club's cameras are always on; the line cameras rest between two games. The next game has begun: they are about to come)
+        justBegan ? <MomentNote text={T("rc.justBegan")} /> : !settled ? null : shownCams.some((c) => c.group !== "detector") ? <MomentNote bad text={T("rc.camsStopped", { clock: fmtClock(darkSince) })} /> : <MomentNote text={T("rc.noPicture", { clock: fmtClock(darkSince) })} />
       ) : !anyRecording && Object.keys(info).length > 0 && !infoError ? (
-        <MomentNote bad text={T("rc.camsSilent")} />
+        justBegan ? <MomentNote text={T("rc.justBegan")} /> : settled && <MomentNote bad text={T("rc.camsSilent")} />
       ) : null}
       {stats && makesCalls && !bare && <div className="rd-stats">
         <b>{T("rc.matchStats")}</b><span>{T("rc.nPoints",{n:gamePoints.length})}</span>
@@ -3054,7 +3164,7 @@ export function ReplayConsole({
           >
             {here.map((cam) => (
               <option key={cam.path} value={cam.path}>
-                {camLabel(lang, cam.label)}
+                {nameOf(cam)}
               </option>
             ))}
           </select>
@@ -3096,7 +3206,7 @@ export function ReplayConsole({
       {detectorHere.length > 0 && (
         <DrawnPanel
           court={court.slug}
-          cams={detectorHere}
+          cams={detectorHere.map(called)}
           open={drawnOpen}
           getWall={currentWall}
           getNewest={() => limits().until}
@@ -3130,7 +3240,7 @@ export function ReplayConsole({
           </div>
         )}
         {flashKey > 0 && <div key={flashKey} className="shutter-flash" aria-hidden />}
-        {choice && pick.open && !fullShown && <CameraSheet choice={pick} all={choice} at={wall} onTap={pickCamera} />}
+        {choice && pick.open && !fullShown && <CameraSheet choice={pick} all={choice.map(called)} at={wall} onTap={pickCamera} />}
         {!pick.open && shownCams.some((c) => cannotShow(c.path)) && <CannotShow all={!modelOpen && shownCams.every((c) => cannotShow(c.path))} />}
         {/* (one sentence at a time: a website that does not answer says so itself, above. At the foot: the note about a saved clip has the
             upper edge until it is closed) */}
@@ -3200,7 +3310,8 @@ export function ReplayConsole({
           </div>
         )}
         {cams.map((cam) => {
-          const t: Tile = ui.tiles[cam.path] ?? { kind: "loading" };
+          const said: Tile = ui.tiles[cam.path] ?? { kind: "loading" };
+          const t: Tile = justBegan && said.kind === "none" ? { kind: "loading" } : said;
           // its keyframe preview, and whether that run's thumbnail has loaded (until then: see-through, no badge)
           const pv = t.preview;
           const previewOn = !!pv && thumbOn[cam.path] === pv.id;
@@ -3217,7 +3328,7 @@ export function ReplayConsole({
               className={`tile relative min-h-0 rounded-lg overflow-hidden ${shown && (!fullShown || isFull) ? "" : "hidden"}`}
               style={{ background: "#000", border: isFull || easy ? "none" : "1px solid var(--line)", order: half(cam.path) === 1 ? 1 : undefined }}
             >
-              <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail} aim={easy && detail ? () => setAiming(false) : undefined} label={camLabel(lang, cam.label)}>
+              <ZoomPan className="w-full h-full" skip={nudge} detail={shown && detail} aim={easy && detail ? () => setAiming(false) : undefined} label={nameOf(cam)}>
                 {/* the player attaches the stream itself (hls.js or the
                     browser's HLS); React never sets src */}
                 <video
@@ -3276,8 +3387,8 @@ export function ReplayConsole({
                     <ChevronLeft className="icon" aria-hidden />
                   </button>
                   <div className="tile-label pointer-events-none">
-                    {camLabel(lang, cam.label)}
-                    {shownFps(cam.path) > 30 ? ` · ${shownFps(cam.path)} fps` : ""}
+                    {nameOf(cam)}
+                    {rateOf(cam, true)}
                   </div>
                   <button className="zoom-btn !px-2" onClick={() => switchFull(1)} aria-label={T("c.nextCamera")} title={T("c.nextCameraTip")}>
                     <ChevronRight className="icon" aria-hidden />
@@ -3285,23 +3396,24 @@ export function ReplayConsole({
                   {calledBy === cam.path && <span className="called-tag">{T("rc.calledIt")}</span>}
                 </div>
               ) : choosing ? (
-                <CameraName choice={pick} cam={cam} className="tile-label tile-pick" extra={align.open && align.camera === cam.path ? ` · ${T("rc.aligning")}` : ""} />
+                <CameraName choice={pick} cam={called(cam)} className="tile-label tile-pick" extra={align.open && align.camera === cam.path ? ` · ${T("rc.aligning")}` : calledBy === cam.path ? ` · ${T("rc.calledIt")}` : ""} />
               ) : half(cam.path) >= 0 ? (
                 // two of more than two security cameras: the camera's name is the list to choose this half from
                 <label className="tile-label tile-pick">
                   <select aria-label={T("rc.chooseCamera")} value={cam.path} onChange={(e) => { chooseHalf(half(cam.path), e.target.value); e.target.blur(); }}>
-                    {varHere.map((c) => <option key={c.path} value={c.path}>{camLabel(lang, c.label)}</option>)}
+                    {varHere.map((c) => <option key={c.path} value={c.path}>{nameOf(c)}</option>)}
                   </select>
                   <ChevronDown className="icon" aria-hidden />
                 </label>
               ) : (
                 <div className="absolute left-2 top-2 tile-label pointer-events-none">
-                  {camLabel(lang, cam.label)}
-                  <span className="tile-extra">{shownFps(cam.path) > 30 ? ` · ${shownFps(cam.path)} fps` : ""}</span>
+                  {nameOf(cam)}
+                  <span className="tile-extra">{rateOf(cam, isFull)}</span>
                   {align.open && align.camera === cam.path ? ` · ${T("rc.aligning")}` : ""}
+                  {/* (one label, not two: a second one under the name lay over it on the court's upright screen, where names are larger) */}
+                  {calledBy === cam.path && <b className="tile-called"> · {T("rc.calledIt")}</b>}
                 </div>
               )}
-              {calledBy === cam.path && !isFull && <span className="called-tag called-tag-tile">{T("rc.calledIt")}</span>}
               {barCam === cam.path && sideBar >= SIDE_CARD_MIN_PX && (
                 // the verdict in the black bar beside the picture: never over the video (hidden when zoomed in)
                 <div className="verdict-card verdict-side" style={{ width: Math.min(sideBar - 16, 232) }} role="status" aria-live="polite">
@@ -3313,7 +3425,7 @@ export function ReplayConsole({
               )}
               <button
                 className="tile-full !min-h-9 !min-w-9 !px-2 absolute right-2 bottom-2 z-10 rounded-full glass inline-flex items-center justify-center"
-                aria-label={isFull ? T("c.leaveFull") : T("c.fullOf", { label: camLabel(lang, cam.label) })}
+                aria-label={isFull ? T("c.leaveFull") : T("c.fullOf", { label: nameOf(cam) })}
                 title={isFull ? T("c.leaveFullTip") : T("c.fullTip")}
                 onClick={() => toggleFull(cam.path)}
               >

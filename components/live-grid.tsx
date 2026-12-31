@@ -1130,6 +1130,7 @@ export function LiveGrid({
   // what the sync loop, the camera poll and the players read between renders
   const camsRef = useRef(cams);
   const listedRef = useRef(court.cameras);
+  const named = useRef({ what: "", at: 0 });
   const leavingRef = useRef(leaving);
   const offsetsRef = useRef(offsets);
   const segsRef = useRef<Record<string, Cadence>>({});
@@ -1181,7 +1182,7 @@ export function LiveGrid({
         const cams = outside ? new URLSearchParams(window.location.search).get("cams") : null;
         const res = await fetch(`/api/live/cameras?court=${encodeURIComponent(court.slug)}${cams ? `&cams=${encodeURIComponent(cams)}` : ""}`, { cache: "no-store" });
         if (!res.ok) return;
-        const data = (await res.json()) as { cameras?: unknown; all?: unknown; offsets?: unknown };
+        const data = (await res.json()) as { cameras?: unknown; names?: Record<string, string>; all?: unknown; offsets?: unknown };
         if (data.offsets && typeof data.offsets === "object") offsetsRef.current = data.offsets as Record<string, number>;
         if (!Array.isArray(data.cameras)) return;
         if (outside) {
@@ -1209,7 +1210,11 @@ export function LiveGrid({
           }
         }
         for (const p of out) if (!timers.has(p)) timers.set(p, setTimeout(() => expire(p), LINGER_MS));
-        if ((data.cameras as string[]).some((p) => !onServer(p))) router.refresh();
+        // (its name comes some seconds after the camera itself: at which glass it stands, lib/glass.ts. Not asked for again and again when it does not come)
+        const renamed = server.filter((c) => data.names?.[c.path] && data.names[c.path] !== c.label).map((c) => `${c.path} ${data.names![c.path]}`).join();
+        const news = renamed !== "" && (renamed !== named.current.what || performance.now() - named.current.at > 30_000);
+        if (news) named.current = { what: renamed, at: performance.now() };
+        if (news || (data.cameras as string[]).some((p) => !onServer(p))) router.refresh();
       } catch {
         // offline for a moment: ask again next time
       }

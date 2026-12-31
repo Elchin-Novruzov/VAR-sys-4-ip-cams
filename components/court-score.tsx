@@ -62,10 +62,13 @@ function beganAt(game: string | null | undefined): number | null {
   return at < Date.now() + 60_000 ? at : null;
 }
 
-/** The score of the game on `court`, live, when that game began, and whether this device may change it; `view` null while there is none to show. */
-export function useCourtScore(court: string): { view: View | null; began: number | null; may: boolean } {
+/** The score of the game on `court`, live, and whether this device may change it; `view` null while there is none to show.
+ *  `began`: when that game was started, known before it has a score: its line cameras need some 20 seconds to be ready.
+ *  `plain`: a game without line cameras (points only by hand): no camera begins with it. */
+export function useCourtScore(court: string): { view: View | null; began: number | null; plain: boolean; may: boolean } {
   const [view, setShown] = useState<View | null>(null);
   const [began, setBegan] = useState<number | null>(null);
+  const [plain, setPlain] = useState(false);
   const [may, setMay] = useState(true);
   useEffect(() => {
     let on: string | null | undefined, misses = 0, heardAt = 0;      // on: the game whose score is shown
@@ -97,7 +100,9 @@ export function useCourtScore(court: string): { view: View | null; began: number
         if (done) return;
         misses = 0;
         setMay(d.may !== false);      // (an older court computer does not say)
-        if (ours(d) && d.score) { setView(d.score, d.id); listen(); } else { setView(null); later(15000); }
+        const begins = d.phase === "starting" && d.var_court === court;
+        if (begins || ours(d)) { setBegan(beganAt(d.id)); setPlain(d.mode === "score"); }
+        if (ours(d) && d.score) { setView(d.score, d.id); listen(); } else { setView(null); later(begins ? 3000 : 15000); }
       } catch { if (!done) away(); }
     }
     function listen() {
@@ -140,7 +145,7 @@ export function useCourtScore(court: string): { view: View | null; began: number
       document.removeEventListener("visibilitychange", seen);
     };
   }, [court]);
-  return { view, began, may };
+  return { view, began, plain, may };
 }
 
 /** The court computer refused; its own words (`error`), or none. */
@@ -178,8 +183,8 @@ export function CourtScore(shown: Shown) {
  *  and the sheet stays open. `variant`: where the chip sits (the live page's bar, the replay console's action row). The replay
  *  says what it shows: `moment` (ms) and whether that is `old` (lib/replay-opening.ts longAgo). Over a moment of long ago, or
  *  of before this game, the chip says "now": it was taken for the score of then. `played`: how many points there are, for whoever lists them. */
-export function useScoreSheet({ court, variant, moment = null, old = false }: Shown): { chip: ReactNode; over: ReactNode; open: boolean; close: () => void; played: string } {
-  const { view, began, may } = useCourtScore(court);
+export function useScoreSheet({ court, variant, moment = null, old = false }: Shown): { chip: ReactNode; over: ReactNode; open: boolean; close: () => void; played: string; began: number | null; plain: boolean } {
+  const { view, began, plain, may } = useCourtScore(court);
   const t = useT();
   const game = useGamePage();
   const [open, setOpen] = useState(false);
@@ -224,7 +229,7 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
     if (!view) setOpen(false);
   }
 
-  if (!view) return { chip: null, over: null, open: false, close, played: "" };
+  if (!view) return { chip: null, over: null, open: false, close, played: "", began, plain };
   const v = view;
   const later = old || (moment !== null && began !== null && moment < began);
 
@@ -323,7 +328,7 @@ export function useScoreSheet({ court, variant, moment = null, old = false }: Sh
   );
 
   return {
-    open, close, played: `${v.points_played ?? 0}`,
+    open, close, played: `${v.points_played ?? 0}`, began, plain,
     chip: (
       <button ref={chipAt} className={`cs-chip cs-${variant}${later ? " is-now" : ""}`} aria-expanded={open} aria-haspopup="dialog"
         onClick={() => setOpen(!open)} title={t(later ? "score.nowTip" : may ? "score.chipTip" : "score.title")}

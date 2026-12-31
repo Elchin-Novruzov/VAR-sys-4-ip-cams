@@ -1888,14 +1888,9 @@ li:last-child > .court-pick {
   background: var(--accent);
   pointer-events: none;
 }
-.called-tag-tile {
-  position: absolute;
-  left: 0.5rem;
-  top: 2.25rem;
-  z-index: 2;
-  max-width: calc(100% - 1rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* the same inside the camera's name */
+.tile-called {
+  font-weight: 600;
 }
 
 /* LIVE / REPLAY / VAR REVIEW in the corner of each picture */

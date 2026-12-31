@@ -73,13 +73,17 @@ export function secUnit(lang: Lang): string {
 }
 
 /** The camera labels the club's config (`config/courts.json`) gives in English, in the visitor's language: the
- *  generic words only ("North end", "Court camera", "Pi 5 cam 1", the "Detector · " group word); a name the club
+ *  generic words only ("North end", "Court camera", "Left glass", "Pi 5 cam 1", the "Detector · " group word); a name the club
  *  chose for its own camera stays as written. */
 const CAM_WORDS: Record<string, { ru: string; az: string }> = {
   "North end": { ru: "Северная сторона", az: "Şimal tərəfi" },
   "South end": { ru: "Южная сторона", az: "Cənub tərəfi" },
   "Court camera": { ru: "Камера корта", az: "Kort kamerası" },
   "PC camera": { ru: "ПК", az: "Kompüter" }, // short: "Detektor · Kompüter ka…" was cut on a phone
+  // a line camera goes by the glass it stands at (lib/glass.ts), in the words of the court's own screen (WORDS_RU_AZ.md)
+  "Left glass": { ru: "Левое стекло", az: "Sol şüşə" },
+  "Right glass": { ru: "Правое стекло", az: "Sağ şüşə" },
+  Glass: { ru: "Стекло", az: "Şüşə" },
 };
 export function camLabel<T extends string | undefined>(lang: Lang, label: T): T {
   if (lang === "en" || !label) return label;
@@ -89,6 +93,9 @@ export function camLabel<T extends string | undefined>(lang: Lang, label: T): T 
   const rest = m[2];
   const word = CAM_WORDS[rest];
   const pi = /^Pi (\d+) cam (\d+)$/.exec(rest);
+  // "Left glass", "Right glass 2" (two cameras at one glass), "Glass · North end"
+  const glass = /^(Left glass|Right glass|Glass)(?: · (.+?))?( \d)?$/.exec(rest);
+  if (glass) return (CAM_WORDS[glass[1]][lang] + (glass[2] ? ` · ${CAM_WORDS[glass[2]]?.[lang] ?? glass[2]}` : "") + (glass[3] ?? "")) as T;
   // a court's third security camera and on (lib/courts.ts)
   const nth = /^Camera (\d+)$/.exec(rest);
   // "cam" short too: "Детектор · Pi 5 · камера 1" was cut on a phone's tile

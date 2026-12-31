@@ -9,8 +9,10 @@ import { SCREEN_COOKIE, SCREEN_KEY, SCREEN_SCRIPT, screenSlug } from "../../lib/
 import { courtNow, hhmm, type PcSaid } from "../../lib/court-state";
 import { Hold, HOLD_AFTER_MS, HOLD_EVERY_MS, keysNow, placeOf } from "../../lib/easy-keys";
 import { allPoints, pointSpans } from "../../lib/game-moments";
+import { goesOnAt, isHere, reviewSpan } from "../../lib/replay-opening";
 import { CameraPlayer } from "../../lib/replay-player";
 import { courtOf, rallyAgain, touchedRallies } from "../../lib/touched-points";
+import type { CameraConfig } from "../../lib/types";
 
 const GO = 1_798_350_000; // s
 const tap = (s: number, more = {}) => ({ id: `p${s}`, t: GO + s, team: "A", after: { points: ["15", "0"], games: [0, 0], sets: [] }, ...more });
@@ -168,4 +170,35 @@ test("a camera that sends no more: what was deleted since is not offered, though
   p.setOldest(null);
   assert.equal(p.ranges().length, 2);
   assert.equal(p.timeAt(ms(5)), 4);
+});
+
+test("a review stays in the recording its mark is in", () => {
+  const two: [number, number][] = [[ms(0), ms(100)], [ms(700), ms(900)]];
+  assert.deepEqual(reviewSpan(ms(50), two, 200), [ms(48), ms(51)], "two seconds before the mark to one after it");
+  assert.deepEqual(reviewSpan(ms(100), two, 200), [ms(98), ms(100) - 200], "the last ball of a game: not on into the next one");
+  assert.deepEqual(reviewSpan(ms(700), two, 200), [ms(700), ms(701)], "the first one: not back into the pause");
+  assert.deepEqual(reviewSpan(ms(100), [...two, [ms(0), ms(400)]], 200), [ms(98), ms(101)], "a camera that records on has what follows");
+  assert.deepEqual(reviewSpan(ms(100), [], 200), [ms(98), ms(101)], "its list is not here yet");
+});
+
+test("a replay page that stood at the end of the game before goes on with the new one, and an empty place is no place", () => {
+  const cam = (path: string, group = "detector") => ({ path, label: path, fps: 60, group }) as CameraConfig;
+  const a = cam("k-cam1"), b = cam("k-local"), north = cam("k-north", "var");
+  const now = (from: number, until: number, ended = false) => ({ segments: 3, ended, until: ms(until), ranges: [[ms(-3000), ms(-2000)], [ms(from), ms(until)]] as [number, number][] });
+  const stood = ms(-2000);
+  assert.deepEqual(goesOnAt([a, b], { [a.path]: now(20, 60), [b.path]: now(22, 58) }, 10, stood), { at: ms(48), anew: true }, "ten seconds before the newest moment both have");
+  assert.deepEqual(goesOnAt([a, b], { [a.path]: now(20, 27), [b.path]: now(22, 26) }, 10, stood), { at: ms(22), anew: true }, "the new game is five seconds old: from the first picture both have, not in the pause before it");
+  assert.deepEqual(goesOnAt([a, b], { [a.path]: now(20, 24), [b.path]: now(26, 27) }, 10, stood), { at: ms(24), anew: true }, "the second one has only just begun: never past what the first has");
+  assert.equal(goesOnAt([a], {}, 10, stood), null);
+  // a security camera records all day: that is no new game, and with one its moment is the line cameras'
+  const day = { segments: 3, ended: false, until: ms(60), ranges: [[ms(-9000), ms(-2500)]] as [number, number][] }, all = { ...day, ranges: [[ms(-9000), ms(60)]] as [number, number][] };
+  assert.equal(goesOnAt([north], { [north.path]: day }, 10, stood), null, "it has nothing newer than the picture on screen");
+  assert.deepEqual(goesOnAt([north, a], { [north.path]: { ...day, ranges: [[ms(-9000), ms(-2500)], [ms(-1000), ms(60)]] }, [a.path]: now(20, 27) }, 10, stood)?.at, ms(20), "from the new game's first picture");
+  // what comes next was only late (a stream that hung, a list not read again yet): on from the picture on screen, not at the newest one
+  assert.deepEqual(goesOnAt([north], { [north.path]: all }, 10, stood), { at: stood + 100, anew: false });
+  assert.equal(goesOnAt([a], { [a.path]: { ...now(20, 60), ranges: [[ms(-3000), stood + 300]] } }, 10, stood), null, "its own last pictures are not what comes next");
+  // both security cameras off: they keep their places while nobody has a picture, and lose them to the cameras of the game
+  const none = { segments: 0 }, some = { segments: 1 };
+  assert.deepEqual([north, a].map((c) => isHere(c, { [north.path]: none, [a.path]: none })), [true, false]);
+  assert.deepEqual([north, a].map((c) => isHere(c, { [north.path]: none, [a.path]: some })), [false, true]);
 });

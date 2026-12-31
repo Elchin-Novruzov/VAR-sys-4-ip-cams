@@ -197,5 +197,13 @@ export type MarkPoint = {
   ended: "game" | "set" | "match" | null;
 };
 export type Mark = MarkCall | MarkPoint;
-/** GET /api/overlay/marks?court=: each game (run) the court PC sent, with its side names. */
-export type CourtMarks = { run: string; start?: { t: number; cam: string }; sides: Record<string, string>; marks: Mark[] };
+/** GET /api/overlay/marks?court=: each game (run) the court PC sent, with its side names, the side at the left hand of whoever
+ *  stands in front of the court's screen, and the side each line camera watches (lib/glass.ts; an older court PC says neither). */
+export type CourtMarks = {
+  run: string;
+  start?: { t: number; cam: string };
+  sides: Record<string, string>;
+  left?: 1 | 2;
+  glass?: Record<string, 1 | 2>;
+  marks: Mark[];
+};

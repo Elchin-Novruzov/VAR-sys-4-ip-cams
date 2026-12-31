@@ -180,12 +180,14 @@ export function shownIn(focus: string, cam: CameraConfig): boolean {
   return focus.startsWith("group:") && (cam.group ?? "var") === focus.slice(6);
 }
 
-/** Cameras worth a tile: the club's cameras always (they stream around the
- *  clock), a detector camera only when it recorded something in the buffer --
- *  the detector PC is at the court a few hours a week, and four empty tiles
- *  the rest of the time would bury the two that matter. */
+/** Cameras worth a tile: every camera that recorded something in the buffer. While none has, the club's own cameras
+ *  keep their places (they stream around the clock), and what is wrong is said there.
+ *  One without a recording beside others that have one gets no place: in the founder's test game of 31 December 2026
+ *  both security cameras were off, and "Nothing recorded in the last 4 hours" stood twice in the upper half of the
+ *  court's screen, over the two line cameras that had the game. The list of cameras still names it. */
 export function isHere(cam: CameraConfig, info: Record<string, { segments: number }>): boolean {
-  return (cam.group ?? "var") === "var" || (info[cam.path]?.segments ?? 0) > 0;
+  if ((info[cam.path]?.segments ?? 0) > 0) return true;
+  return (cam.group ?? "var") === "var" && !Object.values(info).some((c) => c.segments > 0);
 }
 
 /** How far from court-clock moment `ms` a camera with these recorded spans (the state's, oldest first) opens when
@@ -254,4 +256,35 @@ export function openingMoment(
   const all = ends(shown);
   const until = live.length ? Math.min(...live) : all.length ? Math.max(...all) : null;
   return until === null ? null : until - leadSec * 1000;
+}
+
+/** What a review (Rock, Loop) plays: two seconds before its mark to one after it, as far as that was recorded in one piece (`spans`: of the
+ *  cameras on screen; `keep`: how far it stays from the end, what plays between two looks at the clock). Past the end of a recording it
+ *  played on into the next game, and the walk back then stood on that one's first picture for as long as the pause between the two had
+ *  been: twenty minutes at half speed after a pause of ten. */
+export const REVIEW_BEFORE_MS = 2000;
+export const REVIEW_AFTER_MS = 1000;
+export function reviewSpan(mark: number, spans: WallRange[], keep: number): WallRange {
+  const holds = spans.filter(([a, b]) => mark >= a - 50 && mark <= b + 50);
+  const from = Math.max(mark - REVIEW_BEFORE_MS, Math.min(...holds.map(([a]) => a), mark));
+  const until = Math.max(...holds.map(([, b]) => b));
+  return holds.length ? [from, Math.max(from, Math.min(mark + REVIEW_AFTER_MS, until - keep))] : [mark - REVIEW_BEFORE_MS, mark + REVIEW_AFTER_MS];
+}
+
+/** Where a page goes on whose picture ran out by itself (`stood`: the moment on screen), once cameras on it record (`recording`: those
+ *  that do). `anew`: a new recording has begun since. As if the page were opened now, but not before the first picture of it that all of
+ *  them have: the line cameras rest between two games, and a page opened right after START of the next one played the last seconds of the
+ *  old game and stayed there (review of 31 December 2026). Else what comes next was only late: on from the picture on screen. A camera
+ *  that records all day is no sign of a new game: null, the picture stays. */
+export function goesOnAt(
+  recording: CameraConfig[],
+  info: Record<string, { ranges: WallRange[] } | undefined>,
+  leadSec: number,
+  stood: number,
+): { at: number; anew: boolean } | null {
+  if (recording.some((c) => info[c.path]?.ranges.some(([a, b]) => a <= stood + 1000 && b >= stood + 2000))) return { at: stood + 100, anew: false };
+  const later = recording.map((c) => info[c.path]?.ranges.at(-1)).filter((r) => !!r && r[0] > stood) as WallRange[];
+  if (!later.length) return null;
+  const until = Math.min(...later.map(([, b]) => b));
+  return { at: Math.min(Math.max(until - leadSec * 1000, ...later.map(([a]) => a)), until), anew: true };
 }

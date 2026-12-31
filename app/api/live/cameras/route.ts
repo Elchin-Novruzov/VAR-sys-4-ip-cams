@@ -8,12 +8,13 @@ import type { CameraConfig, CourtConfig } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-/** GET /api/live/cameras?court=<slug> -> { cameras: [path, ...], offsets?: { path: ms } }
+/** GET /api/live/cameras?court=<slug> -> { cameras: [path, ...], names: { path: label }, offsets?: { path: ms } }
  *  The cameras the live page should show right now, and the court's Align offsets (lib/offsets.ts; a camera
  *  without one is 0). No `offsets` while none were read yet (the server just started and the database has not
  *  answered within 300 ms): the page keeps the ones it has. The page asks every 6 s, so the detector PC's
  *  high-speed cameras join (and leave) an open page by themselves when a run starts or stops, and a new Align
- *  reaches it within seconds. The page used to get the offsets from /api/replay/state every 30 s, which also
+ *  reaches it within seconds. `names`: the line cameras' (lib/glass.ts): the court PC says at which glass each stands some
+ *  seconds after it began to send. The page used to get the offsets from /api/replay/state every 30 s, which also
  *  brought six replay indexes up to date for six numbers.
  *
  *  A visitor outside the club (lib/entrance.ts) gets the cameras he has chosen (`&cams=`, else as the page works it
@@ -26,7 +27,10 @@ export async function GET(req: Request) {
   const live = await liveCameras(court);
   const outside = fromOutside(req.headers);
   const shown = outside ? chosenCameras(live, query.get("cams"), (await cookies()).get(camsCookie(slug))?.value) : live;
-  const body: { cameras: string[]; all?: CameraConfig[]; offsets?: Record<string, number> } = { cameras: shown.map((c) => c.path) };
+  const body: { cameras: string[]; names: Record<string, string>; all?: CameraConfig[]; offsets?: Record<string, number> } = {
+    cameras: shown.map((c) => c.path),
+    names: Object.fromEntries(shown.filter((c) => c.group === "detector").map((c) => [c.path, c.label])),
+  };
   if (outside) body.all = live;
   if (offsets) body.offsets = courtOffsets(court, offsets);
   return NextResponse.json(body, { headers: { "Cache-Control": "no-store" } });

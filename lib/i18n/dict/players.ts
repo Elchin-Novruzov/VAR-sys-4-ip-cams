@@ -127,13 +127,16 @@ export const PLAYERS = {
   "ps.kind.wall": { en: "glass first", ru: "сначала стекло", az: "əvvəl şüşəyə dəydi" },
   "ps.kind.double": { en: "two bounces", ru: "два отскока", az: "iki dəfə yerə dəydi" },
   "ps.agree": { en: "both cameras agree", ru: "решения обеих камер совпали", az: "iki kamerada eyni qərar" },
-  "ps.decided": { en: "{cam} decided", ru: "решение по камере {cam}", az: "qərarı {cam} verdi" },
+  "ps.decided": { en: "{cam} decided", ru: "решение по камере {cam}", az: "qərarı {cam} kamerası verdi" },
   "ps.oneCam": { en: "one camera", ru: "одна камера", az: "bir kamera" },
   "ps.fixed": { en: "{how} · fixed by the players", ru: "{how} · исправлено игроками", az: "{how} · oyunçular düzəltdi" },
   "ps.tapped": { en: "+1 by hand", ru: "+1 вручную", az: "əl ilə +1" },
   "ps.side": { en: "side {n}", ru: "сторона {n}", az: "tərəf {n}" },
   "ps.north": { en: "North", ru: "Север", az: "Şimal" },
   "ps.south": { en: "South", ru: "Юг", az: "Cənub" },
+  // the words of the court's own screen (WORDS_RU_AZ.md), as lib/i18n/translate.ts camLabel has them for the cameras
+  "ps.glassLeft": { en: "Left glass", ru: "Левое стекло", az: "Sol şüşə" },
+  "ps.glassRight": { en: "Right glass", ru: "Правое стекло", az: "Sağ şüşə" },
 
   // ---- the drawn replay panel ----
   "drawn.title": { en: "Drawn replay", ru: "Повтор с графикой", az: "Cizgilərlə təkrar" },

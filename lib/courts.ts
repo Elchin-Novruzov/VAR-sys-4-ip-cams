@@ -1,5 +1,6 @@
 import { opendir, readdir, readFile, stat } from "node:fs/promises";
 import path from "node:path";
+import { glassNames } from "./glass";
 import { mediamtxStatus } from "./mediamtx";
 import { recordingsDir } from "./recordings";
 import type { CameraConfig, CourtConfig, CourtsFile } from "./types";
@@ -12,7 +13,8 @@ import type { CameraConfig, CourtConfig, CourtsFile } from "./types";
  *  (lib/recordings.ts, lastRefresh). */
 type CourtsState = {
   config?: { mtimeMs: number; checkedAt: number; courts: CourtConfig[] };
-  detectors: { paths: string[] | null; at: number; loading: Promise<string[]> | null };
+  /** `names`: what people call these cameras, where the court PC has said it (lib/glass.ts) */
+  detectors: { paths: string[] | null; at: number; loading: Promise<string[]> | null; names?: Map<string, string> };
 };
 const G = globalThis as unknown as { __padelCourtsV1?: CourtsState };
 const state = () => (G.__padelCourtsV1 ??= { detectors: { paths: null, at: 0, loading: null } });
@@ -89,9 +91,20 @@ async function scanDetectors(): Promise<string[]> {
       .filter(joins)
       .map(async (f) => ((await hasRecording(path.join(recordingsDir(), f))) ? f : null)),
   );
-  return [...new Set([...publishing, ...recorded.filter((f): f is string => f !== null)])]
-    .filter(joins)
-    .sort();
+  const paths = [...new Set([...publishing, ...recorded.filter((f): f is string => f !== null)])].filter(joins).sort();
+  state().detectors.names = await lineCameraNames(paths);
+  return paths;
+}
+
+/** The glass each line camera stands at, from the calls the court PC sent (the newest game of a court says it). Read with the look at
+ *  the folders, at most every DETECTORS_FRESH_MS, never for a single request. */
+async function lineCameraNames(paths: string[]): Promise<Map<string, string>> {
+  const slugs = new Set(paths.map((p) => DETECTOR_PATH_RE.exec(p)?.[1]).filter((s): s is string => !!s));
+  if (!slugs.size) return new Map();
+  // (asked for here, not at the top: lib/marks.ts comes back to this file through lib/clips.ts)
+  const { readMarks } = await import("./marks");
+  const games = await Promise.all([...slugs].map((s) => readMarks(s).catch(() => [])));
+  return new Map(games.flatMap((g) => [...glassNames(g)]));
 }
 
 /** The detector cameras seen now (publishing, or with recordings). Answered
@@ -117,7 +130,11 @@ async function detectorPaths(): Promise<string[]> {
   return loading;
 }
 
-function withDetectors(court: CourtConfig, paths: string[]): CourtConfig {
+function withDetectors(listedCourt: CourtConfig, paths: string[]): CourtConfig {
+  const glass = state().detectors.names;
+  // (a line camera that stands in config/courts.json has a name of its own there: the glass it stands at says more, and the replay page
+  // calls it so everywhere)
+  const court = { ...listedCourt, cameras: listedCourt.cameras.map((c) => (c.group === "detector" && glass?.has(c.path) ? { ...c, label: glass.get(c.path) as string } : c)) };
   const listed = new Set(court.cameras.map((c) => c.path));
   const extra: CameraConfig[] = [];
   const club: CameraConfig[] = [];
@@ -125,7 +142,7 @@ function withDetectors(court: CourtConfig, paths: string[]): CourtConfig {
     if (listed.has(p)) continue;
     const m = DETECTOR_PATH_RE.exec(p);
     const c = m ? null : EXTRA_CAMERA_RE.exec(p);
-    if (m && m[1] === court.slug) extra.push({ path: p, label: `Detector · ${m[2]}`, fps: 60, group: "detector" });
+    if (m && m[1] === court.slug) extra.push({ path: p, label: glass?.get(p) ?? `Detector · ${m[2]}`, fps: 60, group: "detector" });
     if (c && c[1] === court.slug) club.push({ path: p, label: `Camera ${c[2]}`, fps: 25, group: "var" });
   }
   if (!club.length) return extra.length ? { ...court, cameras: [...court.cameras, ...extra] } : court;

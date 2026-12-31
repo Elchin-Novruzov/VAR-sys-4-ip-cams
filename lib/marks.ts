@@ -22,6 +22,8 @@ import type { CourtMarks, Mark, MarkCall, MarkPoint } from "./types";
 export const MARKS_COURT_RE = /^court[0-9]+$/;
 export const MARKS_RUN_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_MARKS = 6000;
+/** more line cameras than any court has */
+const MAX_GLASS = 12;
 const KEEP_MS = (Number(process.env.OVERLAY_KEEP_HOURS) > 0 ? Number(process.env.OVERLAY_KEEP_HOURS) : 24) * 3600_000;
 
 const dirOf = (court: string) => path.join(overlayDir(), "_marks", court);
@@ -90,12 +92,21 @@ function normMarks(body: unknown, court: string, run: string): CourtMarks {
   const sides: Record<string, string> = {};
   if (isObj(b.sides)) for (const k of ["1", "2"]) sides[k] = str(b.sides[k], 30);
   const marks = list.map((m, i) => normMark(m, i, court)).sort((a, z) => a.t - z.t);
+  const left = side(b.left);
+  const glass: Record<string, 1 | 2> = {};
+  if (isObj(b.glass)) {
+    for (const [cam, n] of Object.entries(b.glass).slice(0, MAX_GLASS)) {
+      const at = side(n);
+      if (at && OVERLAY_CAM_RE.test(cam) && cam.startsWith(`${court}-`)) glass[cam] = at;
+    }
+  }
+  const doc: CourtMarks = { run, sides, ...(left ? { left } : {}), ...(Object.keys(glass).length ? { glass } : {}), marks };
   const start = b.start;
   if (isObj(start) && typeof start.t === "number" && Number.isSafeInteger(start.t) &&
       typeof start.cam === "string" && OVERLAY_CAM_RE.test(start.cam) && start.cam.startsWith(court + "-")) {
-    return { run, sides, marks, start: { t: start.t, cam: start.cam } };
+    return { ...doc, start: { t: start.t, cam: start.cam } };
   }
-  return { run, sides, marks };
+  return doc;
 }
 
 export async function saveMarks(
