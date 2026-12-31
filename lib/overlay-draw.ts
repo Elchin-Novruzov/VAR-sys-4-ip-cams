@@ -236,6 +236,28 @@ function fit(ctx: CanvasRenderingContext2D, text: string, max: number) {
 
 // ------------------------------------------------------------------ drawings
 
+/** The court's computer sends the reason of a call in English ("GLASS FIRST · fixed by the players (was OUT)"). A Russian or
+ *  Azerbaijani visitor reads it in the words both websites use (padel_analytics/inout/WORDS_RU_AZ.md); a part that is not
+ *  in the list stays as it came. */
+const FLOOR = { ru: "сначала пол", az: "əvvəl yerə dəydi" };
+const GLASS = { ru: "сначала стекло", az: "əvvəl şüşəyə dəydi" };
+const REASONS: Record<string, { ru: string; az: string }> = {
+  FLOOR,
+  "FLOOR FIRST": FLOOR,
+  "GLASS FIRST": GLASS,
+  "WALL FIRST": GLASS,
+  "WALL FIRST (INFERRED)": GLASS,
+  "WALL FIRST (VX-SUSPECT)": GLASS,
+  "DOUBLE BOUNCE": { ru: "два отскока", az: "iki dəfə yerə dəydi" },
+  "the players: not a call": { ru: "игроки: не считается", az: "oyunçular: nə IN, nə OUT" },
+  "both cameras agree": { ru: "решения обеих камер совпали", az: "iki kamerada eyni qərar" },
+  "decided by this camera": { ru: "решение по этой камере", az: "qərarı bu kamera verdi" },
+  "fixed by the players (was IN)": { ru: "исправлено игроками (было IN)", az: "oyunçular düzəltdi (əvvəl IN idi)" },
+  "fixed by the players (was OUT)": { ru: "исправлено игроками (было OUT)", az: "oyunçular düzəltdi (əvvəl OUT idi)" },
+};
+export const reasonWords = (lang: Lang, detail: string) =>
+  lang === "en" ? detail : detail.split(" · ").map((x) => REASONS[x]?.[lang] ?? x).join(" · ");
+
 export type SceneArgs = {
   /** Canvas size in CSS px (before the zoom transform). */
   w: number;
@@ -249,12 +271,14 @@ export type SceneArgs = {
   /** The frame on screen, camera clock (ms). */
   t: number;
   colors: OverlayColors;
+  /** The visitor's language: the reason under IN / OUT. */
+  lang: Lang;
 };
 
 /** The Drawings layer: court lines, the wall and the box, people, the ball
  *  and its trail, bounces / shots / calls of the last two seconds. */
 export function drawScene(ctx: CanvasRenderingContext2D, a: SceneArgs) {
-  const { u, rect, st, view, t, colors: c } = a;
+  const { u, rect, st, view, t, colors: c, lang } = a;
   const size = st?.size ?? view.size;
   if (!size) return;
   const sx = rect.w / size[0];
@@ -363,9 +387,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, a: SceneArgs) {
       if (e.detail) {
         ctx.font = `600 ${12 * u}px ${c.sans}`;
         ctx.lineWidth = 3 * u;
-        ctx.strokeText(e.detail, bx, by + 15 * u);
+        const why = reasonWords(lang, e.detail);
+        ctx.strokeText(why, bx, by + 15 * u);
         ctx.fillStyle = c.text;
-        ctx.fillText(e.detail, bx, by + 15 * u);
+        ctx.fillText(why, bx, by + 15 * u);
       }
       ctx.textAlign = "left";
     }
@@ -475,7 +500,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, a: HudArgs) {
     ctx.fillText(fit(ctx, L("ov.lastCall", { clock: fmtClock(e.t + offsetMs), n: ago }), cw - 16), 16, TOP_LEFT + 30 + lh / 2 + 2);
     if (e.detail) {
       ctx.fillStyle = c.text;
-      ctx.fillText(fit(ctx, e.detail, cw - 16), 16, TOP_LEFT + 30 + lh * 1.5 + 2);
+      ctx.fillText(fit(ctx, reasonWords(lang, e.detail), cw - 16), 16, TOP_LEFT + 30 + lh * 1.5 + 2);
     }
     return;
   }

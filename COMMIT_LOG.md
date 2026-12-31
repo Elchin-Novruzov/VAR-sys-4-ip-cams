@@ -2,7 +2,14 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-30 — DEPLOYED in the evening: the players' replay steps by a second and by a picture while the picture stands
+## 2026-12-31 — DEPLOYED in the morning: the reason under IN / OUT in the visitor's language
+
+In the drawings a call has its reason under the word. The court's computer sends it in English ("GLASS FIRST", "fixed by the players (was OUT)"), and everybody got it so, also with the site in Russian or Azerbaijani. `reasonWords` in `lib/overlay-draw.ts` now says it in the words both websites
+use (`padel_analytics/inout/WORDS_RU_AZ.md`): сначала стекло, əvvəl şüşəyə dəydi. What is not in its list stays as it came. It is on both canvases (the live / replay page and the review desk) and on the card of a line camera's last call.
+New check, a second: `node --import tsx scripts/checks/call-words-check.ts`. It reads the court program's own list, so a new reason there without words here fails. The burned-in video of a call stays English: OpenCV cannot write these letters.
+Checked: types, eslint, the new check.
+
+## 2026-12-30 — DEPLOYED 19:06 (public 6173b5e, build MBFx2ZIoz7vVnxA8VmAT2): the players' replay steps by a second and by a picture while the picture stands
 
 The founder: people should be able to move back and to the next seconds. In the players' replay (`easy-deck.tsx`) the row had no steps; only the staff's console had them.
 **While the picture stands** the row is Closer, « 1 s, ‹ 1 frame, Play, 1 frame ›, 1 s ». A frame key held down goes on, about eight pictures a second. With two cameras both go along. Play brings back the usual row: Closer, Slow, 3D, Pause, Save, More.

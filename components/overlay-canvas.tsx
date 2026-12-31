@@ -182,7 +182,7 @@ export function OverlayCanvas({
           const vh = v.videoHeight || size?.[1] || ch;
           const s = Math.min(cw / vw, ch / vh);
           const rect = { x: (cw - vw * s) / 2, y: (ch - vh * s) / 2, w: vw * s, h: vh * s };
-          drawScene(ctx, { w: cw, h: ch, u: 1 / zoom, rect, st: store.static, view, t, colors });
+          drawScene(ctx, { w: cw, h: ch, u: 1 / zoom, rect, st: store.static, view, t, colors, lang: live.current.lang });
         } else {
           drawHud(ctx, { w: cw, h: ch, st: store.static, view, t, offsetMs: p.offsetMs, colors, lang: live.current.lang });
         }

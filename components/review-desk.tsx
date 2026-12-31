@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CameraPlayer } from "@/lib/replay-player";
 import type { CourtCall, CourtPoint } from "./points-strip";
 import { Box, Clock3, Crosshair, RotateCcw, Undo2, X } from "lucide-react";
-import { useT } from "@/lib/i18n/client";
+import { useLang, useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
 import { courtHeaders } from "@/lib/court-screen";
 import { atTimeOfDay } from "@/lib/replay-opening";
@@ -471,7 +471,7 @@ function sceneView(drawn:Drawn,path:string,lines:boolean,name:(slot:string)=>str
 export function Flight({review,path,player,frames,lines}:{
   review:Review;path:string;player:()=>CameraPlayer|undefined;frames:boolean;lines:boolean;
 }){
-  const T=useT();
+  const T=useT(),lang=useLang();
   const canvas=useRef<HTMLCanvasElement>(null);
   const getter=useRef(player);
   useEffect(()=>{getter.current=player;},[player]);
@@ -511,7 +511,7 @@ export function Flight({review,path,player,frames,lines}:{
       const ratio=Math.min(width/video.videoWidth,height/video.videoHeight);
       const w=video.videoWidth*ratio,h=video.videoHeight*ratio;
       const x=(s:Sample)=>(width-w)/2+s[1]*w,y=(s:Sample)=>(height-h)/2+s[2]*h;
-      if(scene)drawScene(ctx,{w:width,h:height,u:1/zoom,rect:{x:(width-w)/2,y:(height-h)/2,w,h},st:scene.st,view:scene.view,t:t*1000,colors});
+      if(scene)drawScene(ctx,{w:width,h:height,u:1/zoom,rect:{x:(width-w)/2,y:(height-h)/2,w,h},st:scene.st,view:scene.view,t:t*1000,colors,lang});
       let index=-1;
       for(let j=0;j<samples.length;j++)if(Math.abs(samples[j][0]-t)<.025&&(index<0||Math.abs(t-samples[j][0])<Math.abs(t-samples[index][0])))index=j;
       const ball=samples[index],lime="#e4fa51";
@@ -544,7 +544,7 @@ export function Flight({review,path,player,frames,lines}:{
       ctx.fillStyle=lime;ctx.fillText(label,left+12,top+23);
     };
     draw(); return ()=>cancelAnimationFrame(frame);
-  },[review,path,frames,lines,T]);
+  },[review,path,frames,lines,T,lang]);
   return <canvas ref={canvas} className="rd-ink" aria-label={T("rd.flightAria")}/>;
 }
 
