@@ -1550,8 +1550,8 @@ async function aChrome(...args) {
   const chrome = await plainChrome(...args);
   if (!chrome) return null;
   const context = chrome.newContext.bind(chrome);
-  // A phone begins with the players' keys (part 25): these checks are about everything else, so somebody has asked for "More tools" there. (An
-  // observer, no timer: some of them stop the clock. The court's own screen has those keys and no other page behind them)
+  // A phone and the court's screen begin with the players' five keys (part 25): these checks are about everything else, so somebody has asked for
+  // "More tools" there. (An observer, no timer: some of them stop the clock)
   chrome.newContext = async (options) => {
     const made = await context(options);
     await made.addInitScript(() => {
@@ -1947,11 +1947,6 @@ async function aroundACut() {
     const page = await (await chrome.newContext({ locale: "en-GB", viewport: { width: 1194, height: 834 } })).newPage();
     await page.context().addCookies([{ name: "padel_lang", value: lang, url: `http://127.0.0.1:${PORT.site}` }]);
     await page.goto(`http://127.0.0.1:${PORT.site}${door(ticket(who), `/courts/court1?at=${recorded + 47_000}&paused=1`)}`);
-    if (who.role === "screen") { // (its key is there while the picture plays, and saves the seconds round it at once)
-      await page.locator(".ez-play").click({ timeout: 15_000 });
-      await page.locator(".ez-save").click();
-      return page;
-    }
     // 8 s before the moment on the screen and 8 s after it: north has 1 + 3 s of them, south 9
     const button = page.locator("button.btn-brand", { hasText: words("c.save", lang) }).last();
     await page.waitForFunction((b) => !b.disabled, await button.elementHandle(), { timeout: 15_000 });
@@ -2884,10 +2879,8 @@ async function savedMoments() {
     check(got && Math.abs(got.began - 45) < 0.6 && Math.abs(got.durationSec - 15) < 0.6, "saved are the ones that were asked for, up to the newest picture", got ? `${got.began.toFixed(2)} s, ${got.durationSec} s long` : "nothing");
     await page.context().close();
     page = await open({ sub: "device:x", name: "Court tablet", role: "screen", court: "court1" }, RALLY);
-    await page.locator(".ez-play").click({ timeout: 15_000 });
-    await page.locator(".ez-save").click();
-    got = (await page.locator(".qr-over").waitFor({ timeout: 25_000 }).then(() => true, () => false)) && newest();
-    check(got && Math.abs(got.began - 10) < 0.6 && got.durationSec >= 27 && got.durationSec <= 60, "the court's screen: the rally too, at one touch", got ? `${got.began} s, ${got.durationSec} s long` : "nothing");
+    s = await pressSave(page);
+    check(s.chosen.startsWith(words("save.rally")) && s.all.at(-1) === "1 min", "the court's screen: the rally too, and a minute at most", s.all.join(", "));
     await page.context().close();
 
     // ---- the answer is lost on the way
@@ -3009,7 +3002,7 @@ async function phonesAndWays() {
         : r.request().url().includes("/api/") ? r.fulfill({ json: {} }) : r.fulfill({ contentType: "text/html", body: "<h1>The court website</h1>" })));
     if (clock) await page.clock.install();
     await page.goto(HERE + door(ticket(who), to));
-    await page.waitForFunction(() => Object.keys(document.querySelector(".control-deck button, .ez button, .hm-row, .app-header button") ?? {}).some((k) => k.startsWith("__reactProps")), null, { timeout: 15_000 });
+    await page.waitForFunction(() => Object.keys(document.querySelector(".control-deck button, .hm-row, .app-header button") ?? {}).some((k) => k.startsWith("__reactProps")), null, { timeout: 15_000 });
     return page;
   };
   const ready = (page) => until(() => page.evaluate(() => [...document.querySelectorAll("video")].some((v) => v.offsetParent && v.readyState >= 2 && !v.seeking)));
@@ -3135,13 +3128,12 @@ async function phonesAndWays() {
     const sheet = page.locator(".sheet-backdrop"), large = page.locator(".rd-console.fixed");
     const back = async (what) => { await what.page().goBack({ waitUntil: "commit" }).catch(() => {}); await what.first().waitFor({ state: "detached", timeout: 3000 }).catch(() => {}); return what.count(); };
     page.asked.length = 0;
-    const loads = () => page.asked.filter((x) => !x.endsWith("/api/calls/3d")); // (the 3D of a picture that stands, made ahead: a quiet wish)
     await page.locator(".tile-full:visible").first().click();
     const wide = await seen(large);
     await button(page, "c.save").click();
     const both = wide && (await seen(sheet));
     const [first, stays, second] = [await back(sheet), await large.count(), await back(large)];
-    check(both && first === 0 && stays === 1 && second === 0 && (await same()) && !loads().length, "Back takes away the save sheet, then the full screen; the page and its pictures stay, nothing is loaded again", loads().join(" "));
+    check(both && first === 0 && stays === 1 && second === 0 && (await same()) && !page.asked.length, "Back takes away the save sheet, then the full screen; the page and its pictures stay, nothing is loaded again", page.asked.join(" "));
     const calls = page.locator(".rd-sheet"), solid = page.locator(".rd-analysis");
     await page.getByRole("button", { name: words("rc.calls"), exact: true }).first().click();
     const listed = await seen(calls), unlisted = await back(calls);
@@ -3273,22 +3265,27 @@ async function phonesAndWays() {
     const tablet = await screen(`?game=${AGAIN}&at=${then + 50_000}&paused=1`);
     await ready(tablet);
     const forGood = (p) => p.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("var.")).join());
-    const on = (p) => p.locator('.ez-key[aria-pressed="true"]').count();
-    const before = await on(tablet);
-    await tablet.locator(".ez-drawings").click();
-    await tablet.locator(".ez-pen").click();
+    const flag = (p) => p.locator(".control-deck button").filter({ has: p.locator(".lucide-flag") });
+    const there = async (p) => [await p.locator(`button[aria-label="${words("rc.incPrev")}"]`).count(), await p.locator(".rd-console [role=slider]:visible").count()].join();
+    const before = await there(tablet); // (a tablet on its side starts without the timeline)
+    await flag(tablet).click();
+    await tablet.locator(`button[aria-label="${words("rc.timeline")}"]`).click();
     await tablet.waitForTimeout(400);
-    const [changed, kept] = [await on(tablet), await forGood(tablet)];
+    const [changed, kept] = [await there(tablet), await forGood(tablet)];
     await tablet.reload();
     await ready(tablet);
     await tablet.waitForTimeout(400);
-    const again = await on(tablet), others = await tablet.locator(".ez-more, .ez-less, .timeline-btn").count();
-    check(kept === "" && before === 0 && changed === 2 && again === 0 && others === 0, "what somebody switched on there is not for the next one, and there is no other page behind this one",
-      `on: ${before} | pressed ${changed} | loaded again ${again} | for good: ${kept || "nothing"} | ways to another page: ${others}`);
+    const again = await there(tablet);
+    await tablet.goto(`${HERE}/courts/court1?at=${then + 50_000}&paused=1`);
+    await ready(tablet);
+    await tablet.waitForTimeout(400);
+    const next = await there(tablet);
+    check(kept === "" && before === "0,0" && changed === "1,1" && again === changed && next === before, "what somebody marked and switched there belongs to that game: the next one finds a page nobody has touched",
+      `marks,timeline: ${before} | changed ${changed} | loaded again ${again} | the next game ${next} | for good: ${kept || "nothing"}`);
     // (the code of a clip that is saved there lies over the page like the sheet did)
     const code = tablet.locator(".qr-over");
-    await tablet.locator(".ez-play").click();
-    await tablet.locator(".ez-save").click();
+    await button(tablet, "c.save").click();
+    await button(tablet, "save.submit").click();
     const lay = await code.waitFor({ timeout: 25_000 }).then(() => true, () => false);
     await tablet.evaluate(() => { window.mine = true; }); // (the page before this one has the same path)
     await tablet.goBack({ waitUntil: "commit" }).catch(() => {});
@@ -3298,16 +3295,6 @@ async function phonesAndWays() {
     check(lay && !(await code.count()) && stayed, "Back takes away the code of a clip saved there, and the page stays",
       `${lay ? "it lay there" : "no code came"}, ${await code.count()} left, ${stayed ? "the same page" : "another page"}`);
     await tablet.context().close();
-    // (on the court whose camera goes on)
-    const goesOn = await open(`/courts/court2?at=${then + 50_000}&paused=1`, { who: { sub: "device:y", name: "Court tablet", role: "screen", court: "court2", home: OWN } });
-    await ready(goesOn);
-    const live = () => goesOn.locator(".ez-live").getAttribute("aria-pressed"), was = await live();
-    await goesOn.locator(".ez-live").click();
-    const now = await until(async () => (await live()) === "true" && !(await address(goesOn)).at, 15_000);
-    await goesOn.locator(".ez-jump").first().click();
-    const then10 = await until(async () => (await live()) === "false", 5000);
-    check(was === "false" && !!now && !!then10, '"Live" under the picture leads to the newest one and says so, and ten seconds back it does not', `${was}, ${now}, ${then10}`);
-    await goesOn.context().close();
     const film15 = await screen(`?game=${AGAIN}&at=${then + 1000}`, { clock: true });
     await ready(film15);
     const plays = await until(() => film15.locator("[data-plays]").count(), 8000);
@@ -3318,7 +3305,7 @@ async function phonesAndWays() {
     await film15.clock.fastForward(285_000);
     await film15.clock.runFor(1000);
     const fifteen = await film15.locator(".screen-left").count();
-    await film15.locator(".ez-play").click(); // (a touch, and it stands still)
+    await film15.locator(".play-btn").click(); // (a touch, and it stands still)
     await film15.clock.runFor(1000);
     await film15.clock.fastForward(165_000);
     await film15.clock.runFor(1000);
@@ -3396,7 +3383,7 @@ async function standingScreen() {
       if (n.data.trim() && box(e) && size > 0 && size < 14.9 && !e.closest(".c3d, [aria-hidden=true]")) odd.add(`letters of ${Math.round(size * 10) / 10}: ${n.data.trim().slice(0, 20)}`);
     }
     const tiles = all(".rd-console .tile").map(box), pane = all(".rd-analysis").map(box)[0];
-    return { odd: [...odd], n: tiles.length, wide: tiles[0]?.width / innerWidth, ratio: tiles[0]?.width / tiles[0]?.height, empty: Math.round((innerHeight - Math.max(...all(".control-deck button, .ez button").map((e) => box(e).bottom))) / u), says: all(".rd-note").length > 0, pane: pane ? Math.round(pane.height / u) : 0 };
+    return { odd: [...odd], n: tiles.length, wide: tiles[0]?.width / innerWidth, ratio: tiles[0]?.width / tiles[0]?.height, empty: Math.round((innerHeight - Math.max(...all(".control-deck button").map((e) => box(e).bottom))) / u), says: all(".rd-note").length > 0, pane: pane ? Math.round(pane.height / u) : 0 };
   });
   const keep = process.env.SHOTS, shot = async (page, name) => { if (keep) { fs.mkdirSync(keep, { recursive: true }); await page.screenshot({ path: path.join(keep, `${name}.png`) }); } };
   try {
@@ -3444,13 +3431,11 @@ async function standingScreen() {
       };
       await page.setViewportSize({ width: 720, height: 1280 }); await page.waitForTimeout(300);
       await finger("the window with the score", ".rd-actions .cs-chip", ".cs-sheet");
-      await finger("the window for a time", ".rd-goto", ".rd-dialog[open]");
-      await finger("the window for a clip", ".control-deck .btn-brand", ".sheet-backdrop");
       await go("court13");
       await tried("four cameras", (s, tall) => (s.n === 4 && s.ratio > 1.7 && s.ratio < (tall < 1.7 ? 2.05 : 1.9) && s.empty <= 24 ? [] : [`${s.n} pictures, ${s.ratio.toFixed(2)} : 1, ${s.empty} empty`]));
       await go("court14");
       await tried("six cameras", (s, tall) => (s.n === 6 && s.ratio > 1.7 && s.ratio < (tall < 1.7 ? 2.2 : 1.9) && s.empty <= 24 ? [] : [`${s.n} pictures, ${s.ratio.toFixed(2)} : 1, ${s.empty} empty`]));
-      // the court's own locked screen: its one page, with the players' keys
+      // the same pages under the bar of the court's own locked screen
       await context.clearCookies({ name: PLAIN });
       const locked = (court) => ({ sub: "device:x", name: "Court screen", role: "screen", court, home: OWN });
       await go("court11", locked("court11"));
@@ -3459,11 +3444,10 @@ async function standingScreen() {
       await context.clearCookies({ name: PLAIN });
       await go("court12", locked("court12"));
       await tried("two cameras and a game on the locked screen", (s, tall) => (s.n === 2 && s.ratio < (tall < 1.7 ? 2.9 : 2.3) && s.empty <= 24 ? [] : [`${s.n} pictures, ${s.ratio.toFixed(2)} : 1, ${s.empty} empty`]));
-      for (const [court, n] of [["court13", 4], ["court14", 6]]) {
-        await context.clearCookies({ name: PLAIN });
-        await go(court, locked(court));
-        await tried(`${n} cameras on the locked screen`, (s) => (s.n === n && s.empty <= 24 ? [] : [`${s.n} pictures, ${s.empty} empty`]));
-      }
+      // what a finger opens there
+      await page.setViewportSize({ width: 720, height: 1280 });
+      await finger("the window for a time", ".rd-goto", ".rd-dialog[open]");
+      await finger("the window for a clip", ".control-deck .btn-brand", ".sheet-backdrop");
       await context.close();
     }));
   } finally {
@@ -3473,8 +3457,7 @@ async function standingScreen() {
 }
 
 /** The players' keys (components/easy-deck.tsx): on a phone and on the court's own screen, with the points somebody touched there; while the picture
- *  stands some of them are steps; the line under the pictures is the whole game. On a phone "More tools" is the whole deck, and one touch leads back; the
- *  court's screen has no other page. A tablet and a computer have the whole deck from the start. SHOTS=<folder> keeps the pictures. */
+ *  stands four of them are steps; behind "More tools" the whole deck, and one touch back. A tablet and a computer have that from the start. SHOTS=<folder> keeps the pictures. */
 async function fiveKeys() {
   const chrome = await plainChrome();
   if (!chrome) return;
@@ -3515,7 +3498,7 @@ async function fiveKeys() {
   /** What a finger cannot use, or an eye not read: a key off the screen or under something, lower than `least`, words over its edge. */
   const wrong = (page, least) => page.evaluate((least) => {
     const odd = [], keys = [...document.querySelectorAll(".ez-key, .ez-again, .ez-point")].filter((e) => e.offsetParent && getComputedStyle(e).visibility === "visible");
-    if (keys.filter((e) => e.matches(".ez-key")).length !== (document.querySelector(".ez[data-screen]") ? 7 : 6)) odd.push(`${keys.filter((e) => e.matches(".ez-key")).length} keys`);
+    if (keys.filter((e) => e.matches(".ez-key")).length !== 6) odd.push(`${keys.filter((e) => e.matches(".ez-key")).length} keys`);
     if (document.documentElement.scrollWidth > innerWidth) odd.push("slides sideways");
     for (const e of keys) {
       const r = e.getBoundingClientRect(), t = document.createRange(), name = e.innerText.replace(/\s+/g, " ").slice(0, 24);
@@ -3529,19 +3512,18 @@ async function fiveKeys() {
   }, least);
   const NOW = `/courts/court1?at=${then + 100_000}&paused=1`;
   const RUNS = "closer slow 3d play save more", STANDS = "closer back1 frameback play frameon on1";
-  const ITS_RUNS = "closer 3d slow play save drawings pen", ITS_STANDS = "closer 3d frameback play frameon drawings pen"; // (the court's own screen)
   /** The keys one sees, from left to right, and where everything on the page is. */
   const row = (page) => page.evaluate(() => [...document.querySelectorAll(".ez-key")].filter((e) => getComputedStyle(e).visibility === "visible").sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x).map((e) => /ez-(?!key)(\w+)/.exec(e.className)[1]).join(" "));
-  const places = (page) => page.evaluate(() => [".tiles", ".ez-line", ".ez-points", ".ez-again", ".ez-keys", ".ez-closer", ".ez-play", ".ez-rail", ".ez[data-screen] .ez-3d", ".ez-drawings", ".ez-pen"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? `${s} ${[r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2).join(" ")}` : `${s} -`; }).join(", "));
+  const places = (page) => page.evaluate(() => [".tiles", ".ez-line", ".ez-points", ".ez-again", ".ez-keys", ".ez-closer", ".ez-play"].map((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r ? `${s} ${[r.x, r.y, r.width, r.height].map((v) => Math.round(v * 2) / 2).join(" ")}` : `${s} -`; }).join(", "));
   /** The row in its two states at this size: every key in reach, and nothing on the page moves. */
   const both = async (page, least, shot) => {
-    const said = [], seen = [], [stands, runs] = (await page.locator(".ez[data-screen]").count()) ? [ITS_STANDS, ITS_RUNS] : [STANDS, RUNS];
-    for (const want of [stands, runs]) {
+    const said = [], seen = [];
+    for (const want of [STANDS, RUNS]) {
       if (await until(async () => (await row(page)) === want, 4000) === null) said.push(`the row is ${await row(page)}`);
       await sleep(250);
-      if (shot) await shot(want === stands ? "stands" : "runs");
+      if (shot) await shot(want === STANDS ? "stands" : "runs");
       const w = await wrong(page, least);
-      if (w) said.push(`${want === stands ? "stands" : "runs"}: ${w}`);
+      if (w) said.push(`${want === STANDS ? "stands" : "runs"}: ${w}`);
       seen.push(await places(page));
       await page.locator(".ez-play").click();
     }
@@ -3556,7 +3538,7 @@ async function fiveKeys() {
       await page.context().close();
       const screen = await open(NOW, { lang, size: [720, 1280], who: SCREEN });
       await screen.locator(".ez-point").first().waitFor({ timeout: 8000 }).catch(() => {});
-      await table(`the court's own screen (${lang}): the same with seven, for a hand on glass`, [[720, 1280], [720, 1152], [1194, 834]], async (w, h) => { await screen.setViewportSize({ width: w, height: h }); await sleep(250); return [`${w} x ${h}`, await both(screen, 60, keep && ((s) => screen.screenshot({ path: path.join(keep, `screen_${lang}_${w}x${h}_${s}.png`) })))]; });
+      await table(`the court's own screen (${lang}): the same, for a hand on glass`, [[720, 1280], [720, 1152], [1194, 834]], async (w, h) => { await screen.setViewportSize({ width: w, height: h }); await sleep(250); return [`${w} x ${h}`, await both(screen, 60, keep && ((s) => screen.screenshot({ path: path.join(keep, `screen_${lang}_${w}x${h}_${s}.png`) })))]; });
       await screen.context().close();
     }
 
@@ -3612,10 +3594,10 @@ async function fiveKeys() {
     await page.keyboard.press("Tab");
     const stood1 = await at(page);
     await page.keyboard.press("Enter"); // (from anywhere in the picture it stood on into the middle of the next)
-    await until(async () => (await at(page)).join() !== stood1.join(), 4000); // (on a busy computer it comes later than the next key)
+    const first = await until(async () => (await at(page)).join() !== stood1.join(), 4000); // (on a busy computer it comes later than the next key)
     await sleep(700);
     const typed = await moved(page, () => page.keyboard.press("Enter"));
-    check(typed === "1", "and the next key is a picture on", typed);
+    check(!!first && typed === "1", "and the next key is a picture on, also after a finger that slid off a held key", `${first ? "" : "the first press did nothing, "}${typed}`);
     // the 3D is closed by its own key: that one stays
     await page.locator(".ez-play").click();
     await until(async () => (await row(page)) === RUNS, 4000);
@@ -3672,59 +3654,14 @@ async function fiveKeys() {
     await glass.locator(".ez-save").click();
     check(await glass.locator(".qr-over svg, .qr-over img").first().waitFor({ timeout: 25_000 }).then(() => true, () => false), "a clip saved on the court's screen comes as a code for the phone");
     await glass.goBack({ waitUntil: "commit" }).catch(() => {});
-    check((await deck(glass)) === "easy" && !(await glass.locator(".ez-more, .ez-less, .rd-goto, .control-deck .btn-brand").count()), "the court's screen has one replay page, and no other behind it", await deck(glass));
-
-    // ---- the line under the pictures is the whole game, as every video has it
-    const line = (p) => p.evaluate(() => { const s = document.querySelector(".ez-rail"), r = s.getBoundingClientRect(); return { long: Number(s.getAttribute("aria-valuemax")), x: r.x, y: r.y + r.height / 2, w: r.width, rallies: s.querySelectorAll(".ez-rally").length }; });
-    /** A finger pulls the line to this part of it: the time over the finger, in seconds after the recording began. */
-    const pull = async (p, part) => {
-      const l = await line(p);
-      await p.mouse.move(l.x + l.w / 2, l.y); await p.mouse.down(); await p.mouse.move(l.x + l.w * part, l.y, { steps: 5 });
-      const [h, m, sec] = (await p.locator(".ez-when").innerText()).split(":").map(Number), d = new Date(then);
-      await p.mouse.up();
-      return h * 3600 + m * 60 + sec - (d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds());
-    };
-    const whole = await line(glass);
-    check(Math.abs(whole.long - 115) <= 1 && whole.rallies === 3, "the line is the whole game, from START to the newest picture, with its rallies on it", JSON.stringify(whole));
-    const over = await pull(glass, 0.3);
-    check(over >= 38 && over <= 41 && !!(await goes(glass, over - 1, over + 2)) && !(await glass.locator(".ez-when").count()), "pulled back to the first third: the time stands over the finger, and the picture goes there", `${over}, ${await second(glass)}`);
-    const jump = async (n) => { const a = await second(glass); await glass.locator(".ez-jump").nth(n < 0 ? 0 : 1).click(); await sleep(600); return (await second(glass)) - a; };
-    const ten = [await jump(1), await jump(-1)];
-    await glass.locator(".ez-play").click();
-    await until(async () => (await row(glass)) === ITS_STANDS, 4000);
-    const one = [await jump(1), await jump(-1)];
-    check(ten[0] >= 10 && ten[0] <= 12 && ten[1] <= -8 && ten[1] >= -10 && one.join() === "1,-1", "beside it ten seconds back and on, and one while the picture stands", `${ten} | ${one}`);
-    // (the newest picture is ten minutes old here: "Live" says how old. That it says "Live" is in part 22, where a camera goes on)
-    await glass.locator(".ez-live").click();
-    const newest = await until(async () => (await second(glass)) >= 112, 5000);
-    await pull(glass, 0.5);
-    const back = await second(glass);
-    await pull(glass, 1.02);
-    check(!!newest && back < 70 && !!(await until(async () => (await second(glass)) >= 112, 5000)), '"Live" leads to the newest picture, and so does a finger that lets the line go at its very end', `${newest}, ${back}, ${await second(glass)}`);
-    // whose turn "again" is: the newest rally after "Live", and after a pull the one the finger has found -- not the one somebody chose before
-    const plays = async (what) => { await what.click(); await sleep(900); return second(glass); };
-    const points = glass.locator(".ez-point"), again = glass.locator(".ez-again"), [young, old] = [await plays(points.last()), await plays(points.first())];
-    await glass.locator(".ez-live").click();
-    await until(async () => (await second(glass)) >= 112, 5000);
-    await glass.locator(".ez-jump").first().click();
-    const afterLive = await plays(again);
-    await plays(points.first());
-    await pull(glass, await glass.evaluate(() => { const l = document.querySelector(".ez-rail").getBoundingClientRect(), r = [...document.querySelectorAll(".ez-rally")].at(-1).getBoundingClientRect(); return (r.x + r.width * 0.9 - l.x) / l.width; })); // (its end: where it begins, the one before it is not counted yet)
-    const found = await plays(again);
-    check(old < young - 5 && Math.abs(afterLive - young) <= 2 && Math.abs(found - young) <= 2, '"Last rally again": the newest one after "Live", and after a pull the one the finger has found', `newest ${young}, chosen ${old}, after Live ${afterLive}, after a pull ${found}`);
-
-    // ---- the pen: the picture stands for it, and it asks nobody for drawings
-    await glass.locator(".ez-pen").click();
-    await until(async () => (await row(glass)) === ITS_STANDS, 4000);
-    const ink = await glass.locator(".rd-ink").first().boundingBox(), lines1 = () => glass.locator(".rd-ink polyline").count(), on = (name) => glass.locator(`.ez-${name}`).getAttribute("aria-pressed");
-    await glass.mouse.move(ink.x + ink.width * 0.4, ink.y + ink.height * 0.5); await glass.mouse.down(); await glass.mouse.move(ink.x + ink.width * 0.6, ink.y + ink.height * 0.6, { steps: 5 }); await glass.mouse.up();
-    const drew = [await lines1(), await on("pen"), await on("drawings")];
-    await glass.locator(".rd-undo").click();
-    drew.push(await lines1());
-    await glass.locator(".ez-play").click();
-    await until(async () => (await row(glass)) === ITS_RUNS, 4000);
-    drew.push(await on("pen"));
-    check(drew.join() === "1,true,false,0,false", "the pen draws on the picture that stands, its line goes again, and Play puts it away", drew.join());
+    await glass.locator(".ez-more").click();
+    const his = await deck(glass);
+    // (the detailed page there: what one goes back with cannot be put away. A touch on "Timeline" did that until 2 January 2027)
+    const shown = (q) => glass.locator(`${q}:visible`).count(), has = [await shown(".rd-rail input[type=range]"), await shown(".rd-goto"), await shown(".rd-controls [role=slider]"), await shown(".timeline-btn")];
+    check(has.join() === "1,1,1,0", "the detailed page on the court's screen: the bar, Go to time and the strip, and no key that takes them away", has.join());
+    await glass.reload();
+    await glass.waitForFunction(() => document.querySelector("[data-deck]"), null, { timeout: 15_000 });
+    check(his === "all" && (await deck(glass)) === "easy", "the whole deck there is for this time only", `${his}, ${await deck(glass)}`);
     await glass.context().close();
     for (const [what, size, who] of [["a tablet", [1194, 834], {}], ["a tablet held upright", [820, 1106], {}], ["a computer", [1440, 900], { role: "staff" }]]) {
       const p = await open(NOW, { size, who });
@@ -3741,13 +3678,13 @@ async function fiveKeys() {
     await sleep(500);
     const along = [await row(two)];
     await tap(two, "frameon");
-    for (const k of ["frameon", "jump >> nth=1", "frameback", "jump >> nth=0"]) along.push(await tap(two, k));
-    check(along.join(" ") === `${ITS_STANDS.replace("3d ", "")} 1,1 25,25 -1,-1 -25,-25`, "two cameras: both go along, picture by picture", along.join(" "));
+    for (const k of ["frameon", "on1", "frameback", "back1"]) along.push(await tap(two, k));
+    check(along.join(" ") === `${STANDS} 1,1 25,25 -1,-1 -25,-25`, "two cameras: both go along, picture by picture", along.join(" "));
     const x = () => two.locator(".ez-play").boundingBox().then((b) => Math.round(b.x));
     const was = await x();
     if (keep) await two.screenshot({ path: path.join(keep, "no3d_stands.png") });
     await two.locator(".ez-play").click();
-    const five = await until(async () => (await row(two)) === ITS_RUNS.replace("3d ", ""), 4000);
+    const five = await until(async () => (await row(two)) === "closer slow play save more", 4000);
     await sleep(250);
     if (keep) await two.screenshot({ path: path.join(keep, "no3d_runs.png") });
     check(!!five && was === (await x()), "without a security camera there is no 3D, and Play stays where it is", `${await row(two)}, ${was} ${await x()}`);
@@ -3796,25 +3733,27 @@ async function fiveKeys() {
         return [`${w} x ${h}`, odd.join(", ")];
       });
       await p.setViewportSize({ width: sizes[0][0], height: sizes[0][1] });
-      if (who.role === "screen") {
-        // (after a picture in full, "the whole court" left that camera alone on the page, and no key there brought the others back)
-        await p.locator(".tile-full:visible").first().click();
-        for (let i = 0; i < 2; i++) { await sleep(300); await p.locator(".ez-closer").click(); }
-        check(!!(await until(async () => (await tiles(p)).length === 4, 4000)), `${what}: a picture in full, closer, the whole court: all four again`, String((await tiles(p)).length));
-        await p.locator(".tile-full:visible").first().click();
-        for (let i = 0; i < 2; i++) { await sleep(300); await p.locator(".ez-3d").click(); }
-        check(!!(await until(async () => (await tiles(p)).length === 4, 4000)), `${what}: and after a picture in full, the 3D and the 3D closed`, String((await tiles(p)).length));
-        await p.locator(".ez-3d").click(); await sleep(400);
-        await p.locator(".tile-full:visible").first().click(); await sleep(300);
-        await p.locator(".ez-3d").click(); await sleep(300);
-        await p.locator(".tile-full:visible").first().click();
-        check(!!(await until(async () => (await tiles(p)).length === 4, 4000)), `${what}: and where the 3D is closed while a picture is in full`, String((await tiles(p)).length));
-      } else {
-        await p.locator(".ez-play").click(); // ("More tools" is there while it plays)
-        await p.locator(".ez-more").click();
-        const even = await until(async () => { const now = await tiles(p); return now.length === 4 && now.every((t) => !t.small && Math.abs(t.w - now[0].w) < 2); }, 4000);
-        check(!!even, `${what}: behind "More tools" the four are of one size, as before`, JSON.stringify((await tiles(p)).map((t) => [Math.round(t.w), Math.round(t.h)])));
-      }
+      await p.locator(".ez-play").click(); // (Closer, the 3D and "More tools" are there while it plays)
+      await until(async () => (await row(p)) === RUNS, 4000);
+      // (after a picture in full, "the whole court" left that camera alone on the page, and no key there brought the others back)
+      const all4 = async (after) => check(!!(await until(async () => (await tiles(p)).length === 4, 4000)), `${what}: ${after}: all four again`, String((await tiles(p)).length));
+      const full = async () => { await p.locator(".tile-full:visible").first().click(); await sleep(300); };
+      const twice = async (key) => { for (let i = 0; i < 2; i++) { await p.locator(`.ez-${key}`).click(); await sleep(400); } };
+      await full();
+      await twice("closer");
+      await all4("a picture in full, closer, the whole court");
+      await full();
+      await twice("3d");
+      await all4("a picture in full, the 3D, the 3D closed");
+      await p.locator(".ez-3d").click(); await sleep(400);
+      await full();
+      await p.locator(".ez-3d").click(); await sleep(300);
+      await full();
+      await all4("the 3D closed while a picture is in full");
+      if ((await row(p)) !== RUNS) { await p.locator(".ez-play").click(); await until(async () => (await row(p)) === RUNS, 4000); }
+      await p.locator(".ez-more").click();
+      const even = await until(async () => { const now = await tiles(p); return now.length === 4 && now.every((t) => !t.small && Math.abs(t.w - now[0].w) < 2); }, 4000);
+      check(!!even, `${what}: behind "More tools" the four are of one size, as before`, JSON.stringify((await tiles(p)).map((t) => [Math.round(t.w), Math.round(t.h)])));
       await p.context().close();
     }
   } finally {

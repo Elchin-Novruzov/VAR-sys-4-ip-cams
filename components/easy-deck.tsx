@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { Box, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Ellipsis, Eye, Loader2, Pause, Pencil, Play, RotateCcw, RotateCw, Smartphone, ZoomIn, ZoomOut } from "lucide-react";
+import { Box, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Ellipsis, Loader2, Pause, Play, RotateCcw, Smartphone, ZoomIn, ZoomOut } from "lucide-react";
 import { courtHeaders } from "@/lib/court-screen";
-import { Hold, keysNow, keysOf, lineOf, placeOf, scaleOf, type EasyKey, type LineGame } from "@/lib/easy-keys";
+import { Hold, keysNow, placeOf, type EasyKey } from "@/lib/easy-keys";
 import { useT } from "@/lib/i18n/client";
 import type { TFn } from "@/lib/i18n/translate";
-import { fmtClock } from "@/lib/time";
 import { gameWatched } from "@/lib/kept";
 import { courtOf, rallyName, touchedRallies, type Rally } from "@/lib/touched-points";
 import { useMedia, useWhenGone } from "./page-hooks";
@@ -14,9 +13,7 @@ import "./easy-deck.css";
 
 /**
  * THE REPLAY FOR PLAYERS (2026-12-26, the UX review: about forty buttons, and they need five). Last rally again, Pause, Slow, Closer, 3D (the founder,
- * 29 December), Save to my phone. On a phone the referees' whole deck is behind "More", one touch away and one touch back; the court's own screen has one
- * replay page (2 January 2027, the founder: "why is there like 3 different replay pages"): Drawings and the pen stand in the row, and there is no "More".
- * Above the keys the whole game on one line, to pull as in every video. While the picture STANDS four of
+ * 29 December), Save to my phone; the referees' whole deck is behind "More tools", one touch away and one touch back. While the picture STANDS four of
  * them make room for the steps: a second and a picture, back and on (30 December; the row's rules are in lib/easy-keys.ts). On a court's own screen and
  * on phones; tablets and computers have the whole deck, as the founder decided. It asks nothing of the player that the whole deck does not: the console
  * (components/replay-console.tsx) does the work, this only draws the keys.
@@ -33,13 +30,9 @@ const ASK_MS = 10_000;
 const REST_MS = 60_000;
 
 /** The rallies of this court's game that were given by a touch, the oldest first; empty where no court computer answers, or it plays on another
- *  court. `began`: when that game began; `over`: it is not on any more, and `end`: when it was stopped. (The game that is watched again, else the one that
- *  is on, else the last one.) `on`: only where they are drawn; `score`: the score just shown, a new one asks at once. */
-export function useRallies(court: string, on: boolean, score = ""): { list: Rally[]; began: number | null; over: boolean; end: number | null } {
+ *  court. `on`: only where they are drawn; `score`: the score just shown, a new one asks at once. */
+export function useRallies(court: string, on: boolean, score = ""): Rally[] {
   const [list, setList] = useState<Rally[]>([]);
-  const [began, setBegan] = useState<number | null>(null);
-  const [over, setOver] = useState(false);
-  const [end, setEnd] = useState<number | null>(null);
   useEffect(() => {
     if (!on) return;
     let gone = false;
@@ -52,25 +45,19 @@ export function useRallies(court: string, on: boolean, score = ""): { list: Rall
         else {
           const get = async (url: string) => {
             const r = await fetch(url, { headers: courtHeaders(), cache: "no-store", credentials: "same-origin", redirect: "manual", signal: AbortSignal.timeout?.(8000) });
-            // (the court computer is away for a moment: what was known stays)
-            if (r.status >= 500) throw new Error(String(r.status));
             return r.ok ? await r.json() : null;
           };
           const said = await get(`/court/api/points${game ? `?game=${game}` : ""}`);
           // (it says its court in its own link into this replay; where it has none, the running game does)
           let at = courtOf(said);
-          if (!at && (said?.points?.length || said?.running)) at = (await get("/court/api/score"))?.var_court ?? null;
+          if (!at && said?.points?.length) at = (await get("/court/api/score"))?.var_court ?? null;
           if (gone) return;
           const mine = at === court ? touchedRallies(said) : [];
-          const when = (s: unknown) => (at === court && typeof s === "number" && s > 0 ? Math.round(s * 1000) : null);
-          setBegan(when(said?.t_go));
-          setEnd(when(said?.t_end));
-          setOver(!said?.running);
           setList((was) => (was.length === mine.length && was.at(-1)?.key === mine.at(-1)?.key && was.at(-1)?.score === mine.at(-1)?.score ? was : mine));
           if (mine.length || said?.running) next = ASK_MS;
         }
       } catch {
-        next = ASK_MS;
+        // (no court website here, or it is away)
       }
       if (!gone) timer = setTimeout(ask, next);
     };
@@ -80,7 +67,7 @@ export function useRallies(court: string, on: boolean, score = ""): { list: Rall
       clearTimeout(timer);
     };
   }, [court, on, score]);
-  return { list, began, over, end };
+  return list;
 }
 
 /** "12 s ago", "3 min ago", "2 h ago". */
@@ -110,23 +97,13 @@ export type EasyProps = {
   newest: number | null;
   /** So much later than `newest` is it now: no camera sends any more (ms, else 0). */
   late: number;
-  /** The oldest picture there is, and the game the picture is in (null: none that is known): the line covers it all. */
-  oldest: number | null;
-  game: LineGame | null;
-  /** The picture runs at the newest moment; and the way there (not drawn while the picture is in a game that is over: there other people play now). */
-  live: boolean;
-  liveWord: string;
-  onLive: () => void;
-  /** The court's own screen: no "More", and these two in the row (`drawings`: null where nobody makes any). */
-  one?: { drawings: { on: boolean; press: () => void } | null; pen: { on: boolean; press: () => void } };
-  /** The points one can choose, the newest first; `marks`: all of them, as the line shows them. */
+  /** The points one can choose, the newest first. */
   rallies: Rally[];
-  marks: Rally[];
   onAgain: () => void;
   onRally: (r: Rally) => void;
   onPlay: () => void;
   /** So many seconds, and one picture, back or on: every camera on the page goes along. */
-  onSecond: (seconds: number) => void;
+  onSecond: (n: 1 | -1) => void;
   onPicture: (n: 1 | -1) => void;
   onSlow: () => void;
   onCloser: () => void;
@@ -141,8 +118,7 @@ export function EasyDeck(p: EasyProps) {
   const off = !p.ready;
   const [again, ago] = [p.chosen ?? p.again?.rally?.key, (r: Rally) => (p.newest === null ? "" : agoWords(p.newest - r.at + p.late, t))];
   const has3d = !!p.on3d;
-  const what = { has3d, one: !!p.one, drawings: !!p.one?.drawings };
-  const now = keysNow({ stands: p.stands, model: p.model, ...what }), mine = keysOf(what);
+  const now = keysNow({ stands: p.stands, model: p.model, has3d });
   const row = useRef<HTMLDivElement>(null);
   const [hold] = useState(() => new Hold());
   // The keys that go: a finger that still holds one steps no further, and the keyboard goes on at Play, the one that stays.
@@ -155,7 +131,6 @@ export function EasyDeck(p: EasyProps) {
   /** A round key with its word under it. `full`: what it says to whoever does not see it, where the word is short. All of them are always there, two in
    *  one place, and only `now` is seen: the row is as high as its longest word in either state, so nothing moves when it changes. */
   const key = (name: EasyKey, icon: ReactNode, word: string, press: () => void, more?: { on?: boolean; full?: string; rest?: boolean; holds?: boolean }) => {
-    if (!mine.includes(name)) return null;
     const holding = more?.holds && {
       onPointerDown: (e: PointerEvent) => { if (!e.button) hold.start(press); },
       onPointerUp: () => hold.stop(),
@@ -164,14 +139,14 @@ export function EasyDeck(p: EasyProps) {
       onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(), // (a long touch asks for a menu)
     };
     return (
-      <button type="button" className={`ez-key ez-${name}${now.includes(name) ? "" : " is-off"}`} style={{ gridColumn: placeOf(name, what) }} onClick={more?.holds ? () => { if (hold.counts()) press(); } : press} disabled={more?.rest ?? off} aria-pressed={more?.on} aria-label={more?.full} title={more?.full} {...holding}>
+      <button type="button" className={`ez-key ez-${name}${now.includes(name) ? "" : " is-off"}`} style={{ gridColumn: placeOf(name, has3d) }} onClick={more?.holds ? (e) => { if (hold.counts(e.detail)) press(); } : press} disabled={more?.rest ?? off} aria-pressed={more?.on} aria-label={more?.full} title={more?.full} {...holding}>
         <i>{icon}</i>
         <span>{word}</span>
       </button>
     );
   };
   return (
-    <div className="ez" data-easy data-screen={p.one ? "" : undefined}>
+    <div className="ez" data-easy>
       <EasyLine {...p} />
       {p.rallies.length > 0 && (
         <div className="ez-points no-scrollbar" role="group" aria-label={t("ez.earlier")}>
@@ -194,14 +169,12 @@ export function EasyDeck(p: EasyProps) {
         {key("closer", p.closer ? <ZoomOut aria-hidden strokeWidth={1.7} /> : <ZoomIn aria-hidden strokeWidth={1.7} />, t(p.closer ? "ez.whole" : "ez.closer"), p.onCloser, { on: p.closer })}
         {key("slow", <b>{p.rate < 0.5 ? "¼" : "½"}</b>, t("ez.slow"), p.onSlow, { on: p.rate !== 1, full: t(p.rate < 0.5 ? "ez.slower" : "ez.slow") })}
         {key("back1", <ChevronsLeft aria-hidden strokeWidth={1.7} />, t("ez.seconds", { n: 1 }), () => p.onSecond(-1), { full: t("ez.secondBack") })}
-        {key("3d", <Box aria-hidden strokeWidth={1.7} />, "3D", () => p.on3d?.(), { on: p.model, full: t("rc.moment3d") })}
+        {p.on3d && key("3d", <Box aria-hidden strokeWidth={1.7} />, "3D", p.on3d, { on: p.model, full: t("rc.moment3d") })}
         {key("frameback", <ChevronLeft aria-hidden strokeWidth={1.7} />, t("ez.frame"), () => p.onPicture(-1), { full: t("rc.stepBack"), holds: true })}
         {key("play", p.playing ? <Pause aria-hidden fill="currentColor" strokeWidth={0} /> : <Play aria-hidden fill="currentColor" strokeWidth={0} />, t(p.playing ? "c.pause" : "c.play"), p.onPlay)}
         {key("frameon", <ChevronRight aria-hidden strokeWidth={1.7} />, t("ez.frame"), () => p.onPicture(1), { full: t("rc.stepFwd"), holds: true })}
         {key("on1", <ChevronsRight aria-hidden strokeWidth={1.7} />, t("ez.seconds", { n: 1 }), () => p.onSecond(1), { full: t("ez.secondOn") })}
         {key("save", p.saving ? <Loader2 className="animate-spin" aria-hidden /> : <Smartphone aria-hidden strokeWidth={1.7} />, t(p.saving ? "rc.saving" : p.phone ? "c.save" : "ez.toPhone"), p.onSave, { full: t(p.saving ? "rc.saving" : "ez.save"), rest: off || p.saving })}
-        {key("drawings", <Eye aria-hidden strokeWidth={1.7} />, t("rc.drawings"), () => p.one?.drawings?.press(), { on: p.one?.drawings?.on, full: t("rc.drawingsTip") })}
-        {key("pen", <Pencil aria-hidden strokeWidth={1.7} />, t(p.one?.pen.on ? "rc.done" : "rc.annotate"), () => p.one?.pen.press(), { on: p.one?.pen.on })}
         {key("more", <Ellipsis aria-hidden strokeWidth={2.2} />, t("ez.moreShort"), p.onMore, { full: `${t("ez.more")}: ${t("ez.moreWhat")}`, rest: false })}
       </div>
       {p.children}
@@ -209,39 +182,34 @@ export function EasyDeck(p: EasyProps) {
   );
 }
 
-/** The whole game as one line to pull, as every video has it (2 January 2027, the founder: "roll back, you know, YouTube kind"): ten seconds back and on
- *  beside it (one second while the picture stands), "Live" at its end, the rallies brighter on it, and over the finger the time it stands on. */
-function EasyLine({ wall, newest, oldest, game, late, live, liveWord, marks, ready, stands, onDrag, onSecond, onLive }: EasyProps) {
+/** The minute round the rally as one line to pull: where it lies, and where the picture is. */
+function EasyLine({ again, wall, newest, late, ready, onDrag }: EasyProps) {
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
-  /** Where the finger holds it (the picture follows a little later), and the line as it was then: under a finger it stays as it is, whatever is heard of
-   *  the game meanwhile, and wherever the picture has gone. */
-  const [held, setHeld] = useState<{ ms: number; from: number; to: number; over: boolean } | null>(null);
-  const holding = useRef<typeof held>(null);
+  /** Where the finger holds it (the picture follows a little later). */
+  const [held, setHeld] = useState<number | null>(null);
+  const holding = useRef<number | null>(null);
   useWhenGone(() => {
-    if (holding.current) onDrag.end(holding.current.ms);
+    if (holding.current !== null) onDrag.end(holding.current);
   });
-  const at = held?.ms ?? wall;
+  const at = held ?? wall;
   if (at === null || newest === null) return <div className="ez-line is-empty" aria-hidden />;
-  const { from, to, over } = held ?? { ...lineOf({ game, oldest, newest, at }), over: !!game?.end };
-  const scale = scaleOf({ from, to }, !over);
-  // (to a thousandth of the line: it is not painted again for every picture that is shown)
-  const pct = (ms: number) => Math.round(1000 * scale.place(ms)) / 10;
+  // it shows the rally with a little round it, and always the picture; near the end it goes on to "now"
+  let from = Math.min(at, (again?.from ?? newest - 20_000) - 4000);
+  let to = Math.min(newest, Math.max(at, (again?.to ?? newest) + 8000));
+  if (newest - to < 40_000) to = newest;
+  if (to - from < 20_000) from = to - 20_000;
+  const since = (ms: number) => (newest - ms + late < 3000 ? t("ez.now") : agoWords(newest - ms + late, t));
+  const [began, ends] = [since(from), since(to)];
+  const pct = (ms: number) => Math.min(100, Math.max(0, (100 * (ms - from)) / (to - from)));
   const timeAt = (e: PointerEvent) => {
     const r = box.current!.getBoundingClientRect();
-    return scale.moment((e.clientX - r.left) / r.width);
+    return from + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * (to - from);
   };
-  const hold = (ms: number) => {
-    holding.current = { ms, from, to, over };
-    setHeld(holding.current);
-    onDrag.to(ms);
-  };
-  const drop = (ms: number) => {
-    holding.current = null;
-    setHeld(null);
-    onDrag.end(ms);
-    // (let go at its very end: "now", and it goes on with it)
-    if (ms >= to && !over) onLive();
+  const go = (ms: number, how: "to" | "end") => {
+    holding.current = how === "end" ? null : ms;
+    setHeld(how === "end" ? null : ms);
+    onDrag[how](ms);
   };
   const key = (e: KeyboardEvent) => {
     const step = { ArrowLeft: -1000, ArrowDown: -1000, ArrowRight: 1000, ArrowUp: 1000 }[e.key];
@@ -251,19 +219,9 @@ function EasyLine({ wall, newest, oldest, game, late, live, liveWord, marks, rea
     onDrag.start();
     onDrag.end(Math.min(to, Math.max(from, at + step)));
   };
-  const by = stands ? 1 : 10;
-  const jump = (n: 1 | -1) => {
-    const said = t(stands ? (n < 0 ? "ez.secondBack" : "ez.secondOn") : n < 0 ? "rc.back10" : "rc.fwd10");
-    return (
-      <button type="button" className="ez-jump" onClick={() => onSecond(n * by)} disabled={!ready || (n > 0 && live)} aria-label={said} title={said}>
-        {n < 0 ? <RotateCcw aria-hidden strokeWidth={1.5} /> : <RotateCw aria-hidden strokeWidth={1.5} />}
-        <b aria-hidden>{by}</b>
-      </button>
-    );
-  };
   return (
     <div className="ez-line">
-      {jump(-1)}
+      <span aria-hidden>{began}</span>
       <div
         ref={box}
         className="ez-rail"
@@ -273,29 +231,24 @@ function EasyLine({ wall, newest, oldest, game, late, live, liveWord, marks, rea
         aria-valuemin={0}
         aria-valuemax={Math.round((to - from) / 1000)}
         aria-valuenow={Math.round((at - from) / 1000)}
-        aria-valuetext={newest - at + late < 3000 ? t("ez.now") : agoWords(newest - at + late, t)}
+        aria-valuetext={since(at)}
         onKeyDown={key}
         onPointerDown={(e) => {
           if (e.button || !ready) return;
           box.current!.setPointerCapture(e.pointerId);
           onDrag.start();
-          hold(timeAt(e));
+          go(timeAt(e), "to");
         }}
-        onPointerMove={(e) => holding.current && hold(timeAt(e))}
-        onPointerUp={(e) => holding.current && drop(timeAt(e))}
-        onPointerCancel={() => holding.current && drop(holding.current.ms)}
+        onPointerMove={(e) => holding.current !== null && go(timeAt(e), "to")}
+        onPointerUp={(e) => holding.current !== null && go(timeAt(e), "end")}
+        onPointerCancel={() => holding.current !== null && go(holding.current, "end")}
       >
-        {marks.map((r) => r.at > from && r.from < to && <i key={r.key} className="ez-rally" style={{ left: `${pct(r.from)}%`, right: `${100 - pct(r.at)}%` }} />)}
-        <i className="ez-played" style={{ left: 0, right: `${100 - pct(at)}%` }} />
+        {again && <i className="ez-rally" style={{ left: `${pct(again.from)}%`, right: `${100 - pct(again.to)}%` }} />}
+        <i className="ez-played" style={{ left: `${pct(Math.max(from, Math.min(again?.from ?? from, at)))}%`, right: `${100 - pct(at)}%` }} />
         <i className="ez-head" style={{ left: `${pct(at)}%` }} />
-        {held && <b className="ez-when" style={{ left: `${pct(at)}%` }} aria-hidden>{fmtClock(at)}</b>}
       </div>
-      {jump(1)}
-      {/* (no camera sends any more: how old the newest picture is) */}
-      {!over && <button type="button" className="ez-live" aria-pressed={live} onClick={onLive} disabled={!ready} title={t("rc.goLiveTip")}>
-        {late < 3000 && <i aria-hidden />}
-        {late < 3000 ? liveWord : agoWords(late, t)}
-      </button>}
+      {/* ("3 min ago" at both ends says nothing) */}
+      {ends !== began && <span aria-hidden>{ends}</span>}
     </div>
   );
 }

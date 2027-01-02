@@ -2,7 +2,19 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2027-01-02 — (NOT LIVE) The court's own screen has one replay page, and the whole game is the line under its pictures
+## 2027-01-02 — (NOT LIVE) Both replay pages on the court's own screen as they were, and the bar of the detailed one can no longer disappear
+
+The founder, half an hour after the entry below went live, with a photo of the page of 31 December: "You know, we had a button when we click, we had the detailed overview, but currently we don't have. I want those old version of detailed overview and the controls inside." And: "Make the simplified view as like before too." What they had missed was the bar IN the detailed page. Making one page out of them was the wrong answer.
+
+- **Both pages are those of before (public 167ce86):** the players' six keys with "More", the line of the last rally, the steps while the picture stands; behind "More" the whole deck, for this visit only.
+- **New: the bar over the whole recording is always there** in the detailed page (not on a phone on its side), and the strip with the ranges, marks and calls too. Only on a low tablet held sideways (`SHORT_TOUCH`) can the strip be put away, and only there is the "Timeline" key. Elsewhere one touch on it took away what one goes back with, and the screen kept that for the game.
+- **Three repairs of the entry below stay:** Annotate no longer switches Drawings on (Play then waited for them, up to eight seconds); a picture in full, then Closer, then the whole court shows every camera again; and so does the 3D closed while a picture is in full.
+- **Repaired, found by a check that failed every other time:** a finger that held a picture key and slid off it left that hold behind, and the next press of a KEYBOARD on a picture key did nothing (`Hold.counts`, `lib/easy-keys.ts`; there since 27 December; a touch was never lost).
+- **Gone again:** the line over the whole game, seven keys, Live and ten seconds on the players' page (`lineOf`, `gameAt`, `scaleOf` in commit b1cd13f, if somebody wants them one day). `t_end` in the court website's `/court/api/points` stays; nothing reads it now.
+
+Way back once it is live: `replay_site.py back 75851d7`.
+
+## 2027-01-02 — (deployed 2 January 2027, 18:30; public 75851d7, build kX4dQZ3rtVu3u2XGbk8Sm) The court's own screen has one replay page, and the whole game is the line under its pictures
 
 The founder at the court's screen (2 January, three photos): "Why are there like 3 different replay pages, and why in the detailed page don't we have roll back, you know, the YouTube kind we had before? Now I can't see it." The three were Live (September), the referees' replay (September) and the players' replay (27 December), one behind the other. The bar of the referees' page was there: somebody had touched **Timeline** during that game, and the screen keeps that for one game. On tablets held sideways it was off from the first visit, since 22 December.
 
@@ -16,7 +28,7 @@ The founder at the court's screen (2 January, three photos): "Why are there like
 - **Repaired on the way:** a picture in full, then Closer, then Whole court left that one camera alone on the page, and only More and Simpler brought the others back. After **Live** the large key still said "This rally again".
 - **Checks:** `easy-replay-check.ts` (the row, whose game, the line, its scale), `club-mode-check.mjs` parts 16, 21, 22, 24 and 25 (the court's screen has no other page; pull, let go at the end, Live, ten and one second, the pen, the undo key, all cameras again).
 
-Only on staff tablets and computers now: Mark, Calls, Stats, the list of cameras, Go to time, 2× and 0.1×, a clip's name and length. Way back once it is live: `replay_site.py back 167ce86`.
+Only on staff tablets and computers now: Mark, Calls, Stats, the list of cameras, Go to time, 2× and 0.1×, a clip's name and length. Way back: `replay_site.py back 167ce86`.
 
 ## 2027-01-02 — (deployed 2 January 2027, 15:03; public 167ce86, build O8AiPxBSCWDgN5fKdljNq) The first tap on 3D finds the 3D ready
 

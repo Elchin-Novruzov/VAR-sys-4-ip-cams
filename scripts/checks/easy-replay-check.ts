@@ -7,7 +7,7 @@ import { test } from "node:test";
 import vm from "node:vm";
 import { SCREEN_COOKIE, SCREEN_KEY, SCREEN_SCRIPT, screenSlug } from "../../lib/court-screen";
 import { courtNow, hhmm, type PcSaid } from "../../lib/court-state";
-import { endAfter, gameAt, Hold, HOLD_AFTER_MS, HOLD_EVERY_MS, keysNow, keysOf, lineOf, placeOf, scaleOf, type EasyRow } from "../../lib/easy-keys";
+import { Hold, HOLD_AFTER_MS, HOLD_EVERY_MS, keysNow, placeOf } from "../../lib/easy-keys";
 import { allPoints, pointSpans } from "../../lib/game-moments";
 import { goesOnAt, isHere, reviewSpan } from "../../lib/replay-opening";
 import { CameraPlayer } from "../../lib/replay-player";
@@ -103,8 +103,7 @@ test("a court website that names our courts is believed before any name", () => 
   assert.equal(hhmm(Date.UTC(2026, 11, 27, 13, 53) / 1000), "17:53");
 });
 
-const keys = (stands: boolean, model: boolean, o: EasyRow) => keysNow({ stands, model, ...o }).map((k) => `${placeOf(k, o)} ${k}`).join(", ");
-const row = (stands: boolean, model = false, has3d = true) => keys(stands, model, { has3d });
+const row = (stands: boolean, model = false, has3d = true) => keysNow({ stands, model, has3d }).map((k) => `${placeOf(k, has3d)} ${k}`).join(", ");
 
 test("while the picture stands four keys make room for the steps; Closer and Play never move", () => {
   assert.equal(row(false), "1 closer, 2 slow, 3 3d, 4 play, 5 save, 6 more");
@@ -114,74 +113,6 @@ test("while the picture stands four keys make room for the steps; Closer and Pla
   // its key is the only way to close the 3D
   assert.equal(row(true, true), row(false, true));
   assert.match(row(true, true), /3d/);
-});
-
-test("the court's own screen has one page: no More, and when the picture stands only the two keys beside Play change", () => {
-  const all = { has3d: true, one: true, drawings: true };
-  assert.equal(keys(false, false, all), "1 closer, 2 3d, 3 slow, 4 play, 5 save, 6 drawings, 7 pen");
-  assert.equal(keys(true, false, all), "1 closer, 2 3d, 3 frameback, 4 play, 5 frameon, 6 drawings, 7 pen");
-  assert.equal(keys(true, true, all), keys(true, false, all), "the 3D goes picture by picture too: its own key is in both rows");
-  // nobody makes drawings there, or no security camera sees the court: no hole in the row
-  assert.equal(keys(false, false, { ...all, drawings: false }), "1 closer, 2 3d, 3 slow, 4 play, 5 / span 2 save, 7 pen");
-  assert.equal(keys(true, false, { ...all, drawings: false }), "1 closer, 2 3d, 3 frameback, 4 play, 5 / span 2 frameon, 7 pen");
-  assert.equal(keys(false, false, { ...all, has3d: false }), "1 closer, 2 / span 2 slow, 4 play, 5 save, 6 drawings, 7 pen");
-  assert.equal(keys(true, false, { ...all, has3d: false }), "1 closer, 2 / span 2 frameback, 4 play, 5 frameon, 6 drawings, 7 pen");
-  // only the keys of this row are on the page, each once
-  assert.equal(keysOf(all).join(), "closer,3d,slow,play,save,drawings,pen,frameback,frameon");
-  assert.equal(keysOf({ has3d: false }).join(), "closer,slow,play,save,more,back1,frameback,frameon,on1");
-});
-
-test("the line under the pictures is the whole game", () => {
-  const MIN = 60_000, began = GO * 1000, newest = began + 40 * MIN, line = (o: Partial<Parameters<typeof lineOf>[0]>) => {
-    const l = lineOf({ game: { began, end: null }, oldest: null, newest, at: newest - 15_000, ...o });
-    return [l.from, l.to].map((ms) => (ms - began) / MIN).join(" to ");
-  };
-  assert.equal(line({}), "0 to 40", "from START to now");
-  assert.equal(line({ oldest: began + 10 * MIN }), "10 to 40", "what is deleted is not offered");
-  assert.equal(line({ game: { began: newest - 20_000, end: null } }), "39 to 40", "a game that has just begun: a finger needs a minute");
-  // a game that is over goes to its STOP (where nobody knows that, to a minute after its last point): behind it other people play
-  const over = { began, end: began + 31 * MIN };
-  assert.equal(line({ game: over, at: began + 12 * MIN }), "0 to 31");
-  assert.equal(line({ game: { began, end: newest + 50_000 }, at: newest - MIN }), "0 to 40", "but no further than there are pictures");
-  assert.deepEqual([endAfter(began), endAfter(null), endAfter(undefined)], [began + MIN, null, null]);
-  // no game: the last hour, and for a picture that is older everything there is, so that it does not run along with the picture
-  assert.equal(line({ game: null }), "-20 to 40");
-  assert.equal(line({ game: null, oldest: began + 35 * MIN }), "35 to 40");
-  for (const at of [-100, -60, -21]) assert.equal(line({ game: null, oldest: began - 200 * MIN, at: began + at * MIN }), "-200 to 40");
-  assert.equal(line({ game: null, oldest: began - 200 * MIN, at: began - 20.25 * MIN }), "-20.25 to 40", "pulled to the very beginning it stays there, though the newest picture goes on");
-  // the picture is always on it
-  assert.equal(line({ at: began - 5 * MIN }), "-5 to 40");
-  assert.equal(line({ game: over, at: began + 33 * MIN }), "0 to 33");
-});
-
-test("whose game the picture is in: the line begins and ends with it", () => {
-  const S = 1000, hand = (began: number, over: boolean, end: number | null) => ({ began: began * S, over, end: end === null ? null : end * S }), marked = { began: 100 * S, end: 900 * S };
-  const at = (s: number, ...o: [Parameters<typeof gameAt>[1], Parameters<typeof gameAt>[2]]) => { const g = gameAt(s * S, ...o); return g && [g.began / S, g.end === null ? "goes on" : g.end / S].join(", "); };
-  assert.equal(at(5000, hand(4000, false, 4900), null), "4000, goes on");
-  assert.equal(at(4500, hand(4000, true, 4900), null), "4000, 4900", "STOP was pressed while somebody watches: it keeps its beginning, and has an end");
-  assert.equal(at(4900, hand(4000, true, 4900), null), "4000, 4900");
-  assert.equal(at(5000, hand(4000, true, 4900), null), null, "the court after the game is nobody's game");
-  assert.equal(at(4500, hand(4000, true, null), null), null, "without a point, and nobody says when it was stopped");
-  assert.equal(at(3000, hand(4000, false, null), null), null, "an older moment while the next game is on: not that game's beginning");
-  assert.equal(at(500, hand(4000, false, null), marked), "100, 900", "the line cameras knew that one");
-  assert.equal(at(4500, hand(4000, false, null), marked), "4000, goes on", "a game without line cameras after one with them");
-  assert.equal(at(2000, hand(4000, false, null), marked), null, "just before START, a game of this morning is not the one on the court");
-  assert.equal(at(500, null, marked), "100, goes on", "the court computer does not answer");
-  assert.equal(at(4000, null, marked), "100, goes on", "its last mark is not long ago");
-  assert.equal(at(4600, null, marked), null, "but yesterday's game does not go on");
-  assert.equal(at(500, null, null), null);
-});
-
-test("on the line every moment has its place, and the last minutes have the most room", () => {
-  const MIN = 60_000, hour = { from: 0, to: 60 * MIN }, now = scaleOf(hour, true), over = scaleOf(hour, false);
-  for (const s of [now, over, scaleOf({ from: 0, to: MIN }, true)]) for (const ms of [0, 7_000, 30_000, 59_000, MIN]) assert.ok(Math.abs(s.moment(s.place(ms)) - ms) < 1, `${ms}`);
-  assert.deepEqual([now.place(0), now.place(60 * MIN), now.moment(0), now.moment(1), now.moment(1.3), now.moment(-2), now.place(70 * MIN)], [0, 1, 0, 60 * MIN, 60 * MIN, 0, 1]);
-  assert.ok(Math.abs(now.place(59 * MIN) - 7 / 8) < 1e-9, "the last minute: an eighth");
-  assert.equal(over.place(30 * MIN), 0.5, "a game that is over: a straight line");
-  assert.equal(scaleOf({ from: 0, to: 6 * MIN }, true).place(3 * MIN), 0.5, "and a short one too");
-  // (the 440 points it has on the court's screen: a rally of twenty seconds, three minutes ago, in a game of an hour and a half)
-  const long = scaleOf({ from: 0, to: 90 * MIN }, true), wide = 440 * (long.place(87 * MIN + 20_000) - long.place(87 * MIN));
-  assert.ok(wide > 4, `${wide}`);
 });
 
 test("a picture key: a touch is one step, a held one goes on eight times a second, and its click is not one more", (t) => {
@@ -210,6 +141,15 @@ test("a picture key: a touch is one step, a held one goes on eight times a secon
   hold.stop();
   t.mock.timers.tick(5000);
   assert.equal(n, 11);
+  // the finger slides off: no click comes, and the next press of the keyboard is a step all the same
+  hold.start(step);
+  t.mock.timers.tick(HOLD_AFTER_MS);
+  hold.stop();
+  assert.equal(n, 12);
+  if (hold.counts(0)) step();
+  assert.equal(n, 13, "the keyboard");
+  click();
+  assert.equal(n, 14, "and the next touch");
 });
 
 /** The page's first script in a made-up browser: what the cookie is after it, and whether the page is asked for again. */

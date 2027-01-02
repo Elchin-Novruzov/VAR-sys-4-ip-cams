@@ -1,7 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { CameraPlayer } from "@/lib/replay-player";
 import type { CourtCall, CourtPoint } from "./points-strip";
 import { Box, Clock3, Crosshair, RotateCcw, Undo2, X } from "lucide-react";
@@ -968,13 +967,10 @@ export function Ink({wall,enabled,visible,fps,onDrawn}:{wall:number;enabled:bool
   const T=useT();
   const [lines,setLines]=useState<Marking[]>([]);
   const ink=useRef<Marking|null>(null);
-  /** The camera's tile: the key for the last line lies on that and not on the picture, which may be looked at closer. */
-  const [tile,setTile]=useState<Element|null>(null);
-  const found=useCallback((el:HTMLDivElement|null)=>setTile(el?.closest(".tile")??null),[]);
   // (a line belongs to the picture it was drawn on: `wall` is when that one began)
   const draw=lines.filter(m=>Math.abs(m.wall-wall)<500/fps);
   if(!visible || (!enabled && !draw.length))return null;
-  return <div className="rd-ink" ref={found} style={{pointerEvents:enabled?"auto":"none"}}>
+  return <div className="rd-ink" style={{pointerEvents:enabled?"auto":"none"}}>
     <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" onPointerDown={e=>{
       e.stopPropagation();e.currentTarget.setPointerCapture(e.pointerId);ink.current={wall,path:[]};
     }} onPointerMove={e=>{
@@ -985,6 +981,6 @@ export function Ink({wall,enabled,visible,fps,onDrawn}:{wall:number;enabled:bool
     }} onPointerUp={()=>{if(ink.current?.path.length)onDrawn?.();ink.current=null;}} onPointerCancel={()=>{ink.current=null;}}>
       {draw.map((m,k)=><polyline key={k} points={m.path.map(p=>p.join(",")).join(" ")} fill="none" stroke="#e4f655" strokeWidth={3} strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
     </svg>
-    {enabled&&draw.length>0&&tile&&createPortal(<button className="rd-undo" aria-label={T("rd.undoDrawing")} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()} onClick={()=>setLines(old=>old.filter(m=>m!==draw.at(-1)))}><Undo2 size={18}/></button>,tile)}
+    {enabled&&draw.length>0&&<button aria-label={T("rd.undoDrawing")} onPointerDown={e=>e.stopPropagation()} onClick={()=>setLines(old=>old.filter(m=>m!==draw.at(-1)))}><Undo2 size={18}/></button>}
   </div>
 }

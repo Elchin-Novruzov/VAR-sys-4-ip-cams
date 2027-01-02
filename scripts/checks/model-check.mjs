@@ -517,15 +517,6 @@ const parts = {
         const good = await until(() => page.evaluate(() => window.__look.at(-1).there), 6000);
         check(!!good && pc.for().length <= 3, "try again: now it is made", pc.for().map((a) => a.t).join(", "));
       }
-      if (says === "no_footage") {
-        // (the camera beside it made large: the 3D's reason is not about that picture, until somebody wants drawings on it)
-        const over = async () => { await sleep(1500); return page.evaluate(() => window.__look.at(-1).over); };
-        await page.locator(".tile-full:visible").first().click();
-        const plain = await over();
-        await page.locator(".ez-drawings").click();
-        const wanted = await over();
-        check(!plain && wanted.startsWith(words(sentence)), "why there is no 3D is not said over the picture in full; why there are no drawings is", `"${plain}", "${wanted}"`);
-      }
       await page.context().close();
     }
   },
