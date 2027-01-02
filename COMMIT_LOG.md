@@ -2,7 +2,37 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2026-12-31 — Replay on the court's screen and on phones: the two court cameras as large as they can be (not live yet)
+## 2027-01-01 — (not deployed yet) The 3D in the replay: there much sooner, seen until the end, and even on the court's screen
+
+The founder at the court's screen: the 3D took half a minute, the video had played past it by then, and "create a new 3D" was offered without one having been seen; it ran unevenly, and the waiting picture was broken there. What was wrong and how the 3D is made now: `padel_analytics/inout/COMMIT_LOG.md`, entry 117. On this site:
+
+- **The picture stands until its 3D is there** (`lib/scene-shelf.ts`, `Patience`): at most 30 s and only while the court's computer says that it is on its way, or for 8 s when it says nothing. Then both go on together. Before, the page waited 10 s, played on, and asked anew every 5 s for seconds that were over when they came.
+- **One 3D that grows.** New seconds go into the one on the screen (`view.extend`); people, view and clock stay. The next seconds are asked for in good time, and only once.
+- **The waiting picture** is four finished pictures of one court over each other (`public/court-wait/`, drawn by `scripts/court-wait.mjs`), each coming with a slow light: the faint court, its floor, net and glass, the players. Only their opacity changes, so the graphics chip does it alone while the page builds the 3D. The drawing with the flying ball (`court-flight`) is gone: the court's
+  screen left black holes and squares in it.
+- **Plain sentences** for everything that can happen, in three languages: what is being done, who is before you, that there is no 3D of these seconds, that this device cannot open it.
+- **How it went is told to the court's computer** (`POST /court/api/3d/seen`): from the tap to the first picture, pictures a second, the quality, the graphics chip's name. Nothing about the person.
+
+- **What an independent reader found before it went out** (each repaired, each with a check that failed before): the picture stood for 30 s 6.5 s after an OUT in a running game, because it waited for seconds that nobody was making; a waiting picture lay for ever over a 3D that was there, on a picture that stands; it stood for 30 s at the end of a call's 3D; a device that cannot draw it, or whose
+  graphics chip was taken away, kept it waiting (now after 3 s one sentence and "Try again"); a 3D program that does not come (10 s) and comes at the next touch; "No 3D for these seconds" where there was one. The page now fetches a call's further seconds itself in every case (`useGrowing`), and lets a place that was left go at once (`letGo`).
+- **The last round (2 January):** on a standing picture the 3D of the place where a finger had rested on the line never came (the page looked whether the place was in the list of 3Ds only when the finger moved), and a picture put back by a few seconds while its 3D was still growing waited for seconds that nobody was making, or got "No 3D for these seconds". The page looks again when the finger is
+  lifted and when it comes back to the front (`replay-console.tsx`), and the court computer says with every answer from which second on a 3D will be there soon (`Stretch.from`): the picture waits only for those, everything before them is asked for anew. "The 3D begins later" comes a third of a second late, so it no longer flashes between "it is being made" and "it is there".
+- **With the drawings alone** the sentence "The next seconds are on their way" lies over the picture. It had a line of its own, and every picture became smaller twice.
+
+- **Ten small waits** (2 January), found with a bench that plays made-up evenings: a 3D that has not begun is not waited for longer than making it takes (`forThem`, `FIRST_S`), "somebody waits now" is said again until it is heard, and not asked while the same question is open; a failure of another second no longer silences a new question; two places a hundredth of a second apart are one
+  (`TENTH_S`). And at a hole of one camera the page hears at once that a stretch cannot be made.
+- **The bench is a check now** (`scripts/checks/evenings-check.ts`, 14 s; needs the court website's Python, `PYTHON=...`): this page's real hook against the court computer's real 3D program (`quick3d.py`), 1,110 evenings in made-up time. Nobody may wait for ever, nothing may be asked at every look. Its made-up 3D program waits for a recording as the real one does, and a
+  second check plays a minute right behind the live picture (`evenings/live.mts`): once the 3D is there the picture may not stand for two seconds.
+
+Needs the court website of the same day (the other way round works too: the new court website with this site as it was). Checked: `scene-shelf-check.ts` (19), `evenings-check.ts`, the new `model-check.mjs` (the page with a stand-in 3D in a real browser, 20 parts, 93 points), all offline checks, types, eslint.
+
+## 2027-01-01 — (not deployed yet) A court's own account stays signed in for good
+
+The founder: "make the courts accounts sessions never expire so no one has to login to tablets every 30 days." A court's account (the role "screen") now gets a sign-in of 400 days instead of 30, the longest a browser keeps a cookie (`lib/session-age.ts`, asked by `auth.ts` every time a page renews it).
+Every page renews it, the court website's open pages too, so only a screen that stood unused for more than a year asks again. It still ends within a minute when the account is deleted or gets a new password or another court. People's sign-ins are as before: 8 hours, or 30 days with "remember me".
+A sign-in given before this change becomes a long one by itself at the screen's next page. Checked: `session-age-check.ts` (new, with the login library itself), types, eslint.
+
+## 2026-12-31 — DEPLOYED 22:35 (public 6fd94ad, build L5tnR4vHTb5ksm2mnaLXi): Replay on the court's screen and on phones, the two court cameras as large as they can be
 
 The founder at the court's screen: "The replay videos are kinda small. Maybe we can make them bigger, but only if we can without breaking anything." Since Premium Court has line cameras, its Replay page shows four pictures: four equal ones, two and two, and under them nearly half of the upright screen was empty.
 
@@ -51,7 +81,7 @@ The check had last run on 30 December and did not know what this morning's versi
 a camera without a recording stands in the list but cannot be chosen (22), and outside the club it is not offered at all (12, 22).
 The one step of part 12 that failed now and then since 30 December compared the lengths of two pages. Next cuts a page into pieces by the moment and sends the title with the head or after it; the check compares what the page is drawn from now, and passed eight times in a row.
 
-## 2026-12-31 — The front door says how somebody new gets a page (not live yet)
+## 2026-12-31 — DEPLOYED 22:35 with it: the front door says how somebody new gets a page
 
 Under "My page": "No page yet? The same button makes one." A new player looked for "register" and found only a login for the staff. A wrong password in the staff's fields now adds "If you play here, use My page".
 

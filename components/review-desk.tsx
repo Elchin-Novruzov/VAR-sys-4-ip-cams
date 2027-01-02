@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { CameraPlayer } from "@/lib/replay-player";
 import type { CourtCall, CourtPoint } from "./points-strip";
 import { Box, Clock3, Crosshair, RotateCcw, Undo2, X } from "lucide-react";
 import { useLang, useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dictionary";
+import { translateKnown } from "@/lib/i18n/translate";
 import { courtHeaders } from "@/lib/court-screen";
 import { atTimeOfDay } from "@/lib/replay-opening";
-import { showing, toAsk, waits, type Stretch } from "@/lib/scene-shelf";
+import { comesTo, endsThere, forThem, onWay, Patience, showing, SILENT_MS, toAsk, waits, type Stretch } from "@/lib/scene-shelf";
 import { drawScene, readColors, type OverlayView } from "@/lib/overlay-draw";
 import { fmtClock } from "@/lib/time";
 import type { OverlayPoint, OverlayStatic } from "@/lib/types";
@@ -22,10 +23,14 @@ type Drawn = {
   size: [number, number]; lines: OverlayPoint[][];
   boxes: [number, [number, number, number, number, string][]][]; touches: [number, number, number][];
 };
+/** An end of the court, as the court computer names its two security cameras: "A" the north one, "B" the south one. */
+export type End = "A"|"B";
 type Scene = {
+  /** whose stamps are its time: the camera that is never late. What is drawn on a camera's picture (projections, drawn) is in that camera's own */
+  clock?: End;
   t0: number; t1: number; shots?: Shot[]; projections?: { A?: Sample[]; B?: Sample[] };
   people?: unknown[]; contacts?: unknown[]; flights?: unknown[];
-  /** more stretches still coming (the court computer grows the 3D; view.extend updates this object) */
+  /** more stretches still coming (the court computer grows the 3D; grow and bring write them into this object) */
   more?: boolean;
   /** the club cameras it was made from: from one the ball is an estimate */
   club_cams?: string[];
@@ -34,7 +39,7 @@ type Scene = {
   /** a moment's: the one it was made for. Not always the one that was asked for: a 3D that shows it already is the answer */
   at?: number;
 };
-type Job = { state: string; scene?: Scene; error?: string; elapsed?: number; ahead?: number; watch?: boolean; version?: number; more?: boolean; until?: number };
+type Job = { state?: string; scene?: Scene; error?: string; ahead?: number; watch?: boolean; version?: number; more?: boolean; until?: number; from?: number; clock?: End };
 /** A moment of the court with no call (2026-12-19, the owner: "I should be able to create the 3D version of it
  *  wherever I want"): the 3D is made from the court's club cameras alone. `source`: the moment on the club camera's
  *  recording clock (seconds, to a tenth: the court computer's time base); `at`: the same moment on this console's
@@ -48,7 +53,15 @@ export function momentOf(court: string, wall: number, offsetMs: number): Moment 
 }
 /** `scene`: a moment's becomes the next one while the picture plays on (follow): always read from here, never kept. */
 export type Review = { call: Target; scene: Scene };
-type Model = { seek: (seconds: number) => void; destroy: () => void; extend?: (scene: Scene) => void };
+type Model = {
+  seek: (seconds: number) => void; destroy: () => void; extend?: (scene: Scene) => void;
+  /** its loop has begun (sync3d.js gives it back before) */
+  ready?: () => boolean;
+  /** there is none: it could not be made, or the graphics chip was taken away from the page (often only for a second) */
+  lost?: () => boolean;
+  /** how it runs on this device */
+  figures?: () => Record<string,unknown>;
+};
 declare global {
   interface Window {
     courtsideModel?: (node: HTMLElement, scene: Scene, key: string) => Model;
@@ -57,65 +70,64 @@ declare global {
   }
 }
 let loadingModel: Promise<void> | undefined;
+/** The court website's 3D program: sync3d.js, and the court3d.js that it takes in. Both are fetched as plain files first, at the same time: a browser may keep
+ *  in mind that a part of a program could not be had, and then no "Try again" brings it; and it waits for one for as long as the line is open. */
+const PROGRAM = ["/court/static/sync3d.js","/court/static/court3d.js"], PROGRAM_MS = 10_000;
 function loadModel() {
-  if (!loadingModel) loadingModel = new Promise<void>((resolve,reject) => {
-    // sync3d imports the renderer. Fetch both in the same round trip,
-    // only after an explicit request to show the 3D court.
-    const renderer = document.createElement("link");
-    renderer.rel="modulepreload"; renderer.href="/court/static/court3d.js";
-    const script = document.createElement("script");
-    script.type="module"; script.src="/court/static/sync3d.js";
-    script.onload=()=>resolve();
-    script.onerror=()=>{ loadingModel=undefined; renderer.remove(); script.remove(); reject(Error("Court computer unavailable")); };
-    document.head.append(renderer,script);
-  });
-  return loadingModel;
+  return loadingModel ??= (async()=>{
+    const signal=AbortSignal.timeout(PROGRAM_MS);
+    await Promise.all(PROGRAM.map(async file=>{
+      const res=await fetch(file,{signal});
+      if(!res.ok)throw Error("Court computer unavailable");
+      await res.arrayBuffer();
+    }));
+    await new Promise<void>((resolve,reject)=>{
+      const script=document.createElement("script"), no=()=>{ script.remove(); reject(Error("Court computer unavailable")); };
+      script.type="module"; script.src=PROGRAM[0];
+      script.onload=()=>resolve(); script.onerror=no; signal.onabort=no;
+      document.head.append(script);
+    });
+  })().catch(e=>{ loadingModel=undefined; throw e; });
 }
 /** The stages of making a 3D, by the court computer's word: a dictionary key (`rd.stage.*`) to show it in the
  *  visitor's language. */
 const stage: Record<string,Key> = {
   queued:"rd.stage.queued", starting:"rd.stage.starting", waiting:"rd.stage.waiting",
   fetching:"rd.stage.fetching", analysing:"rd.stage.analysing", finishing:"rd.stage.finishing",
+  // (the first seconds are here, and somebody stands at the ones that come next)
+  ready:"rd.stage.analysing",
 };
+/** ... and how much of the waiting picture is lit by then (CourtParts); the stages before these: the faint court. */
+const STEP: Record<string,number> = { fetching:1, analysing:2, finishing:3 };
 const id = (call: Target) => call.run+"/"+call.key;
 const sourceTime = (call: Target, wall: number) => Number(call.key.split(":").at(-1)) + (wall-call.at)/1000;
 const asked = (call:Target):Record<string,string> =>
   isMoment(call) ? {court:call.court,at:call.source.toFixed(1)} : {game:call.run ?? "",key:call.key};
 /** Which of the court computer's two drawings belongs on a club camera: one for each end of the court. The third to ninth
  *  security cameras (`<court>-cam3` ..) have none. */
-export const drawnOn = (path:string):"A"|"B"|null => path.endsWith("-south") ? "B" : path.endsWith("-north") ? "A" : null;
+export const drawnOn = (path:string):End|null => path.endsWith("-south") ? "B" : path.endsWith("-north") ? "A" : null;
 
+/** However it ends, `more` ends with it: a picture at the end of these seconds waits for as long as there are more to come. */
 async function grow({scene,call}:Review,signal:AbortSignal,said:()=>void){
-  let fails=0;
+  const of={heard:performance.now()};
   while(scene.more && !signal.aborted){
-    try{
-      const query=new URLSearchParams({...asked(call),after:"ready:"+(scene.version??1)});
-      const res=await fetch("/court/api/calls/3d?"+query,{headers:courtHeaders(),signal,cache:"no-store"});
-      const d=res.ok ? await res.json() as Job : null;
-      if(signal.aborted)return;
-      if(!d)throw Error();
-      fails=0;
-      if(d.state==="ready" && d.scene && (d.version??1)>(scene.version??1))Object.assign(scene,d.scene);
-      scene.more=d.state==="ready" && !!d.more;
-      said();
-      if(!d.watch)await new Promise(r=>setTimeout(r,1500));
-    }catch{
-      if(signal.aborted)return;
-      // (about twelve seconds without an answer: a website that starts again, a phone that changes its network, are back by then)
-      if(++fails>=8){scene.more=false;said();return;}
-      await new Promise(r=>setTimeout(r,1500));
-    }
+    const d=(await answer(()=>get({...asked(call),after:"ready:"+(scene.version??1)}),of,signal))?.d;
+    if(signal.aborted)return;
+    if(d?.state==="ready" && d.scene && (d.version??1)>(scene.version??1))Object.assign(scene,d.scene);
+    scene.more=d?.state==="ready" && !!d.more;
+    said();
+    if(scene.more && !d!.watch)await pause(1500);
   }
 }
-/** The court computer adds seconds before and after a call's first ones. The open 3D fetches them itself (sync3d.js writes them
- *  into this same scene); while the drawings are alone on the picture (`on`) this does, whichever way the 3D went. When no
- *  more comes, `more` ends too, and the page goes on from there. (A moment's are fetched by follow.) */
-export function useGrowing(review:Review|null,on:boolean){
-  const [,setGrown]=useState(0);
+/** The court computer adds seconds before and after a call's first ones. While its 3D or the drawings are on the page (`on`) they are fetched here, into this same
+ *  scene, also where the 3D itself could not be shown; and each time the page looks again (`grew`): nobody else tells a picture that stands there. (A moment's
+ *  are fetched by follow.) */
+export function useGrowing(review:Review|null,on:boolean,grew:()=>void){
+  const [,setGrown]=useState(0), more=useEffectEvent(()=>{ setGrown(n=>n+1); grew(); });
   useEffect(()=>{
     if(!on || !review || isMoment(review.call))return;
     const ctrl=new AbortController();
-    void grow(review,ctrl.signal,()=>setGrown(n=>n+1));
+    void grow(review,ctrl.signal,()=>more());
     return ()=>ctrl.abort();
   },[review,on]);
 }
@@ -127,44 +139,119 @@ function warm(scene:Scene,gone:()=>boolean){
 }
 const WARM_MS = 500;
 const API = "/court/api/calls/3d", KEEP = 16;
-/** What the open 3D gets of a moment: a copy (it writes into it), and nothing for it to fetch (follow does). */
+/** What the open 3D gets: a copy (it writes into it), and nothing for it to fetch (follow and useGrowing do). */
 const still = (scene:Scene):Scene => ({...scene,more:false});
-/** A place where nothing could be made is not asked for again so soon: not recorded yet, or it failed. */
-const LATER_MS = { none: 1500, failed: 20000 };
-/** The picture never waits longer than this for its drawings; it plays on without. */
-const WAIT_MS = 10000;
+/** A place where nothing could be made is not asked for again so soon: not made yet, the court computer does not answer, no recording, or it failed. */
+const LATER_MS = { none: 1500, away: 5000, video: 6000, failed: 20000 };
+/** ... and a recording that is missing is looked for again by itself only so near to now: the newest pictures may still be on their way. */
+const NEW_S = 40;
 /** (a word that would be gone at once is not said) */
-const SAY_AFTER_MS = 350;
-/** The seconds of a court asked for at one moment (`at`): on their way, or here (`scene`). */
-type Kept = Stretch & { court:string; at:number; ctrl:AbortController|null; asked:boolean; scene?:Scene };
+const SAY_AFTER_MS = 250;
+/** No answer: it is asked again after so long; and an answer that has begun is here within this time (a 3D is some hundred kB, on a phone's line too). */
+const AGAIN_MS = 1500, BODY_MS = 20_000;
+/** So long is a call's 3D waited for. */
+const CALL_MS = 240_000;
+/** A call's 3D will go so far beyond the call, in whatever order its pieces are made (EXTEND in the court computer's quick3d.py), while more of it is to come. */
+const CALL_END_S = 6.5;
+/** The first and the last picture of a recording are a little inside what was asked for: a moment so near to a 3D is in it. */
+const EDGE_S = 0.5;
+
+const pause = (ms:number)=>new Promise(r=>setTimeout(r,ms));
+type Ask = [url:string,init:RequestInit];
+const post = (body:Record<string,unknown>):Ask => [API,{method:"POST",headers:{...courtHeaders(),"Content-Type":"application/json"},body:JSON.stringify(body)}];
+const get = (query:Record<string,string>):Ask => [API+"?"+new URLSearchParams(query),{headers:courtHeaders()}];
+/** One question to the court computer; null when no answer of its own has come (nobody there, a dead line, a page of the server in between). */
+async function hear([url,init]:Ask,signal:AbortSignal):Promise<{status:number;d:Job}|null>{
+  const one=new AbortController(), stop=()=>one.abort();
+  let late=setTimeout(stop,SILENT_MS);
+  signal.addEventListener("abort",stop);
+  try{
+    const res=await fetch(url,{...init,cache:"no-store",signal:one.signal});
+    clearTimeout(late); late=setTimeout(stop,BODY_MS);
+    const d=await res.json() as Job|null;
+    return res.status<500 && d && (d.state || res.status!==200) ? {status:res.status,d} : null;
+  }catch{ return null; }
+  finally{ clearTimeout(late); signal.removeEventListener("abort",stop); }
+}
+/** The same until an answer comes: a website that starts again, a phone that changes its network, are back in some seconds. Null when it has been silent
+ *  for SILENT_MS (`heard`: when it last said something). */
+async function answer(ask:()=>Ask,of:{heard:number},signal:AbortSignal){
+  while(!signal.aborted){
+    const a=await hear(ask(),signal);
+    if(a){ of.heard=performance.now(); return a; }
+    if(performance.now()-of.heard>=SILENT_MS)break;
+    await pause(AGAIN_MS);
+  }
+  return null;
+}
+
+/** The seconds of a court asked for at one moment (`at`): on their way, or here (`scene`). `state`, `step`, `ahead`, `heard`: what the court computer said
+ *  last, and when. `quiet`: asked for once more while the picture plays on where nothing could be made: it says nothing, and holds nothing, before
+ *  something is found. */
+type Kept = Stretch & { court:string; at:number; ctrl:AbortController|null; asked:boolean; quiet:boolean; scene?:Scene; state:string; step:number; ahead:number; heard:number };
 export type How = { playing:boolean; rate:number; /** Drawings or the 3D is on: somebody waits */ wanted:boolean; /** tapped just now */ again?:boolean };
+/** What the page says to somebody who waits: that it is being made, and how far it is (`step`, CourtParts); or why there is none (`retry`: another tap may help). */
+export type Said = { text:string; making:boolean; step:number; retry:boolean };
+const NOTHING:Said = {text:"",making:false,step:0,retry:false};
+/** One tap on 3D, for the court's website: whether it was there already, when its first picture stood on the page, how long it has played since. */
+type Tap = { court:string; at:number; there:boolean|null; drawn:number|null; played:number; figures:()=>Record<string,unknown>|undefined; told:boolean };
+/** ... told once a showing, after ten seconds of playing or when the 3D is closed. Nothing waits for it. */
+const SEEN_MS = 10_000;
+function tellSeen(tap:Tap|null){
+  if(!tap || tap.told || tap.drawn===null)return;
+  tap.told=true;
+  void fetch("/court/api/3d/seen",{method:"POST",keepalive:true,headers:{...courtHeaders(),"Content-Type":"application/json"},
+    body:JSON.stringify({...tap.figures(),from:"replay",court:tap.court,tap_ms:Math.round(tap.drawn-tap.at),made:tap.there?"there":"made"})}).catch(()=>{});
+}
 
 // Only a button handler starts an analysis that somebody waits for. Where somebody looks at the replay, the court computer is
 // told (`follow`): it makes those seconds only when it has room, and the tap that may follow finds them here.
 export function useCallReview() {
-  const T = useT();
+  const T = useT(), lang = useLang();
   const [review,setReview] = useState<Review|null>(null);
-  const [message,setMessage] = useState("");
-  const [busy,setBusy] = useState(false);
+  const [said,setSaid] = useState(NOTHING);
+  const [clocks,setClocks] = useState<Record<string,End>>({});
   const [,setTurn] = useState(0);
-  const work = useRef<{key:string; ctrl:AbortController}|null>(null);
+  const work = useRef<{key:string; at:number; ctrl:AbortController; heard:number}|null>(null);
   const cache = useRef(new Map<string,Scene>());
   const shelf = useRef<Kept[]>([]);
   const shown = useRef<Review|null>(null);
+  /** the 3D whose first picture is on the page (or that cannot be drawn) */
+  const drawn = useRef<Review|null>(null);
   const wanted = useRef<Moment|null>(null);
-  const stands = useRef(false);
-  const later = useRef<{at:number;until:number;/** nothing is recorded after it: only the asking ahead rests, not a moment that nothing shows */end?:boolean}>({at:0,until:0});
-  const waiting = useRef({since:0,gaveUp:false});
-  /** the timer of the first word about seconds that are being made, and whether one has been said */
-  const word = useRef<number|undefined>(undefined), said = useRef(false);
+  const last = useRef<{m:Moment;how:How;now:number}|null>(null);
+  const later = useRef<{at:number;until:number;/** nothing is recorded after it: only the asking ahead rests, not a moment that nothing shows */end?:boolean;
+    /** nor is it asked for where the picture has played on to */wide?:boolean}>({at:0,until:0});
+  const failed = useRef<{at:number;text:string;retry:boolean}|null>(null);
+  const patience = useRef(new Patience());
+  /** what was said last, since when something is being made, the timer of the first word about it, and the one that asks again */
+  const told = useRef(NOTHING), begun = useRef(0), word = useRef<number|undefined>(undefined), once = useRef<number|undefined>(undefined);
   const refused = useRef(false);
+  const tap = useRef<Tap|null>(null);
   useEffect(()=>{
     const all=shelf;
-    return ()=>{ work.current?.ctrl.abort(); for(const k of all.current)k.ctrl?.abort(); clearTimeout(word.current); };
+    return ()=>{ work.current?.ctrl.abort(); for(const k of all.current)k.ctrl?.abort(); clearTimeout(word.current); clearTimeout(once.current); };
   },[]);
   function show(r:Review|null){ shown.current=r; setReview(r); }
-  function say(text:string,making:boolean){ clearTimeout(word.current); word.current=undefined; said.current=making; setMessage(text); setBusy(making); }
+  function say(text:string,making=false,step=0,retry=false){
+    const now=performance.now();
+    if(!making || !told.current.making)begun.current=now;
+    told.current={text,making,step,retry};
+    clearTimeout(word.current);
+    const early=making ? begun.current+SAY_AFTER_MS-now : 0;
+    if(early>0)word.current=window.setTimeout(()=>setSaid(told.current),early);
+    const is=early>0 ? {...told.current,text:""} : told.current;
+    setSaid(was=>was.text===is.text && was.making===is.making && was.step===is.step && was.retry===is.retry ? was : is);
+  }
   const of=(court:string)=>shelf.current.filter(k=>k.court===court);
+  /** A call's own 3D is one more stretch on the picture's way: as long as the picture is in it, it stays. */
+  function callsOwn(m:Moment):Stretch|null{
+    const r=shown.current;
+    if(!r || isMoment(r.call))return null;
+    const off=m.source-sourceTime(r.call,m.at), {t0,t1,more}=r.scene;
+    const s={t0:t0+off,t1:t1+off,more,until:sourceTime(r.call,r.call.at)+CALL_END_S+off};
+    return comesTo(s,m.source) ? s : null;
+  }
   /** The picture's own 3D: the one on the shelf that shows this moment comes onto the screen, or takes over from the one before. */
   function put(m:Moment):boolean{
     const now=shown.current, all=of(m.court);
@@ -173,282 +260,417 @@ export function useCallReview() {
     if(now && isMoment(now.call) && now.call.court===m.court && Math.abs(sourceTime(now.call,m.at)-m.source)<.06){
       if(now.scene!==k.scene){ now.scene=k.scene; setTurn(n=>n+1); }
     }else show({call:m,scene:k.scene});
-    if(k.t1-m.source>1.2)waiting.current.gaveUp=false;
     return true;
+  }
+  /** It is not for this page any more. At once: its question ends a moment later, and until then it would be taken for one that is on its way. What of it is here stays. */
+  function letGo(k:Kept){
+    k.ctrl?.abort(); k.ctrl=null; k.more=false;
+    if(k.scene)k.scene.more=false;
+    if(k.empty)shelf.current=shelf.current.filter(x=>x!==k);
   }
   /** Somebody looks at this moment, or the picture plays through it: what shows it is put on the picture (`wanted`), what is missing is
    *  asked for, and the seconds after the last ones before those end. Nothing on the page says so unless somebody waits. */
   function follow(m:Moment,how:How){
-    if(work.current)return;                                        // (a call's 3D is being made for somebody)
-    const t=m.source;
-    wanted.current=how.wanted ? m : null; stands.current=!how.playing;
-    const there=how.wanted && put(m);
-    if(there && (busy || message || word.current))say("",false);
-    if(refused.current && !how.again)return;
-    // (the picture went elsewhere: what is on its way for the place it left is not for this page any more)
-    for(const k of of(m.court))if(k.ctrl && (k.at>t+60 || (k.until??k.at)<t-30))k.ctrl.abort();
-    const at=toAsk(of(m.court),t,how.playing,how.rate);
-    if(how.wanted && !there && of(m.court).some(k=>k.ctrl && !k.asked && k.t0<=t && t<=(k.until??k.t1))){
-      // it is being made already, for nobody: from now on for somebody
-      for(const k of of(m.court))if(k.ctrl && !k.asked){ k.asked=true; void ask(m.court,k.at,{on:how.playing}).catch(()=>{}); }
+    const t=m.source, now=performance.now(), was=last.current, w=work.current;
+    fetchParts();
+    last.current={m,how,now}; wanted.current=how.wanted ? m : null;
+    // (a call's 3D is being made for somebody. Where the picture has left the call, it is for nobody any more)
+    if(w && t>w.at-15 && t<w.at+8)return;
+    stop();
+    // did the picture play up to here (or was it moved by a picture, by a second), or has somebody put it here?
+    const on=was && was.m.court===m.court ? t-was.m.source : Infinity;
+    const ran=!how.again && !!was && on>-1.5 && on<1.5+(was.how.playing?(now-was.now)/1000*was.how.rate:0);
+    if(!ran){ patience.current.again(); failed.current=null; }
+    const all=of(m.court), own=callsOwn(m), way:Stretch[]=own?[...all,own]:all;
+    // (a call's own 3D that has not come to this moment keeps none away that shows it)
+    const there=how.wanted && ((!!own && !!showing([own],t)) || put(m)), coming=all.filter(k=>k.ctrl && comesTo(k,t));
+    if(how.again && tap.current?.there===null && (there || coming.length))tap.current.there=there;
+    // (what is on its way for the place it left is not for this page any more: the court computer goes on with what somebody waits for)
+    for(const k of all)if(k.ctrl && !onWay(way,k,t))letGo(k);
+    if(refused.current && !how.again)return tell();
+    if(how.wanted)for(const k of all)if(k.ctrl && !k.asked){
+      // it is being made already, for nobody: from now on for somebody, or not for this page
+      // (said until it is heard: lost once, the 3D stood in the row for what nobody waits for, and came 50 s after the tap)
+      if(forThem(k,t,there,k.step>0 || !k.empty)){ k.asked=true; void answer(()=>post({court:m.court,at:k.at.toFixed(1),on:how.playing}),k,k.ctrl.signal); }
+      else letGo(k);
     }
-    if(how.wanted && !there && !busy && !word.current)word.current=window.setTimeout(()=>{
-      const w=wanted.current; word.current=undefined;
-      if(w && !showing(of(w.court),w.source) && of(w.court).some(k=>k.ctrl))say(T("rd.finding"),true);
-    },SAY_AFTER_MS);
-    if(at===null)return;
-    if(!how.again && Math.abs(at-later.current.at)<3 && Date.now()<later.current.until && !(later.current.end && at===t))return;
-    if(how.wanted && !there && message && !busy)say("",false);     // (what was said about another place)
-    void bring(m.court,Math.round(at*10)/10,how,at!==t);
+    const left=of(m.court), at=toAsk(own?[...left,own]:left,t,how.playing,how.rate,ran), tenth=Math.round((at??0)*10)/10, l=later.current;
+    const rests=at!==null && !how.again && Date.now()<l.until && (Math.abs(at-l.at)<3 || (!!l.wide && ran)) && !(l.end && at===t);
+    // (not while this very question is open: what comes before a hole of both cameras ends where the last one does, and it was asked for at every look)
+    if(at!==null && !rests && !left.some(k=>k.ctrl && k.empty && k.at===tenth))void bring(m.court,tenth,how,at!==t,ran && at===t && !!failed.current);
+    // (there is none of the second before: that says nothing of this one)
+    else if(rests && how.wanted && !how.playing && !there && failed.current?.at!==tenth){ clearTimeout(once.current); once.current=window.setTimeout(again,l.until-Date.now()+50); }
+    tell();
   }
-  const ask=(court:string,at:number,more:Record<string,unknown>,signal?:AbortSignal)=>fetch(API,{method:"POST",signal,cache:"no-store",
-    headers:{...courtHeaders(),"Content-Type":"application/json"},body:JSON.stringify({court,at:at.toFixed(1),...more})});
-  async function bring(court:string,at:number,how:How,next:boolean){
+  /** The same moment once more, for a picture that stands: nobody else asks for it. */
+  function again(){
+    const l=last.current;
+    if(l && wanted.current && !l.how.playing)follow(l.m,{...l.how,again:false});
+  }
+  /** What there is to say to somebody who waits: nothing where it is there; how far the court computer is with it; why there is none. (That one stays
+   *  while the picture only plays on, until another 3D is there or really on its way.) */
+  function tell(){
+    const w=wanted.current, f=failed.current;
+    if(work.current)return;
+    if(!w){ if(told.current.making)say(""); return; }
+    const t=w.source, all=of(w.court), own=callsOwn(w);
+    if(showing(own?[...all,own]:all,t)){
+      if(f && t>f.at+1)failed.current=null;
+      return say("");
+    }
+    const k=all.find(x=>x.ctrl && !x.quiet && comesTo(x,t));
+    if(k)say(T(stage[k.state]||"rd.finding")+(k.ahead?" · "+T("rd.ahead",{n:k.ahead}):""),true,k.step);
+    else if(own)say(T(stage.analysing),true,2);
+    else say(f?.text??"",false,0,f?.retry);
+  }
+  /** The court computer's own sentence about what it cannot do, where this page knows it in the visitor's language. */
+  function theirs(why?:string){
+    const s=why ? translateKnown(lang,why) : "";
+    return s && (lang==="en" || s!==why) ? s : T("rd.cannotMoment");
+  }
+  /** Asks the court computer for the seconds round `at`, and hears of them until the last ones are here. */
+  async function bring(court:string,at:number,how:How,next:boolean,quiet:boolean){
     const ctrl=new AbortController(),signal=ctrl.signal;
-    const mine:Kept={court,at,ctrl,asked:how.wanted,t0:at-.6,t1:at-.6,until:at+(how.playing?23:5),empty:true};
-    let k=mine, fails=0;
-    shelf.current.push(mine);
-    const drop=()=>{ if(k.empty)shelf.current=shelf.current.filter(x=>x!==k); };
-    /** does somebody stand there and wait for just this? */
-    const waited=()=>{ const w=wanted.current; return !!w && w.court===court && !next && Math.abs(w.source-at)<12 && k.empty; };
-    const fail=(text:string,ms:number)=>{ later.current={at,until:Date.now()+ms}; if(waited())say(text,false); };
+    let k:Kept={court,at,ctrl,asked:how.wanted,quiet,state:"",step:0,ahead:0,heard:performance.now(),t0:at-.6,t1:at-.6,until:at+(how.playing?23:5),empty:true};
+    // (the picture has gone somewhere else: from now on the court computer takes everything that this page asked for before as left, quick3d._looks, and so must the page. Back there
+    // it is asked for anew: it waited for the old question, and that 3D was made after everybody else's)
+    if(!next)for(const x of of(court))if(x.ctrl)letGo(x);
+    shelf.current.push(k);
+    /** `passes`: it is asked for again by itself, also where the picture stands */
+    const cannot=(text:string,ms:number,is:{retry?:boolean;wide?:boolean;passes?:boolean}={})=>{
+      later.current={at,until:Date.now()+ms,wide:is.wide};
+      failed.current={at,text,retry:!!is.retry};
+      clearTimeout(once.current);
+      if(is.passes)once.current=window.setTimeout(again,ms+50);
+    };
+    const noVideo=()=>cannot(T("rd.noFootageMoment"),LATER_MS.video,{passes:Date.now()/1000-at<NEW_S});
     try{
-      let res=await ask(court,at,{on:how.playing,...(how.wanted?{}:{soon:"make"}),...(next?{next:true}:{})},signal);
-      while(!signal.aborted){
-        if(!res.ok){
-          if(res.status===401 || res.status===403 || res.status===409)refused.current=true;
-          const why=res.status===404 ? ((await res.json().catch(()=>({}))) as {error?:string}).error : undefined;
-          fail(res.status===403 || res.status===401?T("rd.signIn"):res.status===404?(why||T("rd.cannotMoment")):T("rd.courtDownVideo"),LATER_MS.failed);
-          return;
+      for(let knows="",lost=0,first=true;;first=false){
+        const a=await answer(()=>knows ? get({court,at:k.at.toFixed(1),after:knows})
+          : post({court,at:k.at.toFixed(1),on:how.playing,...(k.asked?{}:{soon:"make"}),...(next?{next:true}:{})}),k,signal);
+        if(signal.aborted)return;
+        if(!a)return cannot(T("rd.courtDownVideo"),LATER_MS.away,{retry:true,wide:true,passes:true});
+        const d=a.d;
+        // (its website began anew, and knows nothing of what this page asked before)
+        if(a.status===404 && knows && k.asked && lost++<3){ knows=""; continue; }
+        // (what nobody waits for: it keeps only the newest place that anybody looks at, and two people took it from each other)
+        if(a.status===404 && knows && !k.asked){ later.current={at,until:Date.now()+LATER_MS.none}; return; }
+        // (at 2x the next seconds are asked for so early that they may not have happened yet: once more in a moment, and not a word about it)
+        if(a.status===404 && next){ later.current={at,until:Date.now()+LATER_MS.none}; return; }
+        if(a.status!==200){
+          refused.current=[401,403,409].includes(a.status);
+          return cannot(a.status===401 || a.status===403 ? T("rd.signIn") : theirs(d.error),LATER_MS.failed,{wide:true});
         }
-        refused.current=false; fails=0;
-        const d=await res.json() as Job;
-        if(d.state==="none"){ later.current={at,until:Date.now()+LATER_MS.none}; return; }
-        if(d.state==="failed"){ fail(d.error==="no_footage"?T("rd.noFootageMoment"):T("rd.failedMoment"),d.error==="no_footage"?LATER_MS.none*4:LATER_MS.failed); return; }
+        refused.current=false;
+        if(d.clock)setClocks(was=>was[court]===d.clock ? was : {...was,[court]:d.clock!});
+        if(first && how.again && tap.current?.there===null)tap.current.there=d.state==="ready";
+        if(d.state==="none"){
+          // (to "make it when there is room"; somebody has tapped since)
+          if(k.asked && !how.wanted && lost++<3){ knows=""; continue; }
+          later.current={at,until:Date.now()+LATER_MS.none}; return;
+        }
+        if(d.state==="failed")return d.error==="no_footage" ? noVideo() : cannot(T("rd.failedMoment"),LATER_MS.failed,{retry:true,wide:true});
         if(d.state==="ready" && d.scene){
           // (asked for one moment, answered with the 3D round it: that one may be on the shelf already)
-          const own=d.scene.at ?? at, same=shelf.current.find(x=>x!==k && x.court===court && x.scene && x.scene.at===own);
-          if(same){ drop(); if(same.ctrl){later.current={at,until:Date.now()+LATER_MS.none};return;} k=same; k.ctrl=ctrl; }
-          // (version: the drawings on the picture look at it to see that there is more)
-          k.scene=k.scene ? Object.assign(k.scene,d.scene) : d.scene;
-          Object.assign(k,{at:own,t0:d.scene.t0,t1:d.scene.t1,more:!!d.more,until:d.until,empty:false});
+          const sc=d.scene, mid=sc.at ?? at, same=shelf.current.find(x=>x!==k && x.court===court && x.scene && x.scene.at===mid);
+          if(same){
+            if(k.empty)shelf.current=shelf.current.filter(x=>x!==k);
+            if(same.ctrl){ later.current={at,until:Date.now()+LATER_MS.none}; return; }
+            k=Object.assign(same,{ctrl,asked:k.asked || same.asked,heard:k.heard});
+          }
+          // (version: the drawings on the picture look at it to see that there is more. One that begins anew is shorter at first: the longer one stays)
+          if(!k.scene)k.scene=sc;
+          else if(sc.t1-sc.t0>k.scene.t1-k.scene.t0-.05)Object.assign(k.scene,sc);
           k.scene.version=d.version??1;
+          const {t0,t1}=k.scene, w=wanted.current, came=!!w && w.court===court && comesTo(k,w.source);
+          Object.assign(k,{at:mid,from:d.from,until:d.until ?? k.until,t0:mid<t0 && mid>t0-EDGE_S?mid:t0,t1:mid>t1 && mid<t1+EDGE_S?mid:t1,more:!!d.more,empty:false,quiet:false,state:d.state,step:2,ahead:0});
           turned(court,k);
-          // (the recording ends there: the same seconds came once more, and nothing after them. The picture goes on behind the hole, and asks there)
-          if(!d.more && next && d.scene.t1<at+1.2)later.current={at,until:Date.now()+LATER_MS.none*4,end:true};
-          if(!d.more)return;
-        }else if(said.current && waited())say(T(stage[d.state]||"rd.stage.default")+(d.ahead?" · "+T("rd.ahead",{n:d.ahead}):""),true);
-        for(;;){
-          try{
-            res=await fetch(API+"?"+new URLSearchParams({court,at:k.at.toFixed(1),after:d.state==="ready"?"ready:"+(k.scene?.version??1):d.state}),{headers:courtHeaders(),signal,cache:"no-store"});
-            if(res.status<500)break;
-          }catch{ if(signal.aborted)return; }
-          // (about twelve seconds without an answer: a website that starts again, a phone that changes its network, are back by then)
-          if(++fails>=8)throw Error();
-          await new Promise(r=>setTimeout(r,1500));
+          // (it was coming to this moment, and the court computer has found that it cannot, one camera has a hole there: that gets one of its own)
+          if(came && d.more && !comesTo(k,w.source))again();
+          if(!d.more){
+            // (the recording ends there: the same seconds came once more, and nothing after them. The picture goes on behind the hole, and asks there)
+            if(next && endsThere(t1,at)){ noVideo(); later.current.end=true; }
+            // (only the one that was made for this very moment can say so, or the last word at once. Any other one: again() asks for its own)
+            else if(!next && (mid===at || first) && !showing([k],at))noVideo();
+            return;
+          }
+        }else{
+          Object.assign(k,{until:d.until ?? k.until,state:d.state,step:Math.max(k.step,STEP[d.state??""]??0),ahead:d.ahead??0});
+          if(k.step>1)k.quiet=false;
+          tell();
         }
-        if(!d.watch)await new Promise(r=>setTimeout(r,450));
+        knows=d.state==="ready"?"ready:"+(k.scene?.version??1):d.state!;
+        if(!d.watch)await pause(450);
       }
-    }catch{ if(!signal.aborted)fail(T("rd.courtDownVideo"),LATER_MS.failed/4); }
-    finally{
-      if(k.ctrl===ctrl)k.ctrl=null;
-      k.more=false; if(k.scene)k.scene.more=false;
-      drop();
-      if(!signal.aborted)setTurn(n=>n+1);
+    }finally{
+      const on=!signal.aborted;
+      // (let go before, it may be another question's by now)
+      if(k.ctrl===ctrl)letGo(k);
+      if(on){ tell(); again(); setTurn(n=>n+1); }
     }
   }
   /** Seconds have come. */
   function turned(court:string,k:Kept){
     const w=wanted.current;
     // (at once, not at the next look: the picture may be standing there)
-    if(w && w.court===court && k.t0<=w.source && w.source<=k.t1){ put(w); say("",false); }
-    else if(!w && k.scene && stands.current)warm(k.scene,()=>wanted.current!==null || !stands.current);
+    const own=w && callsOwn(w);
+    if(w && w.court===court && showing([k],w.source) && !(own && showing([own],w.source)))put(w);
+    else if(!w && k.scene && last.current && !last.current.how.playing)warm(k.scene,()=>wanted.current!==null || !!last.current?.how.playing);
     if(shelf.current.length>KEEP){
       const old=shelf.current.find(x=>!x.ctrl && x.scene!==shown.current?.scene && x!==k);
       if(old)shelf.current=shelf.current.filter(x=>x!==old);
     }
-    setTurn(n=>n+1);
+    tell(); setTurn(n=>n+1);
   }
-  /** Does the playing picture stand still for a moment, until its next drawings are here? (asked ten times a second) */
-  function holds(court:string,t:number,rate:number):boolean{
-    const w=waiting.current;
-    if(!wanted.current || w.gaveUp)return false;
-    if(!waits(of(court),t,rate,w.since>0)){ w.since=0; return false; }
-    w.since ||= performance.now();
-    if(performance.now()-w.since>WAIT_MS)w.gaveUp=true;
-    return !w.gaveUp;
+  /** Does the playing picture stand still at this moment, until its drawings or its 3D are here? (asked ten times a second; `pane`: the 3D is open) */
+  function holds(m:Moment,rate:number,pane:boolean):boolean{
+    const now=performance.now(), p=patience.current;
+    if(work.current)return p.holds(true,false,work.current.heard,now);
+    if(!wanted.current && !pane)return false;
+    const all=of(m.court).filter(k=>!k.quiet), own=callsOwn(m), way:Stretch[]=own?[...all,own]:all;
+    // (its seconds are here, and a weak device is still at work on its first picture)
+    const built=!pane || !shown.current || drawn.current===shown.current, shows=!!showing(way,m.source);
+    const heard=Math.max(0,...all.filter(k=>k.ctrl).map(k=>k.heard),own?.more || !built ? now : 0);
+    return p.holds(waits(way,m.source,rate,p.waiting) || (shows && !built),shows && built,heard,now);
   }
+  function stop(){ work.current?.ctrl.abort(); work.current=null; }
   function clear(){
-    work.current?.ctrl.abort(); work.current=null; wanted.current=null; waiting.current={since:0,gaveUp:false};
-    say("",false); show(null);
+    stop(); wanted.current=null; failed.current=null; patience.current.again(); clearTimeout(once.current);
+    say(""); show(null);
   }
   /** The 3D of a call. */
   async function request(call: CourtCall | undefined, model: boolean) {
-    if(!call?.run){clear();setMessage(T("rd.select"));return;}
+    if(!call?.run){clear();say(T("rd.select"));return;}
     if(model) void loadModel().catch(()=>{});
     const key=id(call);
     // Opening the 3D pane during tracking reuses the same job and subscription.
     if(work.current?.key===key)return;
     clear();
     const saved=cache.current.get(key);
-    if(saved){show({scene:saved,call});return;}
-    const ctrl = new AbortController(),signal=ctrl.signal;
-    work.current={key,ctrl};
-    try {
-      setBusy(true);setMessage(T("rd.finding"));
-      const params=asked(call);
-      const url=API, until=Date.now()+240000;
-      let first=true, after="";
-      while(!signal.aborted && Date.now()<until){
-        const query=new URLSearchParams(params);
-        if(after)query.set("after",after);
-        const res=await fetch(first?url:url+"?"+query, {
-          method:first?"POST":"GET", signal, cache:"no-store",
-          headers:{...courtHeaders(),"Content-Type":"application/json"},
-          body:first?JSON.stringify(params):undefined
-        });
-        if(!res.ok)throw Error(res.status===403 || res.status===401?T("rd.signIn"):res.status===404?T("rd.callGone"):T("rd.courtDownVideo"));
-        const data: Job=await res.json();
-        if(signal.aborted)return;
-        if(data.state==="ready" && data.scene){
-          if(cache.current.size>=KEEP)cache.current.delete(cache.current.keys().next().value!);
-          cache.current.set(key,data.scene);
-          show({scene:data.scene,call});setMessage("");
-          return;
-        }
-        // A previous court controller returns only status for a saved 3D view.
-        // Read its scene right away instead of sleeping for the next poll.
-        if(data.state==="ready"){
-          if(!first)throw Error(T("rd.unavailableCall"));
-          first=false;setMessage(T(stage.finishing));continue;
-        }
-        if(data.state==="failed")throw Error(data.error==="no_footage"?T("rd.noFootageCall"):T("rd.failedCall"));
-        const label = T(stage[data.state]||"rd.stage.default");
-        setMessage(label+(data.ahead?" · "+T("rd.ahead",{n:data.ahead}):""));
-        first=false;
-        // A watch holds the GET until the stage changes. Older court servers
-        // still use the original polling interval.
-        after=data.watch ? data.state : "";
-        if(!after)await new Promise(r=>setTimeout(r,450));
+    if(saved){if(tap.current)tap.current.there??=true;show({scene:saved,call});return;}
+    const ctrl=new AbortController(),signal=ctrl.signal,mine={key,at:Number(key.split(":").at(-1)),ctrl,heard:performance.now()};
+    work.current=mine;
+    say(T("rd.finding"),true);
+    const params=asked(call), until=performance.now()+CALL_MS;
+    let knows:string|null=null, lost=0, step=0;
+    const cannot=(text:string,retry=false)=>{ work.current=null; failed.current={at:mine.at,text,retry}; say(text,false,0,retry); };
+    while(performance.now()<until){
+      const a=await answer(()=>knows===null ? post(params) : get({...params,...(knows?{after:knows}:{})}),mine,signal);
+      if(signal.aborted)return;
+      if(!a)return cannot(T("rd.courtDownVideo"),true);
+      const d=a.d;
+      if(a.status===404 && knows!==null && lost++<3){knows=null;continue;}
+      if(a.status!==200)return cannot(a.status===403 || a.status===401?T("rd.signIn"):a.status===404?T("rd.callGone"):T("rd.unavailableCall"));
+      if(knows===null && tap.current)tap.current.there??=d.state==="ready";
+      if(d.state==="ready" && d.scene){
+        if(cache.current.size>=KEEP)cache.current.delete(cache.current.keys().next().value!);
+        cache.current.set(key,d.scene);
+        work.current=null;show({scene:d.scene,call});say("");
+        return;
       }
-      if(!signal.aborted)setMessage(T("rd.stillCall"));
-    } catch(e) {
-      if(!signal.aborted)setMessage(e instanceof Error && e.name==="Error"?e.message:T("rd.courtDownVideo"));
-    } finally { if(!signal.aborted){setBusy(false);work.current=null;} }
+      // A previous court controller returns only status for a saved 3D view.
+      // Read its scene right away instead of sleeping for the next poll.
+      if(d.state==="ready"){
+        if(knows!==null)return cannot(T("rd.unavailableCall"));
+        knows="";say(T(stage.finishing),true,3);continue;
+      }
+      if(d.state==="failed")return cannot(T(d.error==="no_footage"?"rd.noFootageMoment":"rd.failedMoment"),d.error!=="no_footage");
+      step=Math.max(step,STEP[d.state??""]??0);
+      say(T(stage[d.state??""]||"rd.finding")+(d.ahead?" · "+T("rd.ahead",{n:d.ahead}):""),true,step);
+      // A watch holds the GET until the stage changes. Older court servers
+      // still use the original polling interval.
+      knows=d.watch ? d.state! : "";
+      if(!knows)await pause(450);
+    }
+    cannot(T("rd.stillCall"),true);
   }
-  return {review,busy,message,request,follow,holds,clear};
+  /** 3D was tapped. */
+  function tapped(court:string){ tellSeen(tap.current); tap.current={court,at:performance.now(),there:null,drawn:null,played:0,figures:()=>undefined,told:false}; }
+  const drew=(r:Review)=>{ drawn.current=r; };
+  return {review,said,busy:said.making,message:said.text,clocks,tap,request,follow,holds,clear,tapped,drew,grew:again};
 }
 
-/** The court while a 3D is being made, with a ball flying over it. The court is a still picture. The ball, the line it
- *  draws, its shadow and the ring where it lands are finished pieces that review-desk.css only moves, grows and fades,
- *  so nothing is painted again while they run. Keep it so: with the movement inside the picture the browser painted
- *  the page again about 45 times a second, and the court's screen showed black and coloured squares all over the
- *  panel (2026-12-25). All of them are drawn in the picture's own units, 320 x 176. */
-function CourtFlight(){
-  return <span className="rd-court-art" aria-hidden="true">
-    <svg className="rd-fl-shade" viewBox="0 0 320 176"><ellipse cx="70" cy="114" rx="4.6" ry="2.2"/></svg>
-    <svg className="rd-fl-ring" viewBox="0 0 320 176"><ellipse cx="246" cy="75" rx="25" ry="11.07"/></svg>
-    <span className="rd-fl-line"><span><svg viewBox="0 0 320 176"><path d="M70 98Q158 -31 246 75"/></svg></span></span>
-    <span className="rd-fl-ball"><svg viewBox="0 0 320 176"><circle cx="70" cy="98" r="4.35"/></svg></span>
+/** The court while its 3D is being made: finished pictures of one size (scripts/court-wait.mjs draws them) laid over each other. The faint court; its floor
+ *  and lines once the video of the moment is being brought; net and glass while players and ball are looked for; they themselves when the 3D is put together.
+ *  Each comes with a slow light, the newest one breathes while that step goes on, and nothing else moves. Only their opacity changes, by the browser's own hand
+ *  (Web Animations, on layers the graphics chip has already): nothing is painted again, and it goes on while the page itself is busy building the 3D. Keep it so:
+ *  with movement inside a drawing the court's screen painted the page on every frame and showed black and coloured squares (2026-12-25). */
+const PARTS = ["far","floor","glass","play"] as const;
+const LIGHT_MS = 800, BREATH_MS = 3000, BREATHS = 40, DIM = .58;
+/** From the light it has now to all of it or none, after `delay`; then, if it `breathes`, a little less and back again, for two minutes at the most. On a device
+ *  set to less motion it is there, or not. */
+function light(el:HTMLElement,on:boolean,breathes:boolean,ms=LIGHT_MS,delay=0):Animation|undefined{
+  const from=Number(getComputedStyle(el).opacity), to=on?1:0;
+  for(const a of el.getAnimations?.()??[])a.cancel();
+  el.style.opacity=String(to);
+  if(!el.animate)return;
+  if(matchMedia("(prefers-reduced-motion: reduce)").matches)return delay ? el.animate([{opacity:from},{opacity:from}],delay) : undefined;
+  const path=[from,to,...(breathes?Array.from({length:2*BREATHS},(_,i)=>i%2?1:DIM):[])], all=ms+(path.length-2)*BREATH_MS/2;
+  return el.animate(path.map((opacity,i)=>({opacity,offset:i?Math.min(1,(ms+(i-1)*BREATH_MS/2)/all):0,easing:"ease-in-out"})),{duration:all,delay,fill:"backwards"});
+}
+const partOf = (name:string,n:2|3)=>`/court-wait/${name}-${n}x.webp`, sizes=(name:string)=>`${partOf(name,2)} 2x, ${partOf(name,3)} 3x`;
+/** They are here before somebody taps. */
+let fetched=false;
+function fetchParts(){
+  if(fetched)return;
+  fetched=true;
+  for(const p of PARTS){ const i=new Image(); i.fetchPriority="low"; i.srcset=sizes(p); }
+}
+function CourtParts({step}:{step:number}){
+  const box=useRef<HTMLSpanElement>(null);
+  useLayoutEffect(()=>{
+    for(const [i,el] of [...box.current!.children].entries())if(i<=step || (el as HTMLElement).style.opacity)light(el as HTMLElement,i<=step,i===step);
+  },[step]);
+  return <span className="rd-court-art" aria-hidden="true" ref={box}>
+    {/* eslint-disable-next-line @next/next/no-img-element -- finished pictures of our own, in the two sizes they are needed in */}
+    {PARTS.map(p=><img key={p} alt="" src={partOf(p,2)} srcSet={sizes(p)} width={400} height={220} draggable={false}/>)}
   </span>;
 }
 
-/** The court graphic animates independently of video playback. The local
- *  timer measures the user's actual wait and never estimates completion. */
-export function FlightWait({message,compact=false}:{message:string;compact?:boolean}){
+/** What stands beside a 3D that is being made: how far it is, one sentence, and how long it has taken. The timer counts the visitor's own wait and never
+ *  guesses when it ends. Not seen at all for the first quarter of a second: what was made before the tap is there by then. `gone`: the 3D is there, and this
+ *  goes out over it. */
+export function FlightWait({message,step,compact=false,gone=false,onGone}:{message:string;step:number;compact?:boolean;gone?:boolean;onGone?:()=>void}){
   const T=useT();
   const [seconds,setSeconds]=useState(0);
+  const box=useRef<HTMLDivElement>(null), out=useRef(onGone);
+  useEffect(()=>{out.current=onGone;},[onGone]);
   useEffect(()=>{
     const start=performance.now();
     const timer=setInterval(()=>setSeconds(Math.floor((performance.now()-start)/1000)),1000);
     return ()=>clearInterval(timer);
   },[]);
-  return <div className={compact?"rd-wait rd-compact":"rd-wait"}>
-    <CourtFlight/>
+  useLayoutEffect(()=>{
+    const el=box.current!;
+    if(!gone){ light(el,true,false,300,el.style.opacity?0:SAY_AFTER_MS); return; }
+    const a=light(el,false,false,300);
+    if(!a){ out.current?.(); return; }
+    a.onfinish=()=>out.current?.();
+    return ()=>{a.onfinish=null;};
+  },[gone]);
+  return <div className={compact?"rd-wait rd-compact":"rd-wait"} ref={box}>
+    <CourtParts step={step}/>
     <div className="rd-progress">
-      <span role="status" aria-live="polite" aria-atomic="true">{compact&&message===T(stage.finishing) ? T("rd.stage.default") : message}</span>
+      <span role="status" aria-live="polite" aria-atomic="true">{message}</span>
       <span className="rd-elapsed" aria-hidden="true">{seconds ? T("rd.elapsed",{time:elapsed(seconds*1000)}) : ""}</span>
     </div>
   </div>;
 }
 
-/** Where the video is against the 3D's span: inside it, before it, after it while more is still being made, or after
- *  its end (2026-12-19, the owner: "after it finishes, ask to load more or close"). */
-type Side = "in"|"before"|"growing"|"after";
+/** Where the video is against the 3D: in it, before it, or after its end (2026-12-19, the owner: "after it finishes, ask to load more or close"). */
+type Side = "in"|"before"|"after";
 const TURN_MS = 5000;
-function CourtModel({review,clock,message,busy,retry,here,close,back,camera,plain}:{
-  review: Review|null;clock:()=>number|null;message:string;busy:boolean;retry:()=>void;camera:string;
-  here?:()=>void;close?:()=>void;back?:()=>void;plain?:boolean;
-}){
+/** A graphics chip that was taken away is often given back within a second or two, and the 3D goes on by itself. */
+const LOST_MS = 3000;
+type PaneProps = {
+  review:Review|null; clock:()=>number|null; said:Said;
+  /** the picture plays (also while it waits), and whether it waits at this moment */
+  playing:boolean; held:boolean;
+  tap:RefObject<Tap|null>; drew:(r:Review)=>void;
+  retry:()=>void; here?:()=>void; close?:()=>void; back?:()=>void; camera:string; plain?:boolean;
+};
+function CourtModel({review,clock,said,playing,held,tap,drew,retry,here,close,back,camera,plain}:PaneProps){
   const T=useT();
   const host=useRef<HTMLDivElement>(null);
   const [side,setSide]=useState<{review:Review|null;side:Side}>({review:null,side:"in"});
-  const [result,setResult]=useState<{review:Review;failed?:boolean}|null>(null);
-  const time=useRef(clock);
-  useEffect(()=>{time.current=clock;},[clock]);
+  const [tries,setTries]=useState(0);
+  // (`failed`: this device cannot show it, or its program could not be fetched)
+  const [result,setResult]=useState<{review:Review;tries:number;failed?:"device"|"away"}|null>(null);
+  const now=useRef({clock,drew});
+  useEffect(()=>{now.current={clock,drew};},[clock,drew]);
+  // (its figures are taken while it is still on the page: closed, it has no size any more)
+  const keeps=useRef<(()=>void)|null>(null);
+  useLayoutEffect(()=>()=>keeps.current?.(),[]);
   useEffect(()=>{
     if(!review)return;
-    const node=host.current!;
-    let disposed=false, frame=0, view:Model|undefined;
-    void loadModel().then(()=>{
-      if(disposed)return;
-      const ours=isMoment(review.call);
-      let open=review.scene, version=open.version;
-      view=window.courtsideModel!(node,ours?still(open):open,review.call.key);
-      let last=-1, was:Side|null=null;
+    const node=host.current!, mine=tap.current;
+    let disposed=false, frame=0, soon=0, view:Model|undefined;
+    const done=(failed?:"device"|"away")=>{ if(!disposed){ setResult({review,tries,failed}); now.current.drew(review); } };
+    const keep=keeps.current=()=>{ if(mine && view && node.isConnected){ const f=view.figures?.(); mine.figures=()=>f; } };
+    const start=()=>{
+      let open=review.scene, version=open.version, last=-1, was:Side|null=null, ready=0, moved=0, lost=0;
+      const made=view=window.courtsideModel!(node,still(open),review.call.key);
+      if(mine)mine.figures=()=>made.figures?.();
       const update=()=>{
-        const wall=time.current();
+        frame=requestAnimationFrame(update);
+        const wall=now.current.clock(), at=performance.now();
+        if(!made.lost?.())lost=0;
+        else if(!lost)lost=at;
+        else if(at-lost>LOST_MS){ cancelAnimationFrame(frame); done("device"); return; }
         // the picture went on into the next seconds, or more of these have come: into the same 3D, seen from where it is seen from
-        if(ours && (review.scene!==open || review.scene.version!==version)){
+        if(review.scene!==open || review.scene.version!==version){
           open=review.scene; version=open.version;
-          view?.extend?.(still(open)); last=-1;
+          made.extend?.(still(open)); last=-1;
         }
         if(wall!==null && wall!==last){
-          const t=sourceTime(review.call,wall), sc=review.scene;
-          // (the scene object grows in place: view.extend)
-          const now:Side=t<sc.t0?"before":t<=sc.t1?"in":sc.more?"growing":"after";
-          if(now!==was){was=now;setSide({review,side:now});}
-          if(now==="in")view?.seek(t-sc.t0);
-          last=wall;
+          // (the scene object grows in place)
+          const t=sourceTime(review.call,wall), {t0,t1}=review.scene;
+          const is:Side=t<t0-EDGE_S?"before":t>t1+EDGE_S?"after":"in";
+          if(is!==was){was=is;setSide({review,side:is});}
+          if(is==="in")made.seek(Math.min(Math.max(t,t0),t1)-t0);
+          if(mine && ready>1 && wall>last && at-moved<500)mine.played+=at-moved;
+          moved=at; last=wall;
         }
-        frame=requestAnimationFrame(update);
+        // (it says that it is ready when its loop has begun: the frame after that has its first picture)
+        if(ready<2 && (made.ready?.()??true) && ++ready===2){ if(mine)mine.drawn??=at; done(); }
+        if(mine && !mine.told && mine.played>=SEEN_MS)tellSeen(mine);
       };
       update();
-      setResult({review});
-    }).catch(()=>{if(!disposed)setResult({review,failed:true});});
-    return ()=>{disposed=true;cancelAnimationFrame(frame);view?.destroy();node.replaceChildren();};
-  },[review]);
-  const mounted=review && result?.review===review;
-  const failed=mounted&&result?.failed;
-  const waiting=busy || (review&&!mounted);
+    };
+    // (one frame and a breath first: what stands here meanwhile is on the glass before a weak device has its hands full with the 3D)
+    void loadModel().then(()=>{
+      if(!disposed)frame=requestAnimationFrame(()=>{ soon=window.setTimeout(()=>{ try{start();}catch{cancelAnimationFrame(frame);done("device");} }); });
+    }).catch(()=>done("away"));
+    return ()=>{
+      disposed=true;cancelAnimationFrame(frame);clearTimeout(soon);
+      keep();view?.destroy();node.replaceChildren();
+    };
+  },[review,tries,tap]);
+  // (after the one above: the 3D's last figures are known by then)
+  useEffect(()=>{
+    const end=()=>tellSeen(tap.current);
+    addEventListener("pagehide",end);
+    return ()=>{removeEventListener("pagehide",end);end();};
+  },[tap]);
+  const mounted=!!review && result?.review===review && result.tries===tries;
+  const failed=mounted&&!!result?.failed;
+  const waiting=said.making || (!!review&&!mounted);
+  const shows=mounted && !failed && !waiting && side.review===review && side.side==="in";
   // the players' 3D has no buttons of its own: one word says that a finger turns it, until somebody does or some seconds are over
   const [turn,setTurn]=useState(true);
-  const tells=!!plain && turn && !!mounted && !failed && !waiting && side.side==="in";
+  const tells=!!plain && turn && shows && !held;
   useEffect(()=>{
     if(!tells)return;
     const t=setTimeout(()=>setTurn(false),TURN_MS);
     return ()=>clearTimeout(t);
   },[tells]);
+  const again=()=>{if(failed)setTries(n=>n+1);retry();};
+  // why there is no 3D here. One sentence; the picture plays on beside it, and a button stands under it only where a tap may help
+  const why=waiting || shows ? null : failed ? {text:T(result?.failed==="away" ? "rd.courtDownVideo" : "rd.failed3d"),again:true} : said.text ? {text:said.text,again:said.retry}
+    : !review && !plain ? {text:T("rd.choose"),again:true,late:true} : plain || playing ? {text:T("rd.notHere"),again:false,late:true} : null;
+  // the waiting picture is on the page until it has gone out
+  const [stays,setStays]=useState(false);
+  if(waiting && !stays)setStays(true);
+  else if(stays && !waiting && why)setStays(false);
   return <div className="rd-stage" onPointerDown={plain?()=>setTurn(false):undefined}>
     {/* (data-camera: the 3D is seen from the end of the camera shown, sync3d.js; a moment has no contact to go to) */}
-    <div className="rd-model" data-ready={!!mounted&&!failed} data-camera={camera} data-moment={review&&isMoment(review.call)?"":undefined} ref={host}/>
-    {waiting ? <FlightWait message={message||T(stage.finishing)}/> :
-      (!review||failed) && <div className="rd-retry" role="status">
-        {failed?T("rd.failed3d"):message||T("rd.choose")}
-        <button onClick={retry}><RotateCcw size={15}/>{T("c.tryAgain")}</button>
-      </div>}
-    {review&&mounted&&!failed&&!waiting&&side.review===review&&side.side!=="in"&&<div className="rd-outside" role="status">
-      {side.side==="growing" ? <span>{T("rd.loadingMore")}</span> : <>
-        <span>{side.side==="after" ? T("rd.end") : T("rd.before")}</span>
-        <div className="rd-outside-acts">
-          {here&&<button className="rd-more" onClick={here}><Box size={15}/>{side.side==="after" ? T("rd.loadNext") : T("rd.makeHere")}</button>}
-          {side.side==="before"&&back&&<button onClick={back}><Crosshair size={15}/>{isMoment(review.call)?T("rd.goMoment"):T("rd.goContact")}</button>}
-          {close&&<button onClick={close}><X size={15}/>{T("rd.close3d")}</button>}
-        </div>
-      </>}
+    <div className="rd-model" data-ready={mounted&&!failed} data-camera={camera} data-moment={review&&isMoment(review.call)?"":undefined} ref={host}/>
+    {why && <div className={why.late?"rd-retry rd-late":"rd-retry"} role="status">
+      {why.text}
+      {why.again&&<button onClick={again}><RotateCcw size={15}/>{T("c.tryAgain")}</button>}
+    </div>}
+    {(waiting || stays) && <FlightWait message={said.making?said.text:T(stage.finishing)} step={said.making?said.step:3} gone={!waiting} onGone={()=>setStays(false)}/>}
+    {review && !why && !waiting && !shows && <div className="rd-outside" role="status">
+      <span>{side.side==="after" ? T("rd.end") : T("rd.before")}</span>
+      <div className="rd-outside-acts">
+        {here&&<button className="rd-more" onClick={here}><Box size={15}/>{side.side==="after" ? T("rd.loadNext") : T("rd.makeHere")}</button>}
+        {side.side==="before"&&back&&<button onClick={back}><Crosshair size={15}/>{isMoment(review.call)?T("rd.goMoment"):T("rd.goContact")}</button>}
+        {close&&<button onClick={close}><X size={15}/>{T("rd.close3d")}</button>}
+      </div>
     </div>}
     {tells&&<div className="ez-where" role="status">{T("ez.turn3d")}</div>}
-    {review&&mounted&&!failed&&!plain&&side.side==="in"&&review.scene.club_cams?.length===1&&<div className="rd-onecam">{T("rd.oneCamShort")}</div>}
+    {shows&&held&&<div className={plain?"ez-where rd-late":"rd-onecam rd-late"} role="status">{T("rd.loadingMore")}</div>}
+    {shows&&!held&&!plain&&review.scene.club_cams?.length===1&&<div className="rd-onecam">{T("rd.oneCamShort")}</div>}
   </div>;
 }
 
@@ -507,7 +729,8 @@ export function Flight({review,path,player,frames,lines}:{
       // (a guessed ball's dashes, below, were still on: the court's lines and the players' frames were dashed in the next picture)
       ctx.setLineDash([]);ctx.lineCap="butt";ctx.lineJoin="miter";
       if(wall==null||!video.videoWidth||video.seeking)return;
-      const t=sourceTime(review.call,wall);
+      // (what is drawn on this camera's picture is in its own stamps, the shots are in the 3D's time)
+      const t=(wall-p.offsetMs)/1000, now=sourceTime(review.call,wall);
       const ratio=Math.min(width/video.videoWidth,height/video.videoHeight);
       const w=video.videoWidth*ratio,h=video.videoHeight*ratio;
       const x=(s:Sample)=>(width-w)/2+s[1]*w,y=(s:Sample)=>(height-h)/2+s[2]*h;
@@ -533,9 +756,9 @@ export function Flight({review,path,player,frames,lines}:{
         ctx.save();ctx.beginPath();ctx.arc(x(ball),y(ball),r,0,2*Math.PI);ctx.clip();ctx.clearRect(0,0,width,height);ctx.restore();
         ctx.beginPath();ctx.arc(x(ball),y(ball),r,0,2*Math.PI);stroke(lime,ball[3]);
       }
-      const shot=review.scene.shots?.filter(s=>s.t<=t+.025&&t-s.t<1.35).at(-1);
+      const shot=review.scene.shots?.filter(s=>s.t<=now+.025&&now-s.t<1.35).at(-1);
       const speed=shot?.kmh??shot?.speed_kmh;
-      if(!shot||speed==null||t>review.scene.t1||w<220)return;
+      if(!shot||speed==null||now>review.scene.t1||w<220)return;
       const label=[speed.toFixed(1)+" "+T("u.kmh"),shot.apex_m!=null && w>380?T("rd.peak",{m:shot.apex_m.toFixed(1)}):"",
         shot.net_clearance_m!=null&&w>460?T("rd.overNet",{m:shot.net_clearance_m.toFixed(2)}):""].filter(Boolean).join("   ·   ");
       ctx.font="600 "+(w<450?12:14)+"px system-ui";const size=ctx.measureText(label).width+24;
@@ -663,14 +886,14 @@ export function GoToTime({wall,seek,close,...opened}:{from:number;to:number;wall
 }
 
 /** `plain`: beside the players' keys. It says what it is, as a camera's picture does, and the key that opened it closes it. */
-export function AnalysisPane({message,busy,review,clock,close,retry,back,here,camera,plain}:{message:string;busy:boolean;review:Review|null;clock:()=>number|null;close?:()=>void;retry:()=>void;back?:()=>void;here?:()=>void;camera:string;plain?:boolean}){
-  const T=useT();
+export function AnalysisPane(p:PaneProps){
+  const T=useT(), {review,back,close}=p;
   return <section className="rd-analysis">
-    <div><Box size={17}/><span className="rd-pane-name">{T(plain?"rd.paneShort":"rd.pane")}</span>
+    <div><Box size={17}/><span className="rd-pane-name">{T(p.plain?"rd.paneShort":"rd.pane")}</span>
       {review&&back&&<button className="rd-return" onClick={back}><Crosshair size={15}/> {isMoment(review.call)?T("rd.goMoment"):T("rd.goContact")}</button>}
       {close&&<button onClick={close} aria-label={T("rd.close3d")}><X size={18}/></button>}</div>
-    <CourtModel clock={clock} review={review} message={message} busy={busy} retry={retry} here={here} close={close} back={back} camera={camera} plain={plain}/>
-  </section>
+    <CourtModel {...p}/>
+  </section>;
 }
 
 type Marking = { wall:number; path:[number,number][] };

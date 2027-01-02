@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx", "esModuleInterop": true, "resolveJsonModule": true, "allowJs": true, "allowImportingTsExtensions": true, "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "react": ["./stub/react.ts"],
+      "react/jsx-runtime": ["./stub/jsx.ts"],
+      "lucide-react": ["./stub/lucide.ts"],
+      "@/lib/i18n/client": ["./stub/i18n.ts"],
+      "@/*": ["../../../*"]
+    }
+  }
+}

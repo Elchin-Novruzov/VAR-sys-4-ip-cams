@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // hls.js's own minified transmuxer worker, copied in by scripts/copy-hls-worker.mjs (generated, git-ignored)
     "public/hls.worker.js",
+    // the stand-ins of scripts/checks/evenings-check.ts (for React, for a page and for the court's computer)
+    "scripts/checks/evenings/**",
   ]),
 ]);
 

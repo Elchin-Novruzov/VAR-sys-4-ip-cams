@@ -224,6 +224,8 @@ type Ui = {
   playing: boolean;
   /** Somebody stopped it (or opened it so): not the moment a playing picture waits for a jump, nor while a finger drags it. */
   stands: boolean;
+  /** It plays, and stands still for its next drawings or the 3D of this moment (drawHold). */
+  waits: boolean;
   from: number | null;
   until: number | null;
   ranges: WallRange[];
@@ -238,7 +240,7 @@ type Ui = {
   old: boolean;
 };
 
-const EMPTY_UI: Ui = { wall: null, playing: false, stands: false, from: null, until: null, ranges: [], buffered: [], tiles: {}, live: false, behind: null, late: 0, old: false };
+const EMPTY_UI: Ui = { wall: null, playing: false, stands: false, waits: false, from: null, until: null, ranges: [], buffered: [], tiles: {}, live: false, behind: null, late: 0, old: false };
 
 /** A running VAR review of one incident. "loop" plays the window again and
  *  again; "rock" plays it forward, then walks it backwards frame by frame
@@ -613,8 +615,8 @@ export function ReplayConsole({
   /** "Closer" is on and nobody has touched the picture yet; and the view before it. */
   const [aiming, setAiming] = useState(false);
   const beforeCloser = useRef<string>("all");
-  /** The players' 3D stands beside ONE camera: which one that is, and what was on the page before it. */
-  const before3d = useRef<{ shows: string; was: string } | null>(null);
+  /** The 3D stands beside ONE camera: the one that the page itself has put there, and what was on the page before it (null: the camera stays when the 3D goes). */
+  const before3d = useRef<{ shows: string; was: string | null } | null>(null);
   /** What this sheet asked the server, for which choice. */
   const asked = useRef<{ choice: string; body: string } | null>(null);
   const [copied, setCopied] = useState(false);
@@ -1349,6 +1351,7 @@ export function ReplayConsole({
       sameWall(u.wall, next.wall) &&
       u.playing === next.playing &&
       u.stands === next.stands &&
+      u.waits === next.waits &&
       u.live === next.live &&
       u.behind === next.behind &&
       u.late === next.late &&
@@ -1457,7 +1460,7 @@ export function ReplayConsole({
         }
         const gating = jump.current !== null;
 
-        // (its next drawings are a second away: all the pictures wait for them together, drawHold)
+        // (its next drawings, or the 3D of this moment, are still being made: all the pictures wait for them together, drawHold)
         waitsForDrawings.current = wantPlay.current && !scrub.current && !gating && !mv.seeking && lastWall.current !== null && !!drawHold.current?.(lastWall.current);
         if (wantPlay.current && !scrub.current && !gating && !waitsForDrawings.current) {
           if (mv.paused && mv.readyState >= 1) {
@@ -1718,6 +1721,7 @@ export function ReplayConsole({
         wall: at,
         playing: !!m && (!m.video.paused || waitsForDrawings.current),
         stands: !wantPlay.current,
+        waits: waitsForDrawings.current,
         from: ranges.length ? ranges[0][0] : null,
         until,
         ranges,
@@ -2318,6 +2322,8 @@ export function ReplayConsole({
     if (s?.timer) clearTimeout(s.timer);
     scrub.current = null;
     seekWall(ms, pauseOnRelease ? false : (s?.wasPlaying ?? wantPlay.current));
+    // (the finger had rested there: no second has changed since, and nobody would ask for the 3D or the drawings of this place)
+    setListed((n) => n + 1);
   };
 
   // keyboard: space / K play-pause, J / L ten seconds, arrows one frame
@@ -2395,7 +2401,9 @@ export function ReplayConsole({
         } else if (!shownIn(focusRef.current, cam)) p.park();
         else if (!held.current[cam.path]) p.setLoading(true);
       }
-      if (!document.hidden) void refreshInfo();
+      if (document.hidden) return;
+      void refreshInfo();
+      setListed((n) => n + 1); // (what this place needs was not asked for while nobody saw it)
     };
     document.addEventListener("visibilitychange", h);
     return () => document.removeEventListener("visibilitychange", h);
@@ -2542,7 +2550,7 @@ export function ReplayConsole({
     // (the players' keys have no list of cameras: closed, it is as it was before)
     const b = before3d.current;
     before3d.current = null;
-    if (b && focusNow === b.shows) setFocus(b.was);
+    if (b?.was && focusNow === b.shows) setFocus(b.was);
   };
   /** Out of the 3D by another button: what is still being made is wanted no more, unless Drawings is on. */
   const leaveModel = () => {
@@ -2750,35 +2758,57 @@ export function ReplayConsole({
     leaveModel(); setStats(false); setDetail(zoom);setCallList(false);setDrawnOpen(false);
     setFocus(f);
   };
+  /** One camera, one picture: "all of them", "one of them" and a list to choose from say nothing then. */
+  const many = here.length > 1;
   // the moment on screen as a 3D target (no call needed): on the court's club camera's recording clock
-  const clubCam = (choice??here).find(c=>c.group!=="detector");
+  // (the one the court computer's 3D takes its time from, once it has said which that is: the other one's pictures can come to us seconds late)
+  const steady = view?.scene.clock ?? tracker.clocks[court.slug];
+  const clubCams = (choice??here).filter(c=>c.group!=="detector");
+  const clubCam = clubCams.find(c=>!!steady && drawnOn(c.path)===steady) ?? clubCams[0];
   const momentNow = () => wall!==null && clubCam ? momentOf(court.slug,wall,currentOffset(clubCam.path)) : undefined;
   // the 3D is on the page (full screen shows the picture alone, and the 3D again after it)
   const paneOn = modelOpen && !fullShown;
-  useGrowing(view, overlays.drawings && !paneOn);
+  useGrowing(view, paneOn || overlays.drawings, tracker.grew);
   /** A whole analysed game's drawings are on this camera at the moment on screen. */
   const gameDrawnOn = (path: string) => wall !== null && (overlayOf(path)?.spans ?? []).some(([a, b]) => {
     const t = wall - (info[path]?.offsetMs ?? 0);
     return t >= a - 2000 && t <= b + 2000;
   });
   const gameDrawn = shownCams.some((c) => gameDrawnOn(c.path));
-  const open3d = (c:Target|undefined=currentCall??(visibleFlight && isMoment(view.call) ? view.call : momentNow())) => {
+  /** The camera beside the 3D: the one whose time the 3D has, else the first. (One that has this moment: beside the 3D it leads, and one with a hole here took the
+   *  page to its next picture, 21 s later.) */
+  const beside = () => {
+    const all = [...(clubCam ? [clubCam] : []),...here].filter(c=>c.group!=="detector" && here.includes(c) && info[c.path]?.segments);
+    const has = (c:CameraConfig) => { const p = players.current[c.path]; return !!p && wall!==null && followerTime(p,wall)!==null; };
+    return all.find(has)??all[0]??shownCams.find(c=>info[c.path]?.segments)??shownCams[0];
+  };
+  /** 3D was tapped (`anew`: what stands on the page is none, or another one). What plays waits for its first seconds, and then both play on from there; what
+   *  stands stays at its moment. */
+  const open3d = (c:Target|undefined=currentCall??(visibleFlight && isMoment(view.call) ? view.call : momentNow()),anew=!modelOpen) => {
     if(!c){setCallList(true);setStats(false);return;}
+    if(anew || !isMoment(c))tracker.tapped(court.slug);
     if(fullShown)leaveFull();
-    // (the players' key: what plays plays on, beside its 3D)
-    const plays = easy && ui.playing && isMoment(c);
+    const plays = wantPlay.current;
     endReview();if(!plays)pause();setCallList(false);setDrawnOpen(false);setStats(false);
     setDetail(false);setModelOpen(true);
-    // (one that has this moment: beside the 3D it leads, and one with a hole here took the page to its next picture, 21 s later)
-    const cam = shownCams.find(v=>v.group!=="detector" && info[v.path]?.segments && !gaps.current[v.path])||shownCams.find(v=>v.group!=="detector" && info[v.path]?.segments)||shownCams.find(v=>info[v.path]?.segments)||shownCams[0];
+    // (in the whole deck one camera alone is somebody's own choice, and it stays)
+    const cam = easy || !many || shownCams.length!==1 ? beside() : undefined;
     if(cam){
-      if(easy && !modelOpen)before3d.current={shows:cam.path,was:detail?beforeCloser.current:focusNow};
+      if(!modelOpen)before3d.current={shows:cam.path,was:!easy ? null : detail ? beforeCloser.current : focusNow};
       setFocus(cam.path);
     }
     if(!isMoment(c)){void tracker.request(c,true);return;}
     const now = momentNow();
     if(now)tracker.follow(now,{playing:plays,rate,wanted:true,again:true});
   };
+  // (whose time it is, is known with the court computer's first answer: the picture that the page chose itself gives way to that camera's)
+  const turnToSteady = useEffectEvent(() => {
+    const b = before3d.current, cam = b && focusNow===b.shows ? beside() : undefined;
+    if(!b || !cam || cam.path===b.shows)return;
+    b.shows = cam.path;
+    setFocus(cam.path);
+  });
+  useEffect(() => { if(paneOn && steady)turnToSteady(); },[paneOn,steady]);
   const drawings = () => {
     if(overlays.drawings){
       setOverlays({drawings:false,analytics:false});setWriting(false);
@@ -2788,9 +2818,9 @@ export function ReplayConsole({
     setOverlays({drawings:true,analytics:true});
     setNoteClosed(null);
     if(!colorSeen || visibleFlight || tracker.busy || paneOn)return;
-    if(currentCall && !ui.playing){void tracker.request(currentCall,false);return;}
+    if(currentCall && !runs){void tracker.request(currentCall,false);return;}
     const now = momentNow();
-    if(now && drawnAlready(now.at)===false)tracker.follow(now,{playing:ui.playing,rate,wanted:true,again:true});
+    if(now && drawnAlready(now.at)===false)tracker.follow(now,{playing:runs,rate,wanted:true,again:true});
   };
   /** A moment without a call, on cameras that have no whole game's drawings there (a court without line cameras never has):
    *  the court computer draws the seconds round it from the club cameras, the same as for the 3D (2026-12-25, the founder:
@@ -2812,15 +2842,17 @@ export function ReplayConsole({
   };
   // The 3D and the drawings follow the picture (2026-12-29, the founder: "it should start drawing without stopping and loading again"): with one
   // of them on, what shows this moment is on the picture and the next seconds are asked for before it gets there; with neither, the court
-  // computer makes them when it has room, in case somebody taps. (A call's own 3D stays as long as the picture is inside it.)
+  // computer makes them when it has room, in case somebody taps. (A call's own 3D stays as long as the picture is inside it: useCallReview.)
   const drawWanted = paneOn || (overlays.drawings && !gameDrawn);
-  const follows = colorSeen && wall !== null && !(visibleFlight && !isMoment(view.call)) && (drawWanted || !(currentCall || overlays.drawings));
-  const followFrom = !follows ? null : ui.playing ? -Math.floor(wall / FOLLOW_MS) : Math.round(wall / 100);
+  const follows = (colorSeen || paneOn) && wall !== null && (drawWanted || !(currentCall || overlays.drawings));
+  // (also while it stands still for a moment, for a jump or for its 3D: it is a picture that plays)
+  const runs = !ui.stands;
+  const followFrom = !follows ? null : runs ? -Math.floor(wall / FOLLOW_MS) : Math.round(wall / 100);
   const followNow = useEffectEvent(() => {
     const now = momentNow();
     if (!now || document.hidden || scrub.current) return;
     if (!drawWanted && performance.now() - lastTouch.current > TOUCHED_MS) return;
-    if (paneOn || drawnAlready(now.at) === false) tracker.follow(now, { playing: ui.playing, rate, wanted: drawWanted });
+    if (paneOn || drawnAlready(now.at) === false) tracker.follow(now, { playing: wantPlay.current, rate, wanted: drawWanted }); // (as it is now: let go of the line it stands, and the page says so a moment later)
   });
   useEffect(() => {
     if (followFrom === null) return;
@@ -2829,7 +2861,7 @@ export function ReplayConsole({
     return () => window.clearTimeout(t);
   }, [followFrom, drawWanted, rate, listed]);
   useEffect(() => {
-    drawHold.current = (at) => drawWanted && !!clubCam && tracker.holds(court.slug, (at - currentOffset(clubCam.path)) / 1000, rate);
+    drawHold.current = (at) => drawWanted && !!clubCam && tracker.holds(momentOf(court.slug, at, currentOffset(clubCam.path)), rate, paneOn);
   });
   useEffect(() => {
     const touch = () => { lastTouch.current = performance.now(); };
@@ -2847,11 +2879,11 @@ export function ReplayConsole({
       key: "focus", text: T("rc.note.focusNone"),
       action: here.some(c=>drawnOn(c.path)) ? { label: T("rc.note.showAll"), run: () => setFocus("all") } : undefined,
     };
-    // (a playing picture goes on into the next seconds by itself; where it stands, and where nothing more could be made, one tap)
-    if(!visibleFlight)return tracker.message ? null : {
+    // (a playing picture goes on into the next seconds by itself; where it stands, one tap)
+    if(!visibleFlight)return tracker.message || runs ? null : {
       key: "drawn-end",
       text: flightTime>sc.t1 ? T("rd.drawnEnd") : T("rd.drawnBefore"),
-      action: { label: flightTime>sc.t1 ? T("rd.drawNext") : T("rd.drawHere"), run: () => { const now=momentNow(); if(now)tracker.follow(now,{playing:ui.playing,rate,wanted:true,again:true}); } },
+      action: { label: flightTime>sc.t1 ? T("rd.loadNext") : T("rd.drawHere"), run: () => { const now=momentNow(); if(now)tracker.follow(now,{playing:false,rate,wanted:true,again:true}); } },
     };
     if(!sc.more && !sc.projections?.A?.length && !sc.projections?.B?.length)return { key: "no-ball", text: T("rd.noBall") };
     return sc.club_cams?.length===1 ? { key: "one-cam", text: T("rd.oneCam") } : null;
@@ -2892,8 +2924,6 @@ export function ReplayConsole({
   const modelClock=()=>{const p=masterPlayer();return p?.frameTime!=null?p.wallAt(p.frameTime):p?.wallNow()??null;};
   /** Full screen over the whole page; on the court's touch screen, under its bar. */
   const covers = fullShown && !screen;
-  /** One camera, one picture: "all of them", "one of them" and a list to choose from say nothing then. */
-  const many = here.length > 1;
   /** The security cameras that recorded nothing: no picture here (isHere), so the list says it, also when it has only one other to offer. */
   const dark = choice || !here.length ? [] : cams.filter((c) => c.group !== "detector" && !here.includes(c));
   /** A phone on its side is turned for the picture: no timeline there (the viewer's own switch stays as he left it),
@@ -2951,7 +2981,7 @@ export function ReplayConsole({
       setAiming(false);
       choose(beforeCloser.current);
     } else {
-      beforeCloser.current = modelOpen && before3d.current ? before3d.current.was : focusNow;
+      beforeCloser.current = (modelOpen ? before3d.current?.was : null) ?? focusNow;
       setAiming(true);
       choose(focusCam(), true);
     }
@@ -3121,7 +3151,7 @@ export function ReplayConsole({
         }}>{T("rc.drawnVideo")}</button>}
       </div>}
       {!modelOpen && tracker.message && <div className="rd-status">
-        {tracker.busy ? <FlightWait compact message={tracker.message}/> : <span role="status">{tracker.message}</span>}
+        {tracker.busy ? <FlightWait compact message={tracker.message} step={tracker.said.step}/> : <span role="status">{tracker.message}</span>}
         <button onClick={tracker.clear}>{T("rc.dismiss")}</button>
       </div>}
       {note && noteClosed !== note.key && !drawnOpen && (
@@ -3258,6 +3288,8 @@ export function ReplayConsole({
             <span>{T("rc.hole", { len: lengthOf(hole.ms, T) }).split(/(\d+)/).map((w, i) => (i % 2 ? <b key={i}>{w}</b> : w))}</span>
           </div>
         )}
+        {/* (the picture waits for the drawings of its next seconds. Said over it: a line of its own would make every picture smaller, twice) */}
+        {ui.waits && !paneOn && !tracker.message && !hole && !slow && <div className="rd-hole rd-late" role="status">{T("rd.loadingMore")}</div>}
         {blocked && (
           // the browser will not start the video without a tap (an iPad in Low Power Mode): one tap plays every
           // camera. A button alone, not a cover: the pictures stay visible and zoomable while paused
@@ -3483,9 +3515,9 @@ export function ReplayConsole({
             </div>
           );
         })}
-        {modelOpen&&!fullShown&&<AnalysisPane camera={shownCams[0]?.path ?? ""} message={tracker.message} busy={tracker.busy} review={view} clock={modelClock}
-          plain={easy} close={easy?undefined:closeModel} retry={()=>open3d()} back={easy?undefined:()=>view&&watchContact(view.call)}
-          here={clubCam?()=>open3d(momentNow()):undefined}/>}
+        {modelOpen&&!fullShown&&<AnalysisPane camera={shownCams[0]?.path ?? ""} review={view} said={tracker.said} clock={modelClock} playing={runs} held={ui.waits}
+          tap={tracker.tap} drew={tracker.drew} plain={easy} close={easy?undefined:closeModel} retry={()=>open3d(undefined,true)}
+          back={easy?undefined:()=>view&&watchContact(view.call)} here={clubCam?()=>open3d(momentNow()):undefined}/>}
         {callList && (
           // the court's calls as a sheet over the pictures, by the thumb and the strip, the pictures keep their
           // size (UX C085)

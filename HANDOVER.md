@@ -43,7 +43,7 @@ to check a running installation.
 
 | | |
 |---|---|
-| site | **https://72-62-236-90.sslip.io** — live since 2026-09-03 |
+| site | **https://padelab.site** — live since 2026-09-03 (until 26 December 2026 as https://72-62-236-90.sslip.io, which goes on working) |
 | footage keeper (2026-11-30 → 2026-12-02 06:00 Baku) | systemd `padel-footage-keep.timer` on the server hard-links the club cameras' recording files into `/root/padel-footage` (outside the VAR site; nothing copied) so the court PC can download up to 12 h per camera for development. Stops by itself; `padel_analytics/inout/ops/footage/install.py stop`; delete `/root/padel-footage` once downloaded (README there). |
 | version on the server | **public `4449acf` = padel-full `eb8892b`, deployed 2026-12-14 ~14:20 Baku** on the owner's "push and deploy": the replay page's HTML brings the leading camera's first segment (1e1c2f2); web rebuilt only (95 s, build `QjpWxCMkQ5Px0SwpqoR-y`), MediaMTX untouched (up 2 weeks), `/api/health` ok, both club cameras recording. Earlier: **public `4f69ee2` = padel-full `c29118f`, deployed 2026-11-29 ~23:24 Baku** (from the court PC over ssh with the root password from `pi_relay/.env`, the owner's "push deploy"): web rebuilt, MediaMTX recreated, so `overridePublisher: no` on `court1-north` / `court1-south` is live (a second relay waits instead of taking over). `/api/health` ok. (Before: the 2026-10-21 replay rework, `c23b905` = `f430e7f`, and the exports after it.) |
 | cameras | two court cameras, relayed from the club since 2026-09-04 by a PC at the club (scheduled task, survives reboots) |
@@ -485,8 +485,8 @@ alone never start analysis for a different call.
 Without a call, and where no whole game's drawings lie (`/api/overlay/available`), the same switch asks for the moment on screen
 (since 2026-12-25; `drawings` in `replay-console.tsx`): the court's lines, the players' frames, the ball and its bounces come with
 the 3D's scene (`scene.drawn`, `match_analytics/quick3d.py`), the first after 1-2.5 s. On a standing picture they grow to 20 s after and 10 s before it. On a PLAYING one
-(since 29 December, `lib/scene-shelf.ts`) they begin at the tapped second and go on for 23 s, the next stretch is asked for 11 s before the last one ends, and the pictures wait together where the drawings are not there yet
-(`useCallReview().follow` / `holds`). They are asked for before the tap too, while somebody watches. The open 3D takes new seconds without being built anew. They exist for the two cameras at the ends of the court. A court without line cameras has its drawings only this way. An older court computer sends no `drawn`: then
+(since 29 December, `lib/scene-shelf.ts`) they begin at the tapped second and go on for 23 s, the next stretch is asked for 11 s before the last one ends, and the pictures wait together where the drawings or the 3D are not there yet
+(`useCallReview().follow` / `holds`): at most 30 s, only while they are on their way, and no longer than 8 s when the court's computer says nothing (`Patience`). The same seconds are never asked for twice. They are asked for before the tap too, while somebody watches. The open 3D takes new seconds without being built anew. They exist for the two cameras at the ends of the court. A court without line cameras has its drawings only this way. An older court computer sends no `drawn`: then
 only the ball's trail is drawn, as before.
 
 **Stats → Drawn video** is available with detector footage. Opening the
@@ -730,12 +730,18 @@ specific entry in **Calls** removes any ambiguity.
    This makes no promise about cancellation of a job on the court computer.
 3. A 3D request, or a scene that came before the tap, loads
    `/court/static/sync3d.js` and `/court/static/court3d.js`; the page keeps
-   one 3D and changes what is in it. The animated court stays visible until the
-   model mounts. The compact version sits above the video during tracking.
+   one 3D and changes what is in it. The waiting court (`CourtParts`, four
+   finished pictures, one more with each stage) stays until the first picture
+   of the 3D is drawn. The compact version sits above the video during tracking.
    The stage comes from the server and elapsed time measures the visible
-   wait. Reduced motion selects a still SVG. Neither graphic represents the
-   actual shot. If the service, footage or WebGL is unavailable, the player
-   can close the pane and keep watching the recording.
+   wait. With less motion set on the device nothing breathes. The picture says
+   nothing about the actual shot. If the service, footage or WebGL is
+   unavailable, the player can close the pane and keep watching the recording.
+4. How it went on this device (from the tap to the first picture, pictures a
+   second, the longest gap, the quality it chose) is told once per 3D to
+   `POST /court/api/3d/seen` (since 1 January 2027); the court's computer keeps
+   it in `three_d.jsonl`. The quality belongs to the 3D itself (`web3d/src/pace.js`
+   of the court's website): it measures every picture and gets lighter by itself.
 
 ### What the replay page says when a picture is missing
 
@@ -835,7 +841,8 @@ And without a line of its own:
     screen; the clip's page and its link name every camera. Nothing about a
     line camera before and after a game: it records games only.
 - **Auth**: Auth.js credentials (bcrypt users in Mongo), JWT sessions (8 h,
-  30 days with "remember me"); `proxy.ts` guards everything except the public
+  30 days with "remember me", a court's own screen 400 days from its last use:
+  `lib/session-age.ts`); `proxy.ts` guards everything except the public
   prefixes **and the media GETs** (`/api/video/hls/**`, the replay playlist,
   init and segment routes), which check the session themselves with
   `mediaRefused(req, camera)` (`lib/media-auth.ts`, since 2026-12-11; it was
@@ -893,7 +900,7 @@ And without a line of its own:
 | `lib/replay-ahead.ts` | the replay's likely next jumps, fetched while the line is free |
 | `components/replay-console.tsx` | Shared clock, multi-camera layouts, transport, save and keyboard controls |
 | `components/review-desk.tsx`, `review-desk.css` | Elapsed match rail, on-demand call analysis, 3D pane, manual ink and projected flight. The rail is the browser's own range input: its line and button have one rule for Chrome and Safari (`-webkit-slider-…`) and one for Firefox (`-moz-range-…`), a change goes into both; after a press it gives the keyboard back to the page (Space, arrows, J) |
-| `public/court-flight.webp` (made from `court-flight.svg`: the court's screen drew dark squares into the drawing), `CourtFlight` in `components/review-desk.tsx` | The loading illustration: the court is a still picture, the ball and its line are pieces that are only moved and faded (never an animation inside the picture: it paints the whole page again on every frame) |
+| `public/court-wait/*.webp` (drawn by `scripts/court-wait.mjs`), `CourtParts` in `components/review-desk.tsx` | The court that waits for its 3D: four finished pictures of one size over each other (faint court; floor; net and glass; players). Only their opacity changes, by the browser's own hand. Never a drawing with something moving inside it: the court's screen left black holes and dark squares in those (25 and 29 December 2026, 1 January 2027). The court's website has the same files in `static/court-wait/` |
 | `components/live-rewind.ts`, `live-station.css`, `lib/live-transport.ts` | Buffered rewind, live layout, replay handoff and shared HLS delay |
 | `components/scrubber.tsx` | Recording filmstrip and zoom controls |
 | `components/zoom-pan.tsx` | Edge double taps, pinch and wheel zoom, pan |

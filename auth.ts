@@ -7,12 +7,11 @@ import { compare } from "bcryptjs";
 import { failed, findLogin, passwordStamp, screenNow, succeeded, throttled } from "@/lib/accounts";
 import { clubMode } from "@/lib/club-mode";
 import { loginEnded } from "@/lib/ended";
+import { SCREEN_MAX_AGE, sessionAge } from "@/lib/session-age";
 import { TICKET_SESSION_S, takeTicket } from "@/lib/ticket";
 
-// Same session policy as the labeling site: "remember me" controls the JWT's
-// own exp claim; the cookie itself is always set for REMEMBER_MAX_AGE.
-const DEFAULT_MAX_AGE = 8 * 60 * 60; // 8 hours
-const REMEMBER_MAX_AGE = 30 * 24 * 60 * 60; // 30 days
+// How long a sign-in is good says the JWT's own exp claim (lib/session-age.ts: 8 hours, 30 days with "remember me", for
+// good on a court's own screen). The cookie around it is the same for everybody: as long as a browser keeps one.
 
 /** Whether the login that needs no database (DEV_LOGIN_EMAIL / DEV_LOGIN_PASSWORD, `dev@local` / `dev`) is
  *  honoured: on any development server, and in a production build only with LOCAL_LOGIN=1 AND no database at all.
@@ -94,21 +93,11 @@ const byTicket = Credentials({
 });
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
-  session: { strategy: "jwt", maxAge: REMEMBER_MAX_AGE },
+  session: { strategy: "jwt", maxAge: SCREEN_MAX_AGE },
   pages: { signIn: "/login" },
   trustHost: true,
   jwt: {
-    encode: async (params) => {
-      const remember = params.token?.remember === true;
-      const endAt = params.token?.endAt;
-      const maxAge =
-        typeof endAt === "number"
-          ? Math.max(1, Math.floor(endAt - Date.now() / 1000)) // a ticket's session: what is left of it, never more
-          : remember
-            ? REMEMBER_MAX_AGE
-            : DEFAULT_MAX_AGE;
-      return defaultEncode({ ...params, maxAge });
-    },
+    encode: async (params) => defaultEncode({ ...params, maxAge: sessionAge(params.token) }),
   },
   // one way in, never both: a site with the database has no ticket login, a court's own computer no password login
   providers: [clubMode() ? byTicket : byPassword] as Provider[],

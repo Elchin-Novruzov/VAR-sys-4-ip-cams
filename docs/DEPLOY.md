@@ -92,13 +92,15 @@ HTTP-only site on the same box usually wanted:
 ```
 https://DOMAIN {
 	encode gzip
-	reverse_proxy 127.0.0.1:3000 {
-		flush_interval -1
-	}
+	reverse_proxy 127.0.0.1:3000
 }
 ```
 
-`caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`.
+`caddy validate --config /etc/caddy/Caddyfile && systemctl reload caddy`, and
+then at once `systemctl is-active caddy`. No `flush_interval -1` in that block
+(it stood here until 1 January 2027): with it Caddy 2.6.2, Ubuntu's build,
+dies in the next reload while somebody watches, and every site on the box is
+gone until it is started again. The live pictures go through at once without it.
 Ports 80 and 443 must reach the host for the certificate to be issued.
 
 No domain yet? `A-B-C-D.sslip.io` resolves to the IP `A.B.C.D` and gets a
