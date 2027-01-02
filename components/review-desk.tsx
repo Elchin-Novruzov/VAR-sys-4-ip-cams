@@ -52,7 +52,7 @@ export function momentOf(court: string, wall: number, offsetMs: number): Moment 
   return { moment: true, court, run: "moment:" + court, key: `moment:${court}:${source.toFixed(1)}`, at: source * 1000 + offsetMs, source };
 }
 /** `scene`: a moment's becomes the next one while the picture plays on (follow): always read from here, never kept. */
-export type Review = { call: Target; scene: Scene };
+export type Review = { call: Target; scene: Scene; /** when it came to the page (performance.now()) */ since: number };
 type Model = {
   seek: (seconds: number) => void; destroy: () => void; extend?: (scene: Scene) => void;
   /** its loop has begun (sync3d.js gives it back before) */
@@ -65,29 +65,48 @@ type Model = {
 declare global {
   interface Window {
     courtsideModel?: (node: HTMLElement, scene: Scene, key: string) => Model;
-    /** makes the page's one 3D ahead of the tap and puts it away (sync3d.js) */
-    courtsideWarm?: (scene: Scene) => void;
+    /** makes the page's one 3D ahead of the tap and puts it away (sync3d.js). `now`: somebody waits for it already; null: nobody does any more */
+    courtsideWarm?: (scene: Scene | null, now?: boolean) => void;
   }
 }
-let loadingModel: Promise<void> | undefined;
+let loadingModel: Promise<void> | undefined, heard = 0;
 /** The court website's 3D program: sync3d.js, and the court3d.js that it takes in. Both are fetched as plain files first, at the same time: a browser may keep
  *  in mind that a part of a program could not be had, and then no "Try again" brings it; and it waits for one for as long as the line is open. */
-const PROGRAM = ["/court/static/sync3d.js","/court/static/court3d.js"], PROGRAM_MS = 10_000;
-function loadModel() {
-  return loadingModel ??= (async()=>{
-    const signal=AbortSignal.timeout(PROGRAM_MS);
-    await Promise.all(PROGRAM.map(async file=>{
-      const res=await fetch(file,{signal});
-      if(!res.ok)throw Error("Court computer unavailable");
-      await res.arrayBuffer();
-    }));
-    await new Promise<void>((resolve,reject)=>{
-      const script=document.createElement("script"), no=()=>{ script.remove(); reject(Error("Court computer unavailable")); };
-      script.type="module"; script.src=PROGRAM[0];
-      script.onload=()=>resolve(); script.onerror=no; signal.onabort=no;
-      document.head.append(script);
-    });
-  })().catch(e=>{ loadingModel=undefined; throw e; });
+const PROGRAM = ["/court/static/sync3d.js","/court/static/court3d.js"], PROGRAM_MS = 10_000, QUIET_MS = 1500;
+async function fetchModel(ms:number,cache?:RequestCache){
+  const signal=AbortSignal.timeout(ms);
+  heard=performance.now();
+  await Promise.all(PROGRAM.map(async file=>{
+    const res=await fetch(file,{signal,cache});
+    if(!res.ok || !res.body)throw Error("Court computer unavailable");
+    for(const r=res.body.getReader();!(await r.read()).done;)heard=performance.now();
+  }));
+  await new Promise<void>((resolve,reject)=>{
+    const script=document.createElement("script"), no=()=>{ script.remove(); reject(Error("Court computer unavailable")); };
+    script.type="module"; script.src=PROGRAM[0];
+    script.onload=()=>resolve(); script.onerror=no; signal.onabort=no;
+    document.head.append(script);
+  });
+}
+const keepModel = (p:Promise<void>) => { const mine:Promise<void>=loadingModel=p.catch(e=>{ if(loadingModel===mine)loadingModel=undefined; throw e; }); return mine; };
+/** `waits`: somebody waits for it. A request may hang on a line that was dead when it was made, for as long as nobody asks again: where nothing has been heard for a while (`heard`), it is asked for
+ *  once more beside it, less and less often, and the first that comes is taken. One from before the tap that fails gets another try too. ("reload": else the browser lets a request wait for the one
+ *  before it for the same file.) */
+function loadModel(waits=false){
+  const was=loadingModel, one=was ?? keepModel(fetchModel(PROGRAM_MS));
+  if(!waits || window.courtsideModel)return one;
+  const until=performance.now()+PROGRAM_MS;
+  const again=async(before:Promise<void>,quiet:number,old:boolean):Promise<void>=>{
+    let failed=false;
+    before.catch(()=>{ failed=true; });
+    while(!failed && performance.now()-heard<quiet)await new Promise(r=>setTimeout(r,100));
+    if(window.courtsideModel)return;
+    const left=until-performance.now();
+    if((failed && !old) || left<=0)throw Error("Court computer unavailable");
+    const next=fetchModel(left,"reload");
+    return Promise.any([next,again(next,2*quiet,false)]);
+  };
+  return keepModel(Promise.any([one,again(one,QUIET_MS,!!was)]));
 }
 /** The stages of making a 3D, by the court computer's word: a dictionary key (`rd.stage.*`) to show it in the
  *  visitor's language. */
@@ -132,12 +151,31 @@ export function useGrowing(review:Review|null,on:boolean,grew:()=>void){
   },[review,on]);
 }
 
-/** The 3D itself is made now, in a moment when the page has nothing else to do (`gone`: it has by then). */
+/** After `ms`, in a moment when the page has nothing else to do; `most`: and where there is none for so long, all the same. */
+const spare = (f:()=>void,ms:number,most?:number) => setTimeout(()=>{ if("requestIdleCallback" in window)requestIdleCallback(f,most ? {timeout:most} : undefined); else setTimeout(f,200); },ms);
+/** The 3D itself is made now (`gone`: there is something else to do by then). */
 function warm(scene:Scene,gone:()=>boolean){
-  const idle=window.requestIdleCallback ?? ((f:()=>void)=>setTimeout(f,200));
-  setTimeout(()=>idle(()=>{ if(!gone())void loadModel().then(()=>{ if(!gone())window.courtsideWarm?.(still(scene)); }).catch(()=>{}); }),WARM_MS);
+  spare(()=>{ if(!gone())void loadModel().then(()=>{ if(!gone())window.courtsideWarm?.(still(scene)); }).catch(()=>{}); },WARM_MS);
 }
 const WARM_MS = 500;
+/** The court with nobody in it: nearly all of the work of a 3D, and the same for every moment and every call (sync3d.js puts the next one's players and ball into it). */
+const EMPTY:Scene = {t0:0,t1:1};
+/** Has somebody had a 3D open on this device? (sync3d.js writes it down) */
+const opened = () => { try { return localStorage.getItem("padel_3d_used")==="1"; } catch { return false; } };
+/** Somebody looks at the replay, and nobody has tapped (`gone`: somebody has): the 3D's program is fetched and read, and on the court's own screen, and where a 3D was open before, the court is built too,
+ *  in small steps with air between them, also while the picture plays. (2 January 2027, the first tap on the court's own screen: 10.7 s. The seconds were there; then the program came, and then
+ *  it built the court.) */
+const AHEAD_MS = 1500;
+function ahead(screen:boolean,gone:()=>boolean){
+  spare(()=>void loadModel().then(()=>{ if((screen || opened()) && !gone())window.courtsideWarm?.(EMPTY); }).catch(()=>{}),AHEAD_MS,3000);
+}
+/** The 3D's place on the page (CourtModel): is it there (not when the 3D is closed, in full screen, or when this page was left), and does it have something to show yet? */
+const pane = { on:false, has:false };
+/** Somebody waits there, and the seconds of this moment are still on their way: the program comes meanwhile, and the court is built. One frame and a breath first: the waiting picture is on the
+ *  glass before a weak device has its hands full. */
+function build(){
+  void loadModel(true).then(()=>{ requestAnimationFrame(()=>setTimeout(()=>{ if(pane.on && !pane.has)window.courtsideWarm?.(EMPTY,true); })); }).catch(()=>{});
+}
 const API = "/court/api/calls/3d", KEEP = 16;
 /** What the open 3D gets: a copy (it writes into it), and nothing for it to fetch (follow and useGrowing do). */
 const still = (scene:Scene):Scene => ({...scene,more:false});
@@ -193,20 +231,23 @@ export type How = { playing:boolean; rate:number; /** Drawings or the 3D is on: 
 /** What the page says to somebody who waits: that it is being made, and how far it is (`step`, CourtParts); or why there is none (`retry`: another tap may help). */
 export type Said = { text:string; making:boolean; step:number; retry:boolean };
 const NOTHING:Said = {text:"",making:false,step:0,retry:false};
-/** One tap on 3D, for the court's website: whether it was there already, when its first picture stood on the page, how long it has played since. */
-type Tap = { court:string; at:number; there:boolean|null; drawn:number|null; played:number; figures:()=>Record<string,unknown>|undefined; told:boolean };
+/** One tap on 3D, for the court's website: whether it was there already, when its seconds were on this page (`came`: before the tap, or after it; the rest is the page's own work) and when its first
+ *  picture stood there, how long it has played since. */
+type Tap = { court:string; at:number; there:boolean|null; came:number; drawn:number|null; played:number; figures:()=>Record<string,unknown>|undefined; told:boolean };
 /** ... told once a showing, after ten seconds of playing or when the 3D is closed. Nothing waits for it. */
 const SEEN_MS = 10_000;
 function tellSeen(tap:Tap|null){
   if(!tap || tap.told || tap.drawn===null)return;
   tap.told=true;
   void fetch("/court/api/3d/seen",{method:"POST",keepalive:true,headers:{...courtHeaders(),"Content-Type":"application/json"},
-    body:JSON.stringify({...tap.figures(),from:"replay",court:tap.court,tap_ms:Math.round(tap.drawn-tap.at),made:tap.there?"there":"made"})}).catch(()=>{});
+    body:JSON.stringify({...tap.figures(),from:"replay",court:tap.court,tap_ms:Math.round(tap.drawn-tap.at),
+      data_ms:Math.round(Math.max(0,tap.came-tap.at)),made:tap.there?"there":"made"})}).catch(()=>{});
 }
 
 // Only a button handler starts an analysis that somebody waits for. Where somebody looks at the replay, the court computer is
 // told (`follow`): it makes those seconds only when it has room, and the tap that may follow finds them here.
-export function useCallReview() {
+// `screen`: it is the court's own touch screen.
+export function useCallReview(screen=false) {
   const T = useT(), lang = useLang();
   const [review,setReview] = useState<Review|null>(null);
   const [said,setSaid] = useState(NOTHING);
@@ -228,11 +269,14 @@ export function useCallReview() {
   const told = useRef(NOTHING), begun = useRef(0), word = useRef<number|undefined>(undefined), once = useRef<number|undefined>(undefined);
   const refused = useRef(false);
   const tap = useRef<Tap|null>(null);
+  /** this page was left; when the 3D was made ahead last */
+  const left = useRef(false), soonAt = useRef(-Infinity);
   useEffect(()=>{
     const all=shelf;
-    return ()=>{ work.current?.ctrl.abort(); for(const k of all.current)k.ctrl?.abort(); clearTimeout(word.current); clearTimeout(once.current); };
+    left.current=false;
+    return ()=>{ left.current=true; work.current?.ctrl.abort(); for(const k of all.current)k.ctrl?.abort(); clearTimeout(word.current); clearTimeout(once.current); };
   },[]);
-  function show(r:Review|null){ shown.current=r; setReview(r); }
+  function show(r:{call:Target;scene:Scene}|null){ const is=r && {...r,since:performance.now()}; shown.current=is; setReview(is); }
   function say(text:string,making=false,step=0,retry=false){
     const now=performance.now();
     if(!making || !told.current.making)begun.current=now;
@@ -258,7 +302,7 @@ export function useCallReview() {
     const k=showing(all,m.source,all.find(x=>x.scene===now?.scene));
     if(!k?.scene)return false;
     if(now && isMoment(now.call) && now.call.court===m.court && Math.abs(sourceTime(now.call,m.at)-m.source)<.06){
-      if(now.scene!==k.scene){ now.scene=k.scene; setTurn(n=>n+1); }
+      if(now.scene!==k.scene){ now.scene=k.scene; now.since=performance.now(); setTurn(n=>n+1); }
     }else show({call:m,scene:k.scene});
     return true;
   }
@@ -268,11 +312,17 @@ export function useCallReview() {
     if(k.scene)k.scene.more=false;
     if(k.empty)shelf.current=shelf.current.filter(x=>x!==k);
   }
+  /** The page has a picture of this court, and a 3D may be tapped. Once a minute: what could not be had is tried again, and what is there already costs nothing. */
+  function soon(){
+    if(performance.now()-soonAt.current<60_000)return;
+    soonAt.current=performance.now();
+    ahead(screen,()=>left.current || pane.on);
+  }
   /** Somebody looks at this moment, or the picture plays through it: what shows it is put on the picture (`wanted`), what is missing is
    *  asked for, and the seconds after the last ones before those end. Nothing on the page says so unless somebody waits. */
   function follow(m:Moment,how:How){
     const t=m.source, now=performance.now(), was=last.current, w=work.current;
-    fetchParts();
+    fetchParts(); soon();
     last.current={m,how,now}; wanted.current=how.wanted ? m : null;
     // (a call's 3D is being made for somebody. Where the picture has left the call, it is for nobody any more)
     if(w && t>w.at-15 && t<w.at+8)return;
@@ -415,7 +465,7 @@ export function useCallReview() {
     // (at once, not at the next look: the picture may be standing there)
     const own=w && callsOwn(w);
     if(w && w.court===court && showing([k],w.source) && !(own && showing([own],w.source)))put(w);
-    else if(!w && k.scene && last.current && !last.current.how.playing)warm(k.scene,()=>wanted.current!==null || !!last.current?.how.playing);
+    else if(!w && k.scene && last.current && !last.current.how.playing)warm(k.scene,()=>left.current || pane.on || wanted.current!==null || !!last.current?.how.playing);
     if(shelf.current.length>KEEP){
       const old=shelf.current.find(x=>!x.ctrl && x.scene!==shown.current?.scene && x!==k);
       if(old)shelf.current=shelf.current.filter(x=>x!==old);
@@ -484,10 +534,14 @@ export function useCallReview() {
     }
     cannot(T("rd.stillCall"),true);
   }
-  /** 3D was tapped. */
-  function tapped(court:string){ tellSeen(tap.current); tap.current={court,at:performance.now(),there:null,drawn:null,played:0,figures:()=>undefined,told:false}; }
+  /** 3D was tapped, at a moment or on a call. */
+  function tapped(court:string){
+    tellSeen(tap.current);
+    tap.current={court,at:performance.now(),there:null,came:0,drawn:null,played:0,figures:()=>undefined,told:false};
+    if(pane.on)build();                   // (else its place comes onto the page now, and does it)
+  }
   const drew=(r:Review)=>{ drawn.current=r; };
-  return {review,said,busy:said.making,message:said.text,clocks,tap,request,follow,holds,clear,tapped,drew,grew:again};
+  return {review,said,busy:said.making,message:said.text,clocks,tap,request,follow,holds,clear,soon,tapped,drew,grew:again};
 }
 
 /** The court while its 3D is being made: finished pictures of one size (scripts/court-wait.mjs draws them) laid over each other. The faint court; its floor
@@ -580,6 +634,8 @@ function CourtModel({review,clock,said,playing,held,tap,drew,retry,here,close,ba
   useEffect(()=>{now.current={clock,drew};},[clock,drew]);
   // (its figures are taken while it is still on the page: closed, it has no size any more)
   const keeps=useRef<(()=>void)|null>(null);
+  /** (the 3D is seen: no waiting picture over it, no word in its place) */
+  const seen=useRef(false);
   useLayoutEffect(()=>()=>keeps.current?.(),[]);
   useEffect(()=>{
     if(!review)return;
@@ -612,13 +668,15 @@ function CourtModel({review,clock,said,playing,held,tap,drew,retry,here,close,ba
           moved=at; last=wall;
         }
         // (it says that it is ready when its loop has begun: the frame after that has its first picture)
-        if(ready<2 && (made.ready?.()??true) && ++ready===2){ if(mine)mine.drawn??=at; done(); }
+        if(ready<2 && (made.ready?.()??true) && ++ready===2)done();
+        // (one of another moment may stand here first, under the waiting picture, until the seconds that were asked for come into it)
+        if(mine && seen.current && mine.drawn===null){ mine.drawn=at; mine.came=review.since; }
         if(mine && !mine.told && mine.played>=SEEN_MS)tellSeen(mine);
       };
       update();
     };
     // (one frame and a breath first: what stands here meanwhile is on the glass before a weak device has its hands full with the 3D)
-    void loadModel().then(()=>{
+    void loadModel(true).then(()=>{
       if(!disposed)frame=requestAnimationFrame(()=>{ soon=window.setTimeout(()=>{ try{start();}catch{cancelAnimationFrame(frame);done("device");} }); });
     }).catch(()=>done("away"));
     return ()=>{
@@ -626,7 +684,14 @@ function CourtModel({review,clock,said,playing,held,tap,drew,retry,here,close,ba
       keep();view?.destroy();node.replaceChildren();
     };
   },[review,tries,tap]);
-  // (after the one above: the 3D's last figures are known by then)
+  // (somebody waits at this place for as long as it is on the page. When it goes nobody does any more, and what of the court is not built yet takes its time)
+  useEffect(()=>{ pane.has=!!review; },[review]);
+  useEffect(()=>{
+    pane.on=true;
+    build();
+    return ()=>{ pane.on=false; window.courtsideWarm?.(null); };
+  },[]);
+  // (after the first one above: the 3D's last figures are known by then)
   useEffect(()=>{
     const end=()=>tellSeen(tap.current);
     addEventListener("pagehide",end);
@@ -636,6 +701,7 @@ function CourtModel({review,clock,said,playing,held,tap,drew,retry,here,close,ba
   const failed=mounted&&!!result?.failed;
   const waiting=said.making || (!!review&&!mounted);
   const shows=mounted && !failed && !waiting && side.review===review && side.side==="in";
+  useLayoutEffect(()=>{seen.current=shows;},[shows]);
   // the players' 3D has no buttons of its own: one word says that a finger turns it, until somebody does or some seconds are over
   const [turn,setTurn]=useState(true);
   const tells=!!plain && turn && shows && !held;

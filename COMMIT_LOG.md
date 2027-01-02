@@ -2,7 +2,21 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2027-01-01 — (not deployed yet) The 3D in the replay: there much sooner, seen until the end, and even on the court's screen
+## 2027-01-02 — (NOT LIVE, branch fast-four) The first tap on 3D finds the 3D ready
+
+On the court's own screen the first tap took 10.7 s and 4.7 s in the founder's first two games (2 January): the seconds were ready, then this page fetched the 3D's program, then it built the court. Why, what was measured and what the court website's part is: `padel_analytics/inout/COMMIT_LOG.md`, entry 123. On this site:
+
+- **`soon()`** (`useCallReview`, `components/review-desk.tsx`), once a minute while a picture of the court is there: fetches the 3D's program in a spare moment. On the court's own screen (`useCallReview(!!screen)`), and where a 3D was open before on this device (`padel_3d_used`), it also has the empty court built (`window.courtsideWarm`). The console calls it, not only `follow()`: at a call, or with a game's own drawings on, no other seconds are asked for, and nothing was made ahead there.
+- **Beside a game's own drawings the seconds of the 3D are asked for too** while nobody has tapped (`followNow`). Those drawings answer a tap on Drawings, not one on 3D: on a court with line cameras every moment outside a rally had to be made at the tap.
+- **The 3D's place on the page says whether somebody waits** (`pane`, set by `CourtModel`): while it is there, the rest of the court comes without air between the steps. When it goes (closed, full screen, another page), it takes its time again.
+- **While somebody waits, the program is asked for again whenever nothing was heard of it for a while** (`loadModel(true)`: after 1.5 s, then 3 s), beside the first request and with `cache: "reload"`: a request that was made on a dead line hangs although the line is back, and Chrome lets the next one for the same file wait for it. One from before the tap that failed gets another try too. Where it never comes, "No connection to the court computer" stands there after 10 s, as before.
+- **`data_ms`** goes to the court's computer with `tap_ms`. `tap_ms` ends when the 3D is seen: one of an older moment may stand there first, under the waiting picture. `data_ms` is taken from when the shown one came to the page (`Review.since`).
+- **`scripts/checks/model-check.mjs`:** the stand-in 3D takes four times as long while nobody waits. New parts `first` (eleven cases) and `real` (`STATIC=<court website's static folder> GPU=1`: the real 3D on a processor six times slower, in the quality of the court's screen and in one with reflections; the picture beside it may lose two pictures, and lost none).
+- **`scripts/checks/evenings`:** its made-up page knows the 3D's program now.
+
+Needs the court website of entry 123 to be live first. With the old one it works as before: the first tap is no quicker.
+
+## 2027-01-01 — (deployed 2 January 2027, 08:43; public 0229316, build GnmawkMP8DglV7qoLiH9k) The 3D in the replay: there much sooner, seen until the end, and even on the court's screen
 
 The founder at the court's screen: the 3D took half a minute, the video had played past it by then, and "create a new 3D" was offered without one having been seen; it ran unevenly, and the waiting picture was broken there. What was wrong and how the 3D is made now: `padel_analytics/inout/COMMIT_LOG.md`, entry 117. On this site:
 
@@ -26,7 +40,7 @@ The founder at the court's screen: the 3D took half a minute, the video had play
 
 Needs the court website of the same day (the other way round works too: the new court website with this site as it was). Checked: `scene-shelf-check.ts` (19), `evenings-check.ts`, the new `model-check.mjs` (the page with a stand-in 3D in a real browser, 20 parts, 93 points), all offline checks, types, eslint.
 
-## 2027-01-01 — (not deployed yet) A court's own account stays signed in for good
+## 2027-01-01 — (deployed with it, 2 January 2027, 08:43) A court's own account stays signed in for good
 
 The founder: "make the courts accounts sessions never expire so no one has to login to tablets every 30 days." A court's account (the role "screen") now gets a sign-in of 400 days instead of 30, the longest a browser keeps a cookie (`lib/session-age.ts`, asked by `auth.ts` every time a page renews it).
 Every page renews it, the court website's open pages too, so only a screen that stood unused for more than a year asks again. It still ends within a minute when the account is deleted or gets a new password or another court. People's sign-ins are as before: 8 hours, or 30 days with "remember me".

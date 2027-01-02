@@ -54,6 +54,7 @@ let old = false, down: [number, number][] = [];
 /** how long one certain question is on its way (ms), where a script says so */
 let slower: ((q: Asked) => number | undefined) | undefined; export const setSlower = (f?: typeof slower) => { slower = f; };
 g.fetch = (url: string, init: any) => new Promise((res, rej) => {
+  if (url.startsWith("/court/static/")) return;                                 // (the 3D's own program, fetched at the tap: nothing is drawn in here)
   const s: AbortSignal = init.signal, page = who.getStore() ?? null;
   const no = () => rej(new DOMException("aborted", "AbortError"));
   if (s.aborted) return no();

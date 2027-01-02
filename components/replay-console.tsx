@@ -552,7 +552,7 @@ export function ReplayConsole({
   /** The rate beside a camera's name; on a line camera in full screen its own button says it (HiFpsPill). */
   const rateOf = (c: CameraConfig, full: boolean) => (shownFps(c.path) > 30 && !(full && c.group === "detector") ? ` · ${shownFps(c.path)} fps` : "");
   const [courtMarksIn, setCourtMarksIn] = useState(false);
-  const tracker = useCallReview();
+  const tracker = useCallReview(!!screen);
   /** which cameras have a whole game's drawings (drawnAlready), asked once a minute at most */
   const drawnList = useRef<{ has: Record<string, OverlayAvailability> | null; until: number } | null>(null);
   const [listed, setListed] = useState(0);
@@ -2852,7 +2852,9 @@ export function ReplayConsole({
     const now = momentNow();
     if (!now || document.hidden || scrub.current) return;
     if (!drawWanted && performance.now() - lastTouch.current > TOUCHED_MS) return;
-    if (paneOn || drawnAlready(now.at) === false) tracker.follow(now, { playing: wantPlay.current, rate, wanted: drawWanted }); // (as it is now: let go of the line it stands, and the page says so a moment later)
+    // (a game's own drawings answer a tap on Drawings, not one on 3D: where nobody has tapped yet the seconds are asked for beside them too)
+    const drawn = drawnAlready(now.at);
+    if (paneOn || !drawWanted || drawn === false) tracker.follow(now, { playing: wantPlay.current, rate, wanted: drawWanted }); // (as it is now: let go of the line it stands, and the page says so a moment later)
   });
   useEffect(() => {
     if (followFrom === null) return;
@@ -2860,6 +2862,9 @@ export function ReplayConsole({
     const t = window.setTimeout(followNow, SOON_AFTER_MS);
     return () => window.clearTimeout(t);
   }, [followFrom, drawWanted, rate, listed]);
+  // (the 3D itself is made ready wherever one may be tapped, also where nobody asks for other seconds: at a call, or with a game's own drawings on)
+  const makeReady = useEffectEvent(() => tracker.soon()), may3d = wall !== null && !!clubCam;
+  useEffect(() => { if (may3d) makeReady(); }, [may3d]);
   useEffect(() => {
     drawHold.current = (at) => drawWanted && !!clubCam && tracker.holds(momentOf(court.slug, at, currentOffset(clubCam.path)), rate, paneOn);
   });

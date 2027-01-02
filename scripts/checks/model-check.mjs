@@ -8,7 +8,8 @@
 //               ONLY    parts of it, by their names: evening,slow,fast,..         SHOTS   a folder for pictures of what was seen
 //               CHROME  another Chrome than the one installed (the court's screen has version 131: https://googlechromelabs.github.io/chrome-for-testing)
 //               STATIC  the court website's static folder: its real 3D in the place of the stand-in (drawn by the processor, so slow)
-// Nothing here touches the graphics card. Prints OK / FAIL per step; exit code 1 on any FAIL.
+//               GPU     1: with the graphics card (only for the part "real", which needs STATIC too and is not among the others)
+// Without GPU nothing here touches the graphics card. Prints OK / FAIL per step; exit code 1 on any FAIL.
 import { spawn } from "node:child_process";
 import { createHmac, randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -91,6 +92,8 @@ const site = spawn(process.execPath, ["server.js"], { cwd: SITE, windowsHide: tr
   MEDIAMTX_PLAYBACK_URL: MEDIA, MEDIAMTX_HLS_URL: MEDIA, MEDIAMTX_API_URL: MEDIA, MEDIAMTX_READ_USER: "site", MEDIAMTX_READ_PASS: "x",
   DRAWN_AGENT_TOKEN: randomBytes(12).toString("hex"), PUBLISH_PASS: "x", THUMBS: "0", COURT_PC_COURT: "", PUBLIC_URL: "", CLIP_KEEP_DAYS: "30" } });
 for (const s of [site.stdout, site.stderr]) s.on("data", (d) => (log += d));
+let over = false;
+site.on("exit", (code, signal) => over || console.error(`THE SITE ENDED IN THE MIDDLE (${code ?? signal}), not by this check:\n${log.slice(-1500)}`));
 process.on("exit", () => site.kill());
 if (!(await until(async () => (await fetch(`${HERE}/api/version`)).ok, 30_000))) { console.error(`the site did not start:\n${log}`); process.exit(1); }
 
@@ -107,11 +110,12 @@ function door(who, to) {
  *  `torn`: the piece just "before" or "behind" the first tap cannot be made (one camera has a hole there), and it says so as the real one does (_go_on): with a new version that
  *  has no new seconds. `ahead`: a 3D that is made already when somebody asks, { at, steps, fails: [numbers of the steps that cannot be made] }. `live`: the second of the films
  *  that is now, when the page opens: what lies more than five seconds after that has not happened yet. `lose`: so many of the questions for somebody who waits get lost on their way.
- *  `marks`: the game's calls. One has a 3D of its own (OWN_3D: seconds from the ball), a further piece of it every `own` ms. Seconds count from `then`. */
+ *  `marks`: the game's calls. One has a 3D of its own (OWN_3D: seconds from the ball), a further piece of it every `own` ms. `file`: how long each file of the 3D's program takes,
+ *  `building`: and the court itself on this screen, ms. Seconds count from `then`. */
 const PLAYS = [[-0.6, 2.4], [2.4, 5.4], [5.4, 11.4], [11.4, 17.4], [17.4, 23.4]], STANDS = [[-1, 2], [2, 5], [-4, -1], [5, 11], [11, 17], [17, 20], [-10, -4]];
 const OWN_3D = [[-4, 1.5], [-4, 6.5], [-9, 6.5], [-14, 6.5]];
-function computer({ first = 1500, more = 1500, clock = "A", says = null, room = false, hole = null, torn = "", ahead = null, live = null, lose = 0, marks = null, own = 1500, pieces = OWN_3D } = {}) {
-  const jobs = [], by = new Map(), me = { asked: [], seen: [], early: 0, first, more, clock, says, room, files: null, marks };
+function computer({ first = 1500, more = 1500, clock = "A", says = null, room = false, hole = null, torn = "", ahead = null, live = null, lose = 0, marks = null, own = 1500, pieces = OWN_3D, file = 0, building = 0 } = {}) {
+  const jobs = [], by = new Map(), me = { asked: [], seen: [], program: [], early: 0, first, more, clock, says, room, files: null, marks };
   const S = then / 1000, opened = Date.now();
   const make = (t, on, steps = on ? PLAYS : STANDS, fails = torn && !jobs.length ? [torn === "before" ? 2 : 1] : []) => {
     const [from, to] = !hole ? [-Infinity, Infinity] : t < hole[0] ? [-Infinity, hole[0]] : [hole[1], Infinity];
@@ -164,9 +168,11 @@ function computer({ first = 1500, more = 1500, clock = "A", says = null, room = 
     const q = route.request(), url = new URL(q.url()), json = (d, status = 200) => route.fulfill({ status, json: d }).catch(() => {});
     if (url.pathname === "/court/static/court3d.js" || url.pathname === "/court/static/sync3d.js") {
       const name = path.basename(url.pathname);
+      me.program.push({ name, when: Date.now() });
+      if (file) await sleep(file);
       if (me.files === "silent" || (me.files === "half" && q.resourceType() === "script")) return;
       if (me.files === "502") return route.fulfill({ status: 502, body: "no" }).catch(() => {});
-      return route.fulfill({ contentType: "text/javascript", body: STATIC ? fs.readFileSync(path.join(STATIC, name), "utf8") : name === "sync3d.js" ? `(${standIn})()` : "export {};" }).catch(() => {});
+      return route.fulfill({ contentType: "text/javascript", body: STATIC ? fs.readFileSync(path.join(STATIC, name), "utf8") : name === "sync3d.js" ? `(${standIn})(${building})` : "export {};" }).catch(() => {});
     }
     if (url.pathname === "/court/api/3d/seen") { me.seen.push(q.postDataJSON()); return json({ ok: true }); }
     if (url.pathname !== "/court/api/calls/3d") return url.pathname.includes("/api/") ? json({}) : route.fulfill({ contentType: "text/html", body: "<h1>The court website</h1>" }).catch(() => {});
@@ -174,7 +180,7 @@ function computer({ first = 1500, more = 1500, clock = "A", says = null, room = 
     const callKey = (q.method() === "POST" ? q.postDataJSON() : Object.fromEntries(url.searchParams)).key;
     if (q.method() === "POST") {
       const b = q.postDataJSON(), t = callKey ? "the call" : Math.round((Number(b.at) - S) * 10) / 10;
-      me.asked.push({ when: Date.now(), t, on: !!b.on, soon: b.soon, next: !!b.next });
+      me.asked.push({ when: Date.now(), t, key: callKey, on: !!b.on, soon: b.soon, next: !!b.next });
       if (!b.soon && lose > 0) { lose--; return route.abort().catch(() => {}); }
       if (live !== null && t > live + (Date.now() - opened) / 1000 + 5) { me.early++; return json({ error: "That moment has not happened yet." }, 404); }
       if (ahead && !jobs.length) make(ahead.at, false, ahead.steps, ahead.fails);
@@ -199,27 +205,39 @@ function computer({ first = 1500, more = 1500, clock = "A", says = null, room = 
   me.for = () => me.asked.filter((a) => !a.soon);
   return Object.assign(me, { answer });
 }
-/** In the place of the court website's 3D: a dark field with the second it shows, and a list of what the page did with it. */
-function standIn() {
-  window.__3d = [];
+/** In the place of the court website's 3D: a dark field with the second it shows, and a list of what the page did with it. The court itself takes `building` ms; one is kept, and the
+ *  next 3D goes on with it, also in the middle; while nobody waits for it, it leaves air between its steps and takes four times as long (sync3d.js). */
+function standIn(building) {
+  window.__3d = []; window.__warm = [];
+  let kept = null;
+  const court = (air) => ({ air, part: 0, at: performance.now() });
+  const built = (c, air = c.air) => { const t = performance.now(); c.part += (t - c.at) / (c.air ? 4 : 1); c.at = t; c.air = air; return c.part >= building; };
   window.courtsideModel = (box, scene, key) => {
     const el = document.createElement("canvas"), me = { key, made: performance.now(), seeks: [], ends: null };
     el.width = 700; el.height = 480; el.style.cssText = "display:block;width:100%;height:100%;object-fit:contain;background:#14181c";
     box.append(el);
     window.__3d.push(me);
     let begun = false;
-    requestAnimationFrame(function first() { if (window.__lose) requestAnimationFrame(first); else begun = true; });
+    const mine = kept ?? court(false);
+    kept = null; built(mine, false);
+    localStorage.setItem("padel_3d_used", "1");
+    requestAnimationFrame(function first() { if (window.__lose || !built(mine)) requestAnimationFrame(first); else begun = true; });
     return {
       seek(s) {
         const c = el.getContext("2d"), t = scene.t0 + s;
         me.seeks.push([performance.now(), t]);
         c.clearRect(0, 0, 700, 480); c.fillStyle = "#f4f4f1"; c.font = "600 64px system-ui"; c.textAlign = "center"; c.fillText((t % 1000).toFixed(1), 350, 260);
       },
-      extend(s) { scene = s; }, ready: () => begun, lost: () => !!window.__lose, destroy() { me.ends = performance.now(); el.remove(); },
+      extend(s) { scene = s; }, ready: () => begun, lost: () => !!window.__lose, destroy() { me.ends = performance.now(); el.remove(); built(mine, true); kept ??= mine; },
       figures: () => ({ gpu: "a stand-in", level: "full", fps: 60, low: 58, ratio: 1, mount_ms: 3, w: box.clientWidth, h: box.clientHeight }),
     };
   };
-  window.courtsideWarm = () => {};
+  // (for whom: false, nobody yet; true, somebody waits; null, nobody does any more)
+  window.courtsideWarm = (scene, now) => {
+    if (!kept && (!scene || document.hidden || document.querySelector(".rd-model canvas"))) return;
+    window.__warm.push([performance.now(), scene && !!now]);
+    built(kept ??= court(!now), !now);
+  };
 }
 
 // ------------------------------------------------------------------------------------------------- the page, and somebody who looks at it
@@ -236,16 +254,21 @@ function look(then) {
       high: Math.round(on[0]?.[1].video.getBoundingClientRect().height), over: text(".rd-hole"), line: text(".rd-status") });
   }, 50);
 }
-const chrome = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME, headless: false } : { channel: "chrome", headless: true }), args: [...(process.env.CHROME ? ["--headless=new"] : []), "--mute-audio", "--disable-gpu", ...(STATIC ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [])] });
-async function open(pc, { size = [720, 1280], who = SCREEN, lang = "en", from = 30, paused = false, motion = "no-preference", scale = 1 } = {}) {
-  const context = await chrome.newContext({ locale: "en-GB", viewport: { width: size[0], height: size[1] }, hasTouch: true, reducedMotion: motion, deviceScaleFactor: scale });
+const launch = () => chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME, headless: false } : { channel: "chrome", headless: true }), args: [...(process.env.CHROME ? ["--headless=new"] : []), "--mute-audio", ...(process.env.GPU ? ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=d3d11"] : ["--disable-gpu", ...(STATIC ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : [])])] });
+const chrome = await launch();
+async function open(pc, { size = [720, 1280], who = SCREEN, lang = "en", from = 30, paused = false, motion = "no-preference", scale = 1, slower = 1, browser = chrome, keeps = null, drawn = null, also = null } = {}) {
+  const context = await browser.newContext({ locale: "en-GB", viewport: { width: size[0], height: size[1] }, hasTouch: true, reducedMotion: motion, deviceScaleFactor: scale });
   await context.addCookies([{ name: "padel_lang", value: lang, url: HERE }]);
   const page = await context.newPage();
   page.errors = [];
+  if (slower > 1) await (await context.newCDPSession(page)).send("Emulation.setCPUThrottlingRate", { rate: slower });
   page.on("pageerror", (e) => page.errors.push(e.message));
   await page.addInitScript(look, then);
+  if (keeps) await page.addInitScript((all) => { for (const [k, v] of Object.entries(all)) localStorage.setItem(k, v); }, keeps);
+  if (also) await page.addInitScript(also);
   await page.route((u) => u.href.startsWith(`${HERE}/court/`) || u.href.startsWith(OWN), (r) => pc.answer(r));
   if (pc.marks) await page.route((u) => u.pathname === "/api/overlay/marks", (r) => r.fulfill({ json: { games: pc.marks } }));
+  if (drawn) await page.route((u) => u.pathname === "/api/overlay/available", (r) => r.fulfill({ json: { cameras: { "court1-north": { static: false, first: null, last: null, kind: "full", spans: [drawn.map((t) => then + t * 1000)] } } } }));
   await page.goto(door(who, `/courts/${who.court ?? "court1"}?at=${then + from * 1000}${paused ? "&paused=1" : ""}&debug`));
   await page.waitForFunction(() => document.querySelector("[data-deck]") && [...document.querySelectorAll("video")].some((v) => v.offsetParent && v.readyState >= 2 && !v.seeking), null, { timeout: 20_000 });
   await sleep(1500);
@@ -303,6 +326,140 @@ const parts = {
     await sleep(600);
     check(pc.seen.length === 1 && !page.errors.length, "and not again when it is closed", page.errors.join());
     await page.context().close();
+  },
+  /** The first tap, on a device as slow as the court's own screen: each file of the 3D's program takes 0.9 s, building the court two and a half (four times that while nobody waits for
+   *  it). (2 January 2027, the first real game with this 3D: the seconds were there, and then the program came, and then it built the court. 10.7 s.) */
+  async first() {
+    const slow = { first: 2600, more: 400, file: 900, building: 2500 }, calm = { ...slow, building: 900 }, desk = { size: [1180, 820], who: STAFF };
+    const shown = (page, t) => until(() => page.evaluate((t) => window.__look.find((s) => s.t > t && s.there && !s.wait)?.t, t), 20_000);
+    const warmed = (page) => page.evaluate(() => window.__warm?.map(([t, now]) => [t - window.__look[0].t, now]) ?? null), program = (page) => until(() => warmed(page), 12_000);
+    const begun = (page) => until(async () => (await warmed(page))?.length, 12_000), quiet = (page, t, there) => seenSince(page, t).then((all) => all.filter((s) => s.t > t + 300 && s.t < there).every((s) => !s.end && !s.why));
+    const end = async (page) => { check(!page.errors.length, "no error on the page", page.errors.join()); await page.context().close(); };
+    const cases = [async () => {
+      const pc = computer({ ...calm, room: true }), page = await open(pc, { from: 60 }), built = await begun(page);
+      await sleep(4 * calm.building + 300);
+      // (from the moment when its building began: before that the picture itself had to come)
+      const [[since, now]] = await warmed(page), zero = await page.evaluate(() => window.__look[0].t), all = await seenSince(page, zero + since), t = await tap(page), there = await shown(page, t);
+      check(!!built && now === false && all.every((s) => !s.paused) && moved(all, 0, 1e9) > 3.3, "on the court's own screen it is all built before anybody taps, and the picture plays on meanwhile",
+        `begun ${s1(since)} s after the page${now ? " as if somebody waited" : ""}, then ${moved(all, 0, 1e9).toFixed(1)} s of film in ${s1(all.at(-1).t - all[0].t)} s, it stood at ${all.filter((s) => s.paused).map((s) => s1(s.t - all[0].t)).join()}`);
+      check(!!there && there - t < 500, "then the first tap finds it", `${Math.round(there - t)} ms`);
+      await end(page);
+    }, async () => {
+      const pc = computer({ ...slow, room: true }), page = await open(pc, { from: 60 });
+      await begun(page); await sleep(2500);
+      const t = await tap(page), there = await shown(page, t);
+      check(!!there && there - t < 3000, "tapped while it is being built: the rest of it comes without the air", `${s1(there - t)} s (with it: 7.5)`);
+      await end(page);
+    }, async () => {
+      const pc = computer({ ...slow, room: true }), page = await open(pc, { ...desk, from: 60 }), ready = await program(page);
+      await sleep(1000);
+      check(!!ready && !(await warmed(page)).length && pc.for().length === 0, "on a computer where nobody has opened one yet: its program is there, and nothing is built for nobody");
+      await page.keyboard.press("j"); await page.keyboard.press("j");
+      const t = await tap(page), there = await shown(page, t);
+      check(!!there && there - t < 3600, "the first tap there, at a moment nobody asked for: the court is built while its seconds are made", `${s1(there - t)} s (one after the other: 2.6 + 2.5)`);
+      await key3d(page).click(); await sleep(600);
+      // (drawn is when the 3D is there; the waiting picture over it fades away after that)
+      const told = pc.seen.at(-1), drawn = (await seenSince(page, t)).find((s) => s.there)?.t;
+      check(told && Math.abs(told.tap_ms - (drawn - t)) < 250 && told.data_ms > 1500 && told.data_ms <= told.tap_ms, "and the court's computer is told how much of that was waiting for the seconds", JSON.stringify({ tap_ms: told?.tap_ms, data_ms: told?.data_ms }));
+      await page.reload();
+      check(!!(await until(async () => (await warmed(page))?.length, 15_000)), "from then on it is built ahead here too");
+      await end(page);
+    }, async () => {
+      const pc = computer(slow), page = await open(pc, { from: 60 }), t = await tap(page), there = await shown(page, t);
+      check(!!there && there - t < 5200, "a tap right after the page has opened, and nothing is there yet: program and court come while the seconds are made", `${s1(there - t)} s (one after the other: 2.6 + 1.8 + 2.5)`);
+      check(await quiet(page, t, there), "and no other word is said");
+      check(pc.program.filter((p) => p.name === "court3d.js").length === 1, "and on a line that works the program is asked for once", JSON.stringify(pc.program.map((p) => [p.name, p.when - pc.program[0].when])));
+      await end(page);
+    }, async () => {
+      const pc = computer({ ...slow, room: true, file: 1800 }), page = await open(pc, { ...desk, from: 60 });
+      await tap(page); await sleep(250); await tap(page); // (on, and off again)
+      await program(page); await sleep(500);
+      check(!(await warmed(page)).length, "closed again before the program is there: nothing is built for nobody");
+      await page.keyboard.press("j"); await page.keyboard.press("j"); // (where its seconds are not there yet)
+      await tap(page); await until(async () => (await warmed(page)).length, 5000); await tap(page);
+      check(JSON.stringify((await warmed(page)).map(([, now]) => now)) === "[true,null]", "closed while it is being built: the rest of it takes its time", JSON.stringify(await warmed(page)));
+      await end(page);
+    }, async () => {
+      const pc = computer({ ...slow, room: true }), page = await open(pc, { ...desk, from: 60 });
+      await program(page); await page.keyboard.press("j"); await page.keyboard.press("j");
+      const is = (n) => until(async () => (await warmed(page)).length === n, 5000);
+      await tap(page); await is(1);
+      await page.keyboard.press("f"); await is(2);
+      await page.keyboard.press("f"); await is(3);
+      check(JSON.stringify((await warmed(page)).map(([, now]) => now)) === "[true,null,true]", "so it does in full screen, where nobody sees the 3D's place, and after it somebody waits again", JSON.stringify(await warmed(page)));
+      // (back to the courts: the same page of the browser goes on, and the 3D with it)
+      await page.evaluate(() => { window.__same = true; });
+      await page.locator(".rd-top a[aria-label]").first().click(); await until(() => page.evaluate(() => !document.querySelector("[data-deck]")), 10_000);
+      check(await page.evaluate(() => window.__same === true && window.__warm.at(-1)[1] === null), "and when Replay is left in the middle of it", JSON.stringify(await page.evaluate(() => [location.pathname, window.__same, window.__warm])));
+      await end(page);
+    }, async () => {
+      // (the 3D of an OUT was made at its signal: it comes with the first answer. The page opens at the ball, where nobody asks for other seconds)
+      const pc = computer({ ...calm, first: 100, own: 100, marks: out(70) }), page = await open(pc, { from: 69, paused: true, keeps: { padel_3d_used: "1" }, ...desk }), built = await begun(page);
+      await sleep(4 * calm.building + 300);
+      const t = await tap(page), there = await shown(page, t), asked = pc.asked.map((a) => a.key ?? a.t);
+      check(!!built && !!there && there - t < 700 && asked.length === 1 && String(asked[0]).includes("double"), "opened at an OUT: the court is there all the same, and its own 3D goes into it", `${Math.round(there - t)} ms, asked for ${asked.join(", ")}`);
+      await end(page);
+    }, async () => {
+      const pc = computer({ ...calm, first: 100, room: true }), page = await open(pc, { from: 60, drawn: [0, 200] }), built = await begun(page);
+      check(!!built && pc.asked.length > 0 && !pc.for().length, "beside a game that has drawings of its own: built ahead too, and its seconds are asked for", pc.asked.map((a) => a.t).join());
+      await sleep(4 * calm.building + 300);
+      const t = await tap(page), there = await shown(page, t);
+      check(!!there && there - t < 500, "and the first tap finds it there too", `${Math.round(there - t)} ms`);
+      await end(page);
+    }, async () => {
+      // (the line goes dead at the tap, and is there again two and a half seconds later: nobody has to tap once more)
+      const pc = computer({ first: 100, room: true }); pc.files = "silent";
+      const page = await open(pc, { from: 60 }), t = await tap(page);
+      await sleep(2500); pc.files = null;
+      const there = await shown(page, t);
+      check(!!there && there - t < 6500 && await quiet(page, t, there), "its program hangs on a line that is dead at the tap and comes back: asked for again by itself", `${s1(there - t)} s after the tap, ${pc.program.length} requests`);
+      await end(page);
+    }, async () => {
+      // (the line was dead when the page asked for the program, and it is there again at the tap)
+      const pc = computer({ first: 100, room: true }); pc.files = "silent";
+      const page = await open(pc, { from: 60 });
+      await until(() => pc.program.length, 8000); pc.files = null;
+      const asked = pc.program[0]?.when, t = await tap(page), at = Date.now(), there = await shown(page, t);
+      check(!!there && there - t < 3000 && await quiet(page, t, there), "its program hung on a line that was dead: a second and a half after that it is asked for once more, and nobody is told that the computer does not answer", `${s1(there - t)} s after the tap, ${s1(at - asked + there - t)} s after the first request, ${pc.program.length} requests`);
+      await end(page);
+    }];
+    // (five pages at a time: with ten in one browser the pictures themselves come late)
+    for (const some of [cases.slice(0, 5), cases.slice(5)]) await Promise.all(some.map((f) => f()));
+  },
+  /** (with STATIC and GPU) The real 3D, on a processor six times slower than this one: building it ahead takes no picture from the one that plays. In the look of the court's own
+   *  screen it is built beside it; with reflections it waits until the picture stands. Each in a browser of its own: the card's programs are kept in it. */
+  async real() {
+    if (!STATIC || !process.env.GPU) return void check(false, "needs STATIC and GPU");
+    for (const level of ["light", "plain"]) {
+      const browser = await launch(), pc = computer({ first: 400, more: 300, room: true });
+      const page = await open(pc, { from: 60, slower: 6, browser, keeps: { padel_3d_level: JSON.stringify({ level, fixed: true }) }, also: () => {
+        const lost = () => [...document.querySelectorAll("video")].reduce((n, v) => n + v.getVideoPlaybackQuality().droppedVideoFrames, 0);
+        window.__built = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__built.push({ t: e.startTime, long: e.duration }); }).observe({ type: "longtask" });
+        setInterval(() => window.__built.push({ t: performance.now(), on: !!document.querySelector("body > div[aria-hidden] .c3d"), lost: lost() }), 50);
+      } });
+      const all = () => page.evaluate(() => window.__built), last = async () => (await all()).filter((s) => "on" in s);
+      await until(async () => (await last()).some((s) => s.on), 15_000);
+      const gone = (ms) => until(async () => !(await last()).at(-1).on, ms);
+      if (level === "light") await gone(30_000); else {
+        await sleep(6000);
+        check((await last()).at(-1).on, "with reflections it is not built beside a picture that plays");
+        await page.keyboard.press(" ");
+        check(!!(await gone(30_000)), "but as soon as the picture stands");
+        await page.keyboard.press(" ");
+      }
+      await sleep(3000);
+      const a = await all(), seen = a.filter((s) => "on" in s), on = seen.filter((s) => s.on), [t0, t1] = [on[0].t, on.at(-1).t];
+      // (up to a moment: as the last look before it says. It begins between two looks, and what it took is counted a little later)
+      const at = (t) => seen.filter((s) => s.t <= t).at(-1).lost, lost = (x, y) => at(y) - at(x), before = lost(seen[0].t, t0 - 1), built = lost(t0 - 1, t1 + 300), after = lost(t1 + 300, 1e12);
+      const long = a.filter((s) => s.long && s.t + s.long > t0 - 50 && s.t < t1).map((s) => Math.round(s.long)).sort((x, y) => y - x);
+      check(built <= 2, `${level}: made ahead, it takes no picture from the one that plays`, `${s1(t1 - t0)} s, ${built} lost then, ${before} before, ${after} after; the page's own longest breaks: ${long.slice(0, 5).join(", ")} ms`);
+      const t = await tap(page), there = await until(() => page.evaluate((t) => window.__look.find((s) => s.t > t && s.there && !s.wait)?.t, t), 15_000);
+      await sleep(3000); await shot(page, `real_${level}`); await key3d(page).click(); await sleep(600);
+      check(!!there && there - t < 1000, `${level}: and the first tap finds it`, `${Math.round(there - t)} ms; ${JSON.stringify(pc.seen.at(-1))}`);
+      check(pc.seen.at(-1)?.level === level && pc.seen.at(-1)?.ahead_lost !== undefined, `${level}: and the court's computer is told what it cost`, String(pc.seen.at(-1)?.ahead_lost));
+      check(!page.errors.length, "no error on the page", page.errors.join());
+      await browser.close();
+    }
   },
   /** Six seconds take seven and a half to make: the picture has to wait in the middle. */
   async slow() {
@@ -676,7 +833,7 @@ const parts = {
     await page.context().close();
   },
 };
-const names = ONLY.length ? ONLY : Object.keys(parts);
+const names = ONLY.length ? ONLY : Object.keys(parts).filter((name) => name !== "real");
 try {
   for (const name of names) {
     if (!parts[name]) { check(false, `no such part: ${name}`); continue; }
@@ -686,6 +843,7 @@ try {
 } finally {
   await chrome.close();
   media.close();
+  over = true;
   site.kill();
   await new Promise((done) => (site.exitCode !== null || site.signalCode ? done() : site.once("exit", done)));
   fs.rmSync(SCRATCH, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
