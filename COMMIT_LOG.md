@@ -2,7 +2,23 @@
 
 2026-12-13 · Implemented and documented by Codex · Project credit **Codex 6.3 Astra Ultra mode**
 
-## 2027-01-02 — (NOT LIVE, branch fast-four) The first tap on 3D finds the 3D ready
+## 2027-01-02 — (NOT LIVE) The court's own screen has one replay page, and the whole game is the line under its pictures
+
+The founder at the court's screen (2 January, three photos): "Why are there like 3 different replay pages, and why in the detailed page don't we have roll back, you know, the YouTube kind we had before? Now I can't see it." The three were Live (September), the referees' replay (September) and the players' replay (27 December), one behind the other. The bar of the referees' page was there: somebody had touched **Timeline** during that game, and the screen keeps that for one game. On tablets held sideways it was off from the first visit, since 22 December.
+
+- **One page on the court's own screen** (`easy` in `components/replay-console.tsx`): no "More", no arrow to Live. Seven round keys (`lib/easy-keys.ts`, `ONE_RUNS` / `ONE_STANDS`): Closer, 3D, Slow, Play, To my phone, **Drawings**, **Annotate**. When the picture stands only the two beside Play change: one picture back, one on. So 3D and Drawings can be touched on a standing picture too; before they could not.
+- **The line under the pictures is the whole game** (`EasyLine`, `lineOf`, `gameAt`, `scaleOf`), on phones too. It was the last rally with a little round it. From START to now; for a game that is over, to its STOP (the court website says it: `t_end` in `/court/api/points`, new the same day. Where it does not, to a minute after the last point); with no game known, the last hour. Near "now" it is finer: the last minute has an eighth of it, because on a straight line over an hour a rally is two points wide. Beside it ten seconds back and on (one while the picture stands), at its end **Live**, the time over the finger.
+- **Whose game it is:** the court website's running or last game where the picture is in it, else the one of the line cameras' marks. An older moment while the next game is on does not get that game's beginning, and a game of this morning is not taken for the one that has just begun.
+- **Under a finger the line stays as it is**, whatever is heard of the game meanwhile. Let go in another rally, and "This rally again" is that one. An answer that does not come (the court computer is away for a moment) takes nothing away.
+- **On tablets and computers with a staff login the whole deck stays**, and its thin bar over the whole recording is always there. Only the strip with small pictures can still be put away, and only on a low tablet held sideways.
+- **Nothing moves for a word:** what the drawings wait for lies on the picture on the players' page. In the referees' deck it is a row above, as before. The pen's undo key lies on the camera's tile now, so that it is in reach when the picture is looked at closer.
+- **The pen asks for none of the court computer's drawings any more**, in the referees' deck too: it switched **Drawings** on, and Play then stood for up to eight seconds to wait for them (`club-mode-check.mjs` part 20 had said so since the picture waits for its drawings).
+- **Repaired on the way:** a picture in full, then Closer, then Whole court left that one camera alone on the page, and only More and Simpler brought the others back. After **Live** the large key still said "This rally again".
+- **Checks:** `easy-replay-check.ts` (the row, whose game, the line, its scale), `club-mode-check.mjs` parts 16, 21, 22, 24 and 25 (the court's screen has no other page; pull, let go at the end, Live, ten and one second, the pen, the undo key, all cameras again).
+
+Only on staff tablets and computers now: Mark, Calls, Stats, the list of cameras, Go to time, 2× and 0.1×, a clip's name and length. Way back once it is live: `replay_site.py back 167ce86`.
+
+## 2027-01-02 — (deployed 2 January 2027, 15:03; public 167ce86, build O8AiPxBSCWDgN5fKdljNq) The first tap on 3D finds the 3D ready
 
 On the court's own screen the first tap took 10.7 s and 4.7 s in the founder's first two games (2 January): the seconds were ready, then this page fetched the 3D's program, then it built the court. Why, what was measured and what the court website's part is: `padel_analytics/inout/COMMIT_LOG.md`, entry 123. On this site:
 
@@ -14,7 +30,7 @@ On the court's own screen the first tap took 10.7 s and 4.7 s in the founder's f
 - **`scripts/checks/model-check.mjs`:** the stand-in 3D takes four times as long while nobody waits. New parts `first` (eleven cases) and `real` (`STATIC=<court website's static folder> GPU=1`: the real 3D on a processor six times slower, in the quality of the court's screen and in one with reflections; the picture beside it may lose two pictures, and lost none).
 - **`scripts/checks/evenings`:** its made-up page knows the 3D's program now.
 
-Needs the court website of entry 123 to be live first. With the old one it works as before: the first tap is no quicker.
+Needs the court website of entry 123 (live since 15:01 that day). With an older one it works as before: the first tap is no quicker. Way back: `replay_site.py back 0229316`.
 
 ## 2027-01-01 — (deployed 2 January 2027, 08:43; public 0229316, build GnmawkMP8DglV7qoLiH9k) The 3D in the replay: there much sooner, seen until the end, and even on the court's screen
 

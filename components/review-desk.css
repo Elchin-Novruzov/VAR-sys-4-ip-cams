@@ -176,7 +176,7 @@
 .rd-help{position:absolute;top:12px;right:1rem;z-index:12}
 .rd-help summary{cursor:pointer;list-style:none;color:var(--muted);padding:7px}
 .rd-help p{position:absolute;bottom:100%;right:0;width:min(420px,90vw);background:var(--panel-2);border-radius:var(--r-md);line-height:1.8;padding:16px;box-shadow:var(--shadow-float)}
-.rd-ink svg{width:100%;height:100%;touch-action:none}.rd-ink button{position:absolute;bottom:7px;left:8px;background:var(--panel-2)}
+.rd-ink svg{width:100%;height:100%;touch-action:none}.rd-undo{position:absolute;z-index:9;bottom:7px;left:8px;background:var(--panel-2)}
 /* the keys: grounds without borders. Play is white; the last seconds again are what one comes for (lime, as "last rally again" among the players' keys);
    of the speeds the chosen one is white, the others are grey words */
 .rd-console .control-deck button{border-color:transparent;border-radius:12px;font-weight:500;letter-spacing:-.02em}
